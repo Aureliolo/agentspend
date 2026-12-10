@@ -1,7 +1,7 @@
 # On-chain component (Aiken + contracts-library, beta)
 # Part of agentspend
 #
-# The Settings validator the gift card reads is not built here: it ships
+# The Settings validator invoice_mandate reads is not built here: it ships
 # precompiled in @contracts-library/meshjs. Deploy and update it from the
 # off-chain component (from the project root):
 #   just -f off-chain/Justfile settings-init
@@ -14,6 +14,10 @@ build:
 
 test:
     @aiken check
+
+lint:
+    @aiken fmt --check
+    @aiken check -D
 
 clean:
     @rm -rf build/
