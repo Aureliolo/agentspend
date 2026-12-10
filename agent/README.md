@@ -23,7 +23,7 @@ just -f agent/Justfile dev                    # stdio
 just -f agent/Justfile dev --http --port 3939 # Streamable HTTP on 127.0.0.1, path /mcp
 ```
 
-Set `AGENT_MCP_TOKEN` to require `Authorization: Bearer <token>` on HTTP. The server logs to stderr and never prints the key.
+HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must carry `Authorization: Bearer <token>`, and only the Host values 127.0.0.1 and localhost are accepted. The server logs to stderr and never prints the key.
 
 ## Plug it into a client
 

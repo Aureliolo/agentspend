@@ -38,21 +38,29 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
 }
 
-/** Stateless Streamable HTTP on /mcp. Binds to loopback only. */
+/** Stateless Streamable HTTP on /mcp. Loopback only, bearer token required, Host header checked. */
 export async function startHttp(
   service: Service,
-  opts: { port: number; token?: string },
+  opts: { port: number; token: string },
 ): Promise<{ url: string; close(): Promise<void> }> {
+  if (opts.token === "") throw new Error("the HTTP transport needs AGENT_MCP_TOKEN, refusing to start without one");
+  let allowedHosts: string[] = [];
   const http = createServer((req, res) => {
     void (async () => {
       try {
         if (req.url?.split("?")[0] !== "/mcp") return void res.writeHead(404).end();
-        if (opts.token !== undefined && req.headers.authorization !== `Bearer ${opts.token}`)
+        if (req.headers.authorization !== `Bearer ${opts.token}`)
           return void res.writeHead(401).end();
         if (req.method !== "POST") return void res.writeHead(405, { allow: "POST" }).end();
         const body = await readBody(req);
         const server = createMcpServer(service);
-        const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+        /* eslint-disable @typescript-eslint/no-deprecated -- the SDK's own Host check is the only one in this bare node:http server */
+        const transport = new StreamableHTTPServerTransport({
+          enableJsonResponse: true,
+          enableDnsRebindingProtection: true,
+          allowedHosts,
+        });
+        /* eslint-enable @typescript-eslint/no-deprecated */;
         res.on("close", () => {
           void transport.close();
           void server.close();
@@ -67,6 +75,7 @@ export async function startHttp(
   await new Promise<void>((resolve) => http.listen(opts.port, "127.0.0.1", resolve));
   const addr = http.address();
   const port = typeof addr === "object" && addr ? addr.port : opts.port;
+  allowedHosts = [`127.0.0.1:${String(port)}`, `localhost:${String(port)}`];
   return {
     url: `http://127.0.0.1:${String(port)}/mcp`,
     close: () =>

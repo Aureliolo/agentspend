@@ -129,9 +129,9 @@ async function serve(lib: Lib, args: string[]): Promise<void> {
     await createMcpServer(service).connect(new StdioServerTransport());
     return;
   }
-  const portArg = args[args.indexOf("--port") + 1];
-  const token = env.AGENT_MCP_TOKEN?.trim();
-  const http = await startHttp(service, { port: Number(portArg ?? 3939), ...(token ? { token } : {}) });
+  const portAt = args.indexOf("--port");
+  const portArg = portAt < 0 ? undefined : args[portAt + 1];
+  const http = await startHttp(service, { port: Number(portArg ?? 3939), token: env.AGENT_MCP_TOKEN?.trim() ?? "" });
   log(`MCP server on ${http.url}`);
 }
 
