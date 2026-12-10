@@ -1,5 +1,4 @@
-# Off-chain component (MeshJS + contracts-library, beta): GiftCard gated by
-# the Settings protocol's pause flag
+# Off-chain component (MeshJS + contracts-library, beta): AgentSpend invoice-gated accounts
 # Part of agentspend
 #
 # @meshsdk/core is pinned exactly in package.json, within the Mesh 2 peer
@@ -26,35 +25,45 @@ build: _install
 test: _install
     @npm run --silent test
 
-# Status: the loaded blueprint, env readiness and the current Settings value.
+# Lint: ESLint (strict type-checked), tsc and Knip. Known findings are still open.
+lint: _install
+    @npm run --silent lint
+
+# Mutation tests over the invoice encoding and transaction code.
+mutate: _install
+    @npm run --silent mutate
+
+# Status: the loaded blueprint and env readiness.
 dev: _install
     npm run start
 
-# Launch the Settings instance (pause_protocol = false), owned by your wallet's
-# key, and save it to settings.json. Gift cards are bound to it. <delay> is the
-# minimum ms between proposing a change and applying it.
-settings-init delay="0": _install
-    npx tsx src/cli.ts settings-init {{delay}}
+# CLI commands: pass the arguments the command needs, see src/cli.ts.
+open *args: _install
+    npx tsx src/cli.ts open {{args}}
 
-# Pause the protocol: propose pause_protocol = true, then apply it.
-pause: _install
-    npx tsx src/cli.ts pause
+fund *args: _install
+    npx tsx src/cli.ts fund {{args}}
 
-# Unpause the protocol: propose pause_protocol = false, then apply it.
-unpause: _install
-    npx tsx src/cli.ts unpause
+supplier-key: _install
+    npx tsx src/cli.ts supplier-key
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way, see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
+invoice *args: _install
+    npx tsx src/cli.ts invoice {{args}}
 
-# Redeem the gift card produced by the create transaction <txhash>. Fails while
-# the protocol is paused.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+pay *args: _install
+    npx tsx src/cli.ts pay {{args}}
+
+state *args: _install
+    npx tsx src/cli.ts state {{args}}
+
+history *args: _install
+    npx tsx src/cli.ts history {{args}}
+
+freeze *args: _install
+    npx tsx src/cli.ts freeze {{args}}
+
+unfreeze *args: _install
+    npx tsx src/cli.ts unfreeze {{args}}
 
 clean:
-    @rm -rf node_modules dist
+    @rm -rf node_modules dist reports .stryker-tmp
