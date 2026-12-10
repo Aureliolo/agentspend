@@ -82,7 +82,7 @@ import type {
 } from "./types.js";
 
 /** How long a pay transaction stays valid, within its period and every invoice's due date. */
-const PAY_TTL_MS = 600_000;
+const PAY_TTL_MS = 120_000;
 
 const intOf = (j: Json | undefined) => BigInt(j?.int ?? 0);
 
