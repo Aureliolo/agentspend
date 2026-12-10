@@ -1,7 +1,7 @@
 {
-  "name": "comp-cardano-devx-off-chain",
+  "name": "agentspend-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for comp-cardano-devx, importable as a library",
+  "description": "Off-chain GiftCard + contracts-library Settings bindings for agentspend, importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

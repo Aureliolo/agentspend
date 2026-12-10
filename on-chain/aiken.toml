@@ -1,13 +1,13 @@
-name = "comp-cardano-devx/on-chain"
+name = "aureliolo/agentspend"
 version = "0.0.0"
 compiler = "v1.1.24"
 plutus = "v3"
 license = "Apache-2.0"
-description = "On-chain validators for comp-cardano-devx"
+description = "On-chain validators for agentspend"
 
 [repository]
-user = "comp-cardano-devx"
-project = "on-chain"
+user = "Aureliolo"
+project = "agentspend"
 platform = "github"
 
 [[dependencies]]
