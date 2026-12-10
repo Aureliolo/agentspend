@@ -41,7 +41,7 @@ supplier signs the CBOR bytes with Ed25519.
 
 | Field      | Type | Meaning |
 |------------|------|---------|
-| `account`  | `ByteArray` | The wallet NFT asset name. Binds the invoice to one account. |
+| `account`  | `ByteArray` | The wallet NFT unit: the wallet policy id followed by the asset name. The policy is one-shot, so the unit is unique per wallet. Binds the invoice to one account. |
 | `supplier` | `VerificationKey` | The supplier's Ed25519 public key (32 bytes). |
 | `nonce`    | `Int` | Strictly greater than the last nonce paid for this supplier. |
 | `payee`    | `Address` | Where the money goes. |
@@ -61,11 +61,17 @@ State (its `Data` in the wallet datum `spenders` map):
 ```
 MandateState {
   suppliers: Pairs<VerificationKey, SupplierTerms>,
-  cosign_above: Int,          // invoices above this need the owner's signature
   ada_per_output: Int,        // lovelace allowed to leave with each token payout (min-UTxO)
+  period_ms: Int,             // length of one spending period, in ms
 }
 SupplierTerms {
-  max_per_invoice: Int,       // in the invoice's own asset units
+  policy: PolicyId,           // the one asset this supplier invoices in (empty for ADA)
+  asset: AssetName,
+  max_per_invoice: Int,       // all amounts below are in that asset's units
+  cosign_above: Int,          // an invoice above this needs the owner's signature
+  max_per_period: Int,        // most that may be paid to this supplier per period
+  period: Int,                // index of the period spent_in_period counts
+  spent_in_period: Int,
   last_nonce: Int,
 }
 ```
@@ -81,16 +87,26 @@ Rules for `Pay`. All must hold:
    `pause_protocol == False`.
 2. Each invoice's `supplier` is in `suppliers`, and `signature` is a valid
    Ed25519 signature of the invoice CBOR by that key.
-3. Each invoice's `account` equals the wallet NFT asset name.
+3. Each invoice's `account` equals the wallet NFT unit: the policy id of the
+   wallet's script credential followed by the wallet NFT asset name.
 4. Per supplier, the invoices' nonces are strictly increasing and the first is
    greater than `last_nonce`. The new state's `last_nonce` is the highest
    nonce paid. No invoice can be paid twice.
 5. The transaction's validity upper bound is finite and `<= due` for every invoice.
    `Pay` carries at least one invoice, and an ADA invoice has an empty policy
    and an empty asset name.
-6. `amount <= max_per_invoice` for each invoice.
-7. If any `amount > cosign_above`, the owner signs the transaction.
-   (`cosign_above` compares raw amounts. A per-asset threshold is future work.)
+6. Each invoice names the supplier's own asset (`policy` and `asset` equal the
+   supplier's terms), and `amount <= max_per_invoice`. An invoice in another
+   asset is refused.
+7. If an invoice's `amount > cosign_above` of its supplier, the owner signs the
+   transaction.
+7a. Both validity bounds are finite and lie inside one period. The period index
+   is `lower / period_ms` and the period is `[index * period_ms, (index + 1) *
+   period_ms)`, as in the library's `lovelace_spending_period_limit`. For each
+   supplier, the amount already spent counts from `spent_in_period` if its
+   `period` is the current index, and from 0 if it is an earlier one. A stored
+   period ahead of the current one is refused. The spent amount plus the
+   invoices paid now is at most `max_per_period`.
 8. Payment: each invoice is paid by outputs to `payee` that carry the inline
    datum `Receipt { account, supplier, nonce }` of that invoice, and those
    outputs together hold at least `amount` of the invoice's asset. The tag is
@@ -102,15 +118,17 @@ Rules for `Pay`. All must hold:
    asset. Net lovelace outflow is at most the ADA invoices' sum plus
    `ada_per_output` per token invoice plus the transaction fee.
    Nothing beyond the invoices can leave.
-10. The continuation's state equals the input state with only the
-    `last_nonce` values advanced.
+10. The continuation's state equals the input state with only the paid
+    suppliers' `last_nonce`, `period` and `spent_in_period` changed. `period`
+    becomes the current index and `spent_in_period` the new total.
 
 Rules for `Manage`: the owner signs, the wallet's value does not decrease,
-and the new state is well formed (positive per-invoice caps, non-negative
-threshold, nonces and ADA allowance, unique 32-byte supplier keys). `Manage`
-does not read the freeze flag, so the owner can still edit while frozen.
-`last_nonce` of a supplier that stays in the list must not decrease, so
-removing and re-adding a supplier in one step cannot reopen old invoices.
+and the new state is well formed (non-negative caps, thresholds, nonces and
+ADA allowance, a positive period length, unique 32-byte supplier keys, an
+asset name only with a policy). `Manage` does not read the freeze
+flag, so the owner can still edit while frozen. Every supplier of the old state
+stays in the new state with a `last_nonce` that is not lower, so old invoices
+can never be reopened. To remove a supplier, set its three caps to 0.
 
 `publish`: registration validates the initial state the same way
 (`library withdrawal.reference_publish`).
@@ -142,8 +160,10 @@ removing and re-adding a supplier in one step cannot reopen old invoices.
 Trusted: the owner, the Settings instance, the library scripts. Untrusted: the
 agent, its model, its host, suppliers (a supplier can only invoice up to its
 cap) and anyone building transactions. Known limits: a supplier key leak lets
-the attacker invoice up to that supplier's cap and the period cap, until the
-owner removes the supplier or freezes the account.
+the attacker invoice, in that supplier's one asset, up to its per-invoice cap
+and its per-period cap (the owner co-signs above its threshold), until the
+owner zeroes its caps or freezes the account. The library's lovelace period
+limit still bounds total ADA outflow.
 
 ## Encoding
 
@@ -153,8 +173,10 @@ ledger encoding). Off-chain code must reproduce those bytes exactly, including
 the indefinite-length list that wraps a non-empty constructor's fields.
 `Receipt` is constructor 0 with `account`, `supplier`, `nonce`.
 `MandateState` is constructor 0 with a map of supplier key to
-`SupplierTerms` (constructor 0: `max_per_invoice`, `last_nonce`), then
-`cosign_above` and `ada_per_output`. The redeemer is `Pay` (constructor 0, one
+`SupplierTerms` (constructor 0: `policy`, `asset`, `max_per_invoice`,
+`cosign_above`, `max_per_period`, `period`, `spent_in_period`, `last_nonce`), then
+`ada_per_output` and `period_ms`. `account` is the wallet policy id bytes
+followed by the asset name bytes in one byte string. The redeemer is `Pay` (constructor 0, one
 list of `SignedInvoice` constructor 0: invoice, signature) or `Manage`
 (constructor 1, no fields).
 
