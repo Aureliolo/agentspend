@@ -49,7 +49,13 @@ export async function findSettingsUtxo(
   settings: SettingsRef,
 ): Promise<UTxO | undefined> {
   const utxos = await fetcher.fetchAddressUTxOs(settings.address, settings.policyId + settings.tokenName);
-  return utxos.find((u) => u.output.plutusData !== undefined);
+  const utxo = utxos.find((u) => u.output.plutusData !== undefined);
+  return utxo === undefined ? undefined : withoutDatumHash(utxo);
+}
+
+/** Yaci reports a datum hash that does not match the CBOR it returns, and Mesh refuses to spend such a UTxO. */
+export function withoutDatumHash(utxo: UTxO): UTxO {
+  return { ...utxo, output: { ...utxo.output, dataHash: undefined } };
 }
 
 /** The inline datum of a UTxO that must carry one. */

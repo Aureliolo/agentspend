@@ -43,7 +43,7 @@ import {
   withdrawal,
 } from "@meshsdk/core";
 
-import { findSettingsUtxo, inlineDatum, type Provider } from "./blueprint.js";
+import { findSettingsUtxo, inlineDatum, withoutDatumHash, type Provider } from "./blueprint.js";
 import { checkInvoices } from "./check.js";
 import { chainTime, coinsPerUtxoSize as fetchCoinsPerUtxoSize, resolveNetwork, waitForTx, waitUntil } from "./chain.js";
 import { receiptData } from "./invoice.js";
@@ -495,8 +495,9 @@ export class AgentSpend {
   private async readWallet(): Promise<{ utxo: UTxO; mandate: MandateState; period: PeriodState }> {
     const unit = this.ref.walletScriptHash + this.ref.walletTokenName;
     const utxos = await this.provider.fetchAddressUTxOs(this.ref.walletAddress, unit);
-    const utxo = utxos.find((u) => u.output.plutusData !== undefined);
-    if (utxo === undefined) throw new Error(`The wallet ${unit} is not at ${this.ref.walletAddress}`);
+    const found = utxos.find((u) => u.output.plutusData !== undefined);
+    if (found === undefined) throw new Error(`The wallet ${unit} is not at ${this.ref.walletAddress}`);
+    const utxo = withoutDatumHash(found);
     const datum = deserializeDatum<Json>(inlineDatum(utxo));
     const spender = (hash: string) => {
       const entry = datum.fields?.[0]?.map?.find((e) => e.k.bytes === hash);
