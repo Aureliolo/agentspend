@@ -19,13 +19,32 @@ export interface SignedInvoice {
   signature: Hex;
 }
 
+/** What one supplier may invoice. Every amount is in the supplier's one asset (empty policy: ADA). */
 export interface SupplierTerms {
   /** Ed25519 verification key */
   supplier: Hex;
   /** Off-chain label only */
   name?: string;
+  policy: Hex;
+  asset: Hex;
   maxPerInvoice: bigint;
+  /** An invoice above this needs the owner's signature. */
+  cosignAbove: bigint;
+  maxPerPeriod: bigint;
+  /** Index of the period spentInPeriod counts. */
+  period: bigint;
+  spentInPeriod: bigint;
   lastNonce: bigint;
+}
+
+/** A supplier as the owner sets it: the counters start at zero and an existing supplier keeps its own. */
+export type SupplierSetup = Pick<SupplierTerms, "supplier" | "maxPerInvoice" | "cosignAbove" | "maxPerPeriod"> &
+  Partial<Pick<SupplierTerms, "name" | "policy" | "asset">>;
+
+/** A script placed in a reference UTxO. */
+export interface ScriptRef {
+  txHash: Hex;
+  outputIndex: number;
 }
 
 export interface AccountRef {
@@ -38,8 +57,10 @@ export interface AccountRef {
   settings: { policyId: Hex; tokenName: Hex };
   owner: Hex;
   agent: Hex;
-  /** Applied script CBORs needed to rebuild transactions. */
+  /** Applied script CBORs, which deploy places in reference UTxOs. */
   scripts: Record<string, Hex>;
+  /** The reference UTxO of each applied script, by the same names as scripts. */
+  refScripts: Record<string, ScriptRef>;
   /** What the freeze flag's Settings instance is derived from. */
   freezeSettings: SettingsDeployment;
   /** Script parameters of the library spenders, which the datum does not carry. */
@@ -50,8 +71,11 @@ export interface AccountState {
   ref: AccountRef;
   balance: { unit: string; quantity: bigint }[];
   suppliers: SupplierTerms[];
-  cosignAbove: bigint;
   adaPerOutput: bigint;
+  /** Chain parameter the min-UTxO rules use. */
+  coinsPerUtxoSize: number;
+  /** Least lovelace the wallet output must keep, with its current datum and tokens. */
+  walletMinLovelace: bigint;
   periodCap: { periodMs: number; maxLovelace: bigint; spentThisPeriod: bigint; periodEnd: number };
   feeCap: bigint;
   allowedAssets: string[];
@@ -66,7 +90,12 @@ export type CheckReason =
   | "expired"
   | "over-invoice-cap"
   | "needs-owner-cosign"
+  | "invalid-amount"
+  | "wrong-asset"
+  | "over-supplier-period-cap"
   | "over-period-cap"
+  | "below-min-utxo"
+  | "wallet-below-min-utxo"
   | "asset-not-allowed"
   | "frozen"
   | "insufficient-funds";

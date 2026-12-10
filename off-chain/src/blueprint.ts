@@ -17,14 +17,12 @@ export interface SettingsRef {
   address: string;
 }
 
-export { bundledBlueprint };
-
 export function hasBundledBlueprint(): boolean {
   return bundledBlueprint !== null;
 }
 
 // Aiken prefixes titles with the module name, so match on the "<validator>.<purpose>" suffix.
-export function findValidator(blueprint: Blueprint, suffix: string): string {
+function findValidator(blueprint: Blueprint, suffix: string): string {
   const validator = blueprint.validators.find(
     (v) => v.title === suffix || v.title.endsWith(`.${suffix}`),
   );
@@ -52,4 +50,11 @@ export async function findSettingsUtxo(
 ): Promise<UTxO | undefined> {
   const utxos = await fetcher.fetchAddressUTxOs(settings.address, settings.policyId + settings.tokenName);
   return utxos.find((u) => u.output.plutusData !== undefined);
+}
+
+/** The inline datum of a UTxO that must carry one. */
+export function inlineDatum(utxo: UTxO): string {
+  const datum = utxo.output.plutusData;
+  if (datum === undefined) throw new Error(`The UTxO ${utxo.input.txHash} has no inline datum`);
+  return datum;
 }

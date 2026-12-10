@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { deserializeAddress } from "@meshsdk/core";
@@ -21,10 +21,12 @@ import type { SignedInvoice } from "./types.js";
 // Command line for an AgentSpend account. The owner is the wallet of MNEMONIC, the
 // agent the wallet of AGENT_MNEMONIC. Accounts are saved under ../deployments.
 //
-//   npx tsx src/cli.ts open <name> <supplierKey>:<maxPerInvoice>... [--cosign n] [--period-max n] ...
+//   npx tsx src/cli.ts open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--period-max n] ...
+//   npx tsx src/cli.ts deploy <name>
 //   npx tsx src/cli.ts fund <name> <quantity> [unit]
 //   npx tsx src/cli.ts supplier-key
-//   npx tsx src/cli.ts invoice <name> <secretKey> <payee> <amount> <nonce> [--unit u] [--due ms]
+//   npx tsx src/cli.ts invoice <name> <payee> <amount> <nonce> [--unit u] [--due ms]
+//     the supplier secret key is read from --key-file, else from SUPPLIER_SECRET_KEY
 //   npx tsx src/cli.ts pay <name> <invoice.json>...
 //   npx tsx src/cli.ts state|history|freeze|unfreeze <name>
 
@@ -32,18 +34,18 @@ const bigintToString = (_key: string, value: unknown) => (typeof value === "bigi
 const stringify = (value: unknown) => JSON.stringify(value, bigintToString, 2);
 
 function readInvoice(path: string): SignedInvoice {
-  const raw = JSON.parse(readFileSync(path, "utf-8")) as { invoice: Record<string, string | number>; signature: string };
+  const raw = JSON.parse(readFileSync(path, "utf-8")) as { invoice: Record<string, string | number | undefined>; signature: string };
   const i = raw.invoice;
   return {
     signature: raw.signature,
     invoice: {
       account: String(i.account),
       supplier: String(i.supplier),
-      nonce: BigInt(i.nonce!),
+      nonce: BigInt(i.nonce ?? 0),
       payee: String(i.payee),
       policy: String(i.policy),
       asset: String(i.asset),
-      amount: BigInt(i.amount!),
+      amount: BigInt(i.amount ?? 0),
       due: Number(i.due),
       reference: String(i.reference),
     },
@@ -78,7 +80,6 @@ async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      cosign: { type: "string", default: "5000000" },
       "per-output": { type: "string", default: "2000000" },
       "period-ms": { type: "string", default: "86400000" },
       "period-max": { type: "string", default: "100000000" },
@@ -88,6 +89,7 @@ async function main(): Promise<void> {
       unit: { type: "string", default: "" },
       due: { type: "string" },
       reference: { type: "string", default: "" },
+      "key-file": { type: "string" },
     },
   });
   const [command, name, ...rest] = positionals;
@@ -105,9 +107,18 @@ async function main(): Promise<void> {
   const c = await connect(name);
   if (command === "open") {
     const suppliers = rest.map((s) => {
-      const [supplier, max] = s.split(":");
-      if (!supplier || !max) throw new Error("suppliers are <verificationKey>:<maxPerInvoice>");
-      return { supplier, maxPerInvoice: BigInt(max), lastNonce: 0n };
+      const [supplier, max, cosign, period, unit = ""] = s.split(":");
+      if (!supplier || !max || !cosign || !period) {
+        throw new Error("suppliers are <verificationKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]");
+      }
+      return {
+        supplier,
+        maxPerInvoice: BigInt(max),
+        cosignAbove: BigInt(cosign),
+        maxPerPeriod: BigInt(period),
+        policy: unit.slice(0, 56),
+        asset: unit.slice(56),
+      };
     });
     const agent = await agentWallet(c.provider, c.env.networkId);
     const { pubKeyHash } = deserializeAddress(await agent.getChangeAddress());
@@ -117,7 +128,6 @@ async function main(): Promise<void> {
       network: networkName(c.env),
       agentKeyHash: pubKeyHash,
       suppliers,
-      cosignAbove: BigInt(values.cosign),
       adaPerOutput: BigInt(values["per-output"]),
       periodMs: Number(values["period-ms"]),
       periodMaxLovelace: BigInt(values["period-max"]),
@@ -137,14 +147,23 @@ async function main(): Promise<void> {
       console.log(await account.fund([{ unit, quantity: BigInt(quantity ?? "0") }], c.owner));
       break;
     }
+    case "deploy": {
+      const result = await AgentSpend.deploy(account.ref, c.provider, c.owner);
+      saveRef(c.path, result.ref);
+      console.log(result.txHashes.length === 0 ? "Scripts are already deployed." : result.txHashes.join(" "));
+      break;
+    }
     case "invoice": {
-      const [secretKey, payee, amount, nonce] = rest;
-      if (!secretKey || !payee || !amount || !nonce) throw new Error("usage: invoice <name> <secretKey> <payee> <amount> <nonce>");
+      const [payee, amount, nonce] = rest;
+      const secretKey = (values["key-file"] === undefined ? process.env.SUPPLIER_SECRET_KEY : readFileSync(values["key-file"], "utf-8")) ?? "";
+      if (!secretKey.trim() || !payee || !amount || !nonce) {
+        throw new Error("usage: invoice <name> <payee> <amount> <nonce>, with the key in --key-file or SUPPLIER_SECRET_KEY");
+      }
       const unit = values.unit;
       const signed = signInvoice(
         {
-          account: account.ref.walletTokenName,
-          supplier: publicKeyOf(secretKey),
+          account: account.ref.walletScriptHash + account.ref.walletTokenName,
+          supplier: publicKeyOf(secretKey.trim()),
           nonce: BigInt(nonce),
           payee,
           policy: unit.slice(0, 56),
@@ -153,7 +172,7 @@ async function main(): Promise<void> {
           due: Number(values.due ?? Date.now() + 86_400_000),
           reference: values.reference,
         },
-        secretKey,
+        secretKey.trim(),
       );
       console.log(stringify(signed));
       break;
@@ -162,7 +181,7 @@ async function main(): Promise<void> {
       const invoices = rest.map(readInvoice);
       const result = await account.check(invoices);
       for (const p of result.perInvoice) {
-        if (!p.ok) console.log(`invoice ${p.invoice.nonce}: ${p.reasons.join(", ")}`);
+        if (!p.ok) console.log(`invoice ${p.invoice.nonce.toString()}: ${p.reasons.join(", ")}`);
       }
       if (!result.ok && !result.perInvoice.every((p) => p.reasons.every((r) => r === "needs-owner-cosign"))) {
         throw new Error("The account would reject these invoices.");

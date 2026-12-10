@@ -25,7 +25,7 @@ build: _install
 test: _install
     @npm run --silent test
 
-# Lint: ESLint (strict type-checked), tsc and Knip. Known findings are still open.
+# Lint: ESLint (strict type-checked), tsc and Knip.
 lint: _install
     @npm run --silent lint
 
@@ -41,6 +41,10 @@ dev: _install
 open *args: _install
     npx tsx src/cli.ts open {{args}}
 
+# Put the account's scripts in reference UTxOs again, if any is missing.
+deploy *args: _install
+    npx tsx src/cli.ts deploy {{args}}
+
 fund *args: _install
     npx tsx src/cli.ts fund {{args}}
 
@@ -48,7 +52,7 @@ supplier-key: _install
     npx tsx src/cli.ts supplier-key
 
 invoice *args: _install
-    npx tsx src/cli.ts invoice {{args}}
+    @npx tsx src/cli.ts invoice {{args}}
 
 pay *args: _install
     npx tsx src/cli.ts pay {{args}}

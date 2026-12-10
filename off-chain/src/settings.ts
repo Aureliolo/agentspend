@@ -3,7 +3,6 @@ import {
   type Data,
   deserializeAddress,
   deserializeDatum,
-  type IFetcher,
   mConStr0,
   mConStr1,
   networkConfig,
@@ -27,7 +26,7 @@ import {
 } from "@contracts-library/meshjs";
 
 import { chainTime } from "./chain.js";
-import { findSettingsUtxo, type Provider, type SettingsRef } from "./blueprint.js";
+import { findSettingsUtxo, inlineDatum, type Provider, type SettingsRef } from "./blueprint.js";
 
 // Version note: @contracts-library/meshjs (package.json) ships the Settings
 // validator that the on-chain code reads through contracts-library-aiken
@@ -239,7 +238,7 @@ export class ProtocolSettings {
           "Launch it first (`just settings-init`).",
       );
     }
-    return { utxo, ...decodeSettings(utxo.output.plutusData!) };
+    return { utxo, ...decodeSettings(inlineDatum(utxo)) };
   }
 
   /** The current value and any pending proposal. */

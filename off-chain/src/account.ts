@@ -1,7 +1,7 @@
 import {
   assetAllowListScript,
+  authorizationParts,
   feeCapScript,
-  invokeWithdrawalScript,
   launchParts,
   lovelaceSpendingPeriodLimitScript,
   nftNameFromRef,
@@ -12,22 +12,27 @@ import {
   slotStart,
   walletConfigToData,
   walletDatumToData,
-  walletDepositParts,
-  walletMintParts,
+  walletDepositRedeemer,
+  walletMintRedeemer,
   walletSpendRedeemer,
 } from "@contracts-library/meshjs";
 import {
   type Asset,
   type BuiltTx,
+  certificate,
   deserializeAddress,
   deserializeDatum,
   guard,
+  mConStr0,
+  mint,
+  minCoin,
   type NetworkInput,
   output,
   type PartEntry,
   type PlutusScript,
   referenceInput,
   resolveScriptHash,
+  serializePlutusScript,
   type Signer,
   spend,
   toMeshUtxo,
@@ -38,12 +43,14 @@ import {
   withdrawal,
 } from "@meshsdk/core";
 
-import { findSettingsUtxo, type Provider } from "./blueprint.js";
+import { findSettingsUtxo, inlineDatum, type Provider } from "./blueprint.js";
 import { checkInvoices } from "./check.js";
-import { chainTime, resolveNetwork, waitForTx, waitUntil } from "./chain.js";
+import { chainTime, coinsPerUtxoSize as fetchCoinsPerUtxoSize, resolveNetwork, waitForTx, waitUntil } from "./chain.js";
 import { receiptData } from "./invoice.js";
 import {
+  decodeMandate,
   hashOf,
+  type Json,
   manageRedeemer,
   type MandateState,
   mandateScript,
@@ -68,28 +75,22 @@ import type {
   CheckResult,
   Hex,
   Payment,
+  ScriptRef,
   SignedInvoice,
+  SupplierSetup,
   SupplierTerms,
 } from "./types.js";
 
 /** How long a pay transaction stays valid, within its period and every invoice's due date. */
 const PAY_TTL_MS = 600_000;
 
-interface Json {
-  constructor?: number | bigint;
-  fields?: Json[];
-  int?: number | bigint;
-  bytes?: string;
-  map?: { k: Json; v: Json }[];
-}
 const intOf = (j: Json | undefined) => BigInt(j?.int ?? 0);
 
 export interface OpenOptions {
   provider: Provider;
   ownerWallet: TxWallet;
   agentKeyHash: Hex;
-  suppliers: SupplierTerms[];
-  cosignAbove: bigint;
+  suppliers: SupplierSetup[];
   adaPerOutput: bigint;
   periodMs: number;
   periodMaxLovelace: bigint;
@@ -106,9 +107,102 @@ export interface OpenOptions {
 const asAssets = (a: { unit: string; quantity: bigint }[]): Asset[] =>
   a.map((x) => ({ unit: x.unit, quantity: x.quantity.toString() }));
 
-/** The library's asset list: policy id with the one asset name allowed under it. */
-const assetList = (units: string[]): [string, string[]][] =>
-  units.map((u) => [u.slice(0, 56), [u.slice(56)]]);
+/** The library's asset list: each policy id once, with every asset name allowed under it. */
+export function assetList(units: string[]): [string, string[]][] {
+  const byPolicy = new Map<string, string[]>();
+  for (const u of units) {
+    const policy = u.slice(0, 56);
+    byPolicy.set(policy, [...(byPolicy.get(policy) ?? []), u.slice(56)]);
+  }
+  return [...byPolicy];
+}
+
+/** Owner-facing supplier input to the stored terms: counters start at zero. */
+const newTerms = (s: SupplierSetup): SupplierTerms => ({
+  policy: "",
+  asset: "",
+  ...s,
+  period: 0n,
+  spentInPeriod: 0n,
+  lastNonce: 0n,
+});
+
+const SCRIPT_NAMES = ["wallet", "mandate", "periodLimit", "feeCap", "assetAllow"] as const;
+type ScriptName = (typeof SCRIPT_NAMES)[number];
+
+/** Total script bytes one deploy transaction carries, well under the 16,384-byte limit. */
+const DEPLOY_BATCH_BYTES = 11_000;
+
+/** A script that always fails, so a reference UTxO locked by it can never be spent. */
+const LOCK_SCRIPT: PlutusScript = { code: "4401010061", version: plutusVersion };
+
+const lockAddress = (networkId: 0 | 1) => serializePlutusScript(LOCK_SCRIPT, undefined, networkId).address as string;
+
+const codeOf = (scripts: AccountRef["scripts"], name: string): string => {
+  const code = scripts[name];
+  if (code === undefined) throw new Error(`The account has no ${name} script`);
+  return code;
+};
+
+/** A script held in a reference UTxO, as the builder takes it. */
+const refInput = (ref: ScriptRef, script: PlutusScript) => ({
+  reference: { txHash: ref.txHash, outputIndex: ref.outputIndex },
+  scriptHash: hashOf(script),
+  version: plutusVersion,
+});
+
+/** The wallet's entries with the same units added together. */
+function addAssets(base: Asset[], extra: Asset[]): Asset[] {
+  const sum = new Map<string, bigint>();
+  for (const a of [...base, ...extra]) sum.set(a.unit, (sum.get(a.unit) ?? 0n) + BigInt(a.quantity));
+  return [...sum].map(([unit, quantity]) => ({ unit, quantity: quantity.toString() }));
+}
+
+/**
+ * Puts each script in a reference UTxO at an address nobody can spend from, in batches
+ * that fit one transaction. `keep` is a UTxO the caller still needs and the batches never spend.
+ */
+async function deployScripts(o: {
+  provider: Provider;
+  builder: TxBuilder;
+  ownerWallet: TxWallet;
+  networkId: 0 | 1;
+  scripts: Record<ScriptName, PlutusScript>;
+  names: ScriptName[];
+  keep?: { txHash: string; outputIndex: number };
+}): Promise<{ refs: Partial<Record<ScriptName, ScriptRef>>; txHashes: Hex[] }> {
+  const { changeAddress } = await o.builder.readPayer(o.ownerWallet);
+  const size = (n: ScriptName) => o.scripts[n].code.length / 2;
+  const batches: ScriptName[][] = [];
+  for (const name of [...o.names].sort((x, y) => size(y) - size(x))) {
+    const batch = batches.find((b) => b.reduce((sum, n) => sum + size(n), 0) + size(name) <= DEPLOY_BATCH_BYTES);
+    if (batch === undefined) batches.push([name]);
+    else batch.push(name);
+  }
+  const refs: Partial<Record<ScriptName, ScriptRef>> = {};
+  const txHashes: Hex[] = [];
+  const lock = lockAddress(o.networkId);
+  const keep = o.keep;
+  for (const batch of batches) {
+    const built = await o.builder.build(
+      batch.map((name) => output({ label: name, address: lock, value: {}, scriptRef: o.scripts[name] })),
+      {
+        payer: o.ownerWallet,
+        canSelect: (u) => keep?.txHash !== u.txHash || keep.outputIndex !== u.outputIndex,
+      },
+    );
+    await built.sign();
+    await built.submit();
+    await waitForTx(o.provider, built.txHash, changeAddress);
+    txHashes.push(built.txHash);
+    for (const name of batch) {
+      const out = built.outputs.find((x) => x.label === name);
+      if (out === undefined) throw new Error(`The deploy transaction has no output for ${name}`);
+      refs[name] = { txHash: built.txHash, outputIndex: out.outputIndex };
+    }
+  }
+  return { refs, txHashes };
+}
 
 function spendersFor(
   walletHash: string,
@@ -161,17 +255,65 @@ export class AgentSpend {
   ) {
     const s = ref.scripts;
     this.spenders = {
-      mandate: plutus(s.mandate!),
-      periodLimit: plutus(s.periodLimit!),
-      feeCap: plutus(s.feeCap!),
-      assetAllow: plutus(s.assetAllow!),
+      mandate: plutus(codeOf(s, "mandate")),
+      periodLimit: plutus(codeOf(s, "periodLimit")),
+      feeCap: plutus(codeOf(s, "feeCap")),
+      assetAllow: plutus(codeOf(s, "assetAllow")),
     };
-    this.walletScript = plutus(s.wallet!);
-    this.configScript = plutus(s.configSettings!);
+    this.walletScript = plutus(codeOf(s, "wallet"));
+    this.configScript = plutus(codeOf(s, "configSettings"));
   }
 
   static load(ref: AccountRef, provider: Provider): AgentSpend {
     return new AgentSpend(ref, provider);
+  }
+
+  /** The applied script of each name. */
+  private scriptOf(name: ScriptName): PlutusScript {
+    return name === "wallet" ? this.walletScript : this.spenders[name];
+  }
+
+  /** The script as a reference UTxO, for a transaction that runs it. */
+  private use(name: ScriptName) {
+    const ref = this.ref.refScripts[name];
+    if (ref === undefined) throw new Error(`No reference UTxO for the ${name} script, run deploy first`);
+    return refInput(ref, this.scriptOf(name));
+  }
+
+  /**
+   * Places the account's scripts in reference UTxOs when they are not on chain yet and
+   * returns the updated ref. Every later transaction references them instead of carrying them.
+   */
+  static async deploy(
+    ref: AccountRef,
+    provider: Provider,
+    ownerWallet: TxWallet,
+  ): Promise<{ txHashes: Hex[]; ref: AccountRef }> {
+    const networkId = ref.network === "mainnet" ? 1 : 0;
+    const builder = new TxBuilder({ network: await resolveNetwork(ref.network, provider), provider });
+    const scripts = Object.fromEntries(SCRIPT_NAMES.map((n) => [n, plutus(codeOf(ref.scripts, n))])) as Record<
+      ScriptName,
+      PlutusScript
+    >;
+    const missing: ScriptName[] = [];
+    for (const name of SCRIPT_NAMES) {
+      const known = ref.refScripts[name];
+      const onChain =
+        known === undefined
+          ? []
+          : await provider.fetchUTxOs(known.txHash, known.outputIndex).catch(() => []);
+      if (onChain.length === 0) missing.push(name);
+    }
+    if (missing.length === 0) return { txHashes: [], ref };
+    const { refs, txHashes } = await deployScripts({
+      provider,
+      builder,
+      ownerWallet,
+      networkId,
+      scripts,
+      names: missing,
+    });
+    return { txHashes, ref: { ...ref, refScripts: { ...ref.refScripts, ...refs } } };
   }
 
   static async open(o: OpenOptions): Promise<{ txHashes: Hex[]; ref: AccountRef }> {
@@ -228,15 +370,23 @@ export class AgentSpend {
     }
     const freeze = settingsRefFor(freezeSettings, networkId);
 
-    const mint = await payer();
-    const walletTokenName = nftNameFromRef(mint.seed);
+    // A UTxO of its own as the mint seed, so the deploy transactions still have funds to spend.
+    const prep = await payer();
+    const seedTx = await builder.build([output({ label: "seed", address: prep.changeAddress, value: {} })], {
+      payer: o.ownerWallet,
+    });
+    await send(seedTx, prep.changeAddress);
+    const seed = seedTx.outputs.find((x) => x.label === "seed");
+    if (seed === undefined) throw new Error("The seed transaction has no seed output");
+    const mintPayer = { ...prep, seed };
+    const walletTokenName = nftNameFromRef(mintPayer.seed);
     const configPolicy = resolveScriptHash(configScript.code, configScript.version);
     const walletScript = smartWalletScript({
-      seedUtxo: { txHash: mint.seed.txHash, outputIndex: mint.seed.outputIndex },
+      seedUtxo: { txHash: mintPayer.seed.txHash, outputIndex: mintPayer.seed.outputIndex },
       settingsPolicy: configPolicy,
       settingsTokenName: SETTINGS_TOKEN_NAME,
       walletTokenName,
-      admin: { kind: "key", hash: mint.owner },
+      admin: { kind: "key", hash: mintPayer.owner },
     });
     const walletHash = hashOf(walletScript);
     const caps = {
@@ -245,26 +395,60 @@ export class AgentSpend {
       feeCap: Number(o.feeCap),
       allowedAssets: o.allowedAssets,
     };
-    const spenders = spendersFor(walletHash, walletTokenName, mint.owner, freeze, caps);
+    const spenders = spendersFor(walletHash, walletTokenName, mintPayer.owner, freeze, caps);
     const walletAddress = smartWalletScriptAddress(walletScript, networkId);
+    const scripts: Record<ScriptName, PlutusScript> = { wallet: walletScript, ...spenders };
+
+    // The wallet policy is one-shot on the seed, so the deploy transactions must leave it unspent.
+    const deployed = await deployScripts({
+      provider: o.provider,
+      builder,
+      ownerWallet: o.ownerWallet,
+      networkId,
+      scripts,
+      names: [...SCRIPT_NAMES],
+      keep: mintPayer.seed,
+    });
+    txHashes.push(...deployed.txHashes);
+    const refScripts = deployed.refs as Record<ScriptName, ScriptRef>;
+
+    const datum = walletDatum(
+      spenders,
+      { suppliers: o.suppliers.map(newTerms), adaPerOutput: o.adaPerOutput, periodMs: o.periodMs },
+      { period: 0, accSpend: 0 },
+    );
+    const admin = { kind: "key", hash: mintPayer.owner } as const;
     await send(
       await builder.build(
-        walletMintParts({
-          script: walletScript,
-          walletTokenName,
-          seedUtxo: toMeshUtxo(mint.seed),
-          datum: walletDatum(
-            spenders,
-            { suppliers: o.suppliers, cosignAbove: o.cosignAbove, adaPerOutput: o.adaPerOutput },
-            { period: 0, accSpend: 0 },
-          ),
-          admin: { kind: "key", hash: mint.owner },
-          registerScripts: Object.values(spenders),
-          networkId: networkId === 1 ? 1 : 0,
-        }),
+        [
+          authorizationParts(admin, undefined),
+          (["mandate", "periodLimit", "feeCap", "assetAllow"] as const).map((name) => {
+            const script = spenders[name];
+            return certificate.stakeRegistration({
+              stake: { type: "SCRIPT", value: hashOf(script) },
+              witness: {
+                plutus: refInput(refScripts[name], script),
+                redeemer: { data: mConStr0([]) },
+              },
+            });
+          }),
+          mint.plutus({
+            script: refInput(refScripts.wallet, walletScript),
+            redeemer: { data: (tx) => walletMintRedeemer(tx.output("wallet")) },
+            assets: { [walletTokenName]: 1n },
+          }),
+          spend.pubKey({ utxo: toMeshUtxo(mintPayer.seed) }),
+          // No lovelace given: the builder adds the output's min-UTxO.
+          output({
+            label: "wallet",
+            address: walletAddress,
+            value: { [walletHash + walletTokenName]: 1n },
+            datum: { type: "inline", data: walletDatumToData(datum) },
+          }),
+        ],
         { payer: o.ownerWallet },
       ),
-      mint.changeAddress,
+      mintPayer.changeAddress,
     );
 
     const ref: AccountRef = {
@@ -274,7 +458,7 @@ export class AgentSpend {
       walletAddress,
       mandateScriptHash: hashOf(spenders.mandate),
       settings: { policyId: freeze.policyId, tokenName: freeze.tokenName },
-      owner: mint.owner,
+      owner: mintPayer.owner,
       agent: o.agentKeyHash,
       scripts: {
         wallet: walletScript.code,
@@ -284,6 +468,7 @@ export class AgentSpend {
         feeCap: spenders.feeCap.code,
         assetAllow: spenders.assetAllow.code,
       },
+      refScripts,
       freezeSettings,
       caps,
     };
@@ -312,25 +497,16 @@ export class AgentSpend {
     const utxos = await this.provider.fetchAddressUTxOs(this.ref.walletAddress, unit);
     const utxo = utxos.find((u) => u.output.plutusData !== undefined);
     if (utxo === undefined) throw new Error(`The wallet ${unit} is not at ${this.ref.walletAddress}`);
-    const datum = deserializeDatum<Json>(utxo.output.plutusData!);
+    const datum = deserializeDatum<Json>(inlineDatum(utxo));
     const spender = (hash: string) => {
       const entry = datum.fields?.[0]?.map?.find((e) => e.k.bytes === hash);
       if (entry === undefined) throw new Error(`Spender ${hash} is not in the wallet datum`);
       return entry.v;
     };
-    const m = spender(this.ref.mandateScriptHash).fields ?? [];
     const p = spender(hashOf(this.spenders.periodLimit)).fields ?? [];
     return {
       utxo,
-      mandate: {
-        suppliers: (m[0]?.map ?? []).map((e) => ({
-          supplier: e.k.bytes ?? "",
-          maxPerInvoice: intOf(e.v.fields?.[0]),
-          lastNonce: intOf(e.v.fields?.[1]),
-        })),
-        cosignAbove: intOf(m[1]),
-        adaPerOutput: intOf(m[2]),
-      },
+      mandate: decodeMandate(spender(this.ref.mandateScriptHash)),
       period: { period: Number(intOf(p[0])), accSpend: Number(intOf(p[1])) },
     };
   }
@@ -342,19 +518,39 @@ export class AgentSpend {
     return utxo;
   }
 
+  /** The wallet output that follows `utxo`, without its lovelace: the builder fills in the min-UTxO. */
+  private walletOutput(value: Asset[], mandate: MandateState, period: PeriodState) {
+    return output({
+      label: "wallet",
+      address: this.ref.walletAddress,
+      value,
+      datum: { type: "inline", data: walletDatumToData(walletDatum(this.spenders, mandate, period)) },
+    });
+  }
+
   async state(): Promise<AccountState> {
     const { utxo, mandate, period } = await this.readWallet();
     const { caps } = this.ref;
     const periodEnd = (Math.floor(Date.now() / caps.periodMs) + 1) * caps.periodMs;
     const nft = this.ref.walletScriptHash + this.ref.walletTokenName;
+    const coinsPerUtxoSize = await fetchCoinsPerUtxoSize(this.provider);
+    const walletMinLovelace = minCoin(
+      this.walletOutput(
+        utxo.output.amount.filter((a) => a.unit !== "lovelace"),
+        mandate,
+        period,
+      ),
+      { coinsPerUtxoSize },
+    );
     return {
       ref: this.ref,
       balance: utxo.output.amount
         .filter((a) => a.unit !== nft)
         .map((a) => ({ unit: a.unit, quantity: BigInt(a.quantity) })),
       suppliers: mandate.suppliers,
-      cosignAbove: mandate.cosignAbove,
       adaPerOutput: mandate.adaPerOutput,
+      coinsPerUtxoSize,
+      walletMinLovelace,
       periodCap: {
         periodMs: caps.periodMs,
         maxLovelace: BigInt(caps.periodMaxLovelace),
@@ -363,7 +559,7 @@ export class AgentSpend {
       },
       feeCap: BigInt(caps.feeCap),
       allowedAssets: caps.allowedAssets,
-      frozen: decodeSettings((await this.freezeUtxo()).output.plutusData!).state.paused,
+      frozen: decodeSettings(inlineDatum(await this.freezeUtxo())).state.paused,
     };
   }
 
@@ -385,7 +581,7 @@ export class AgentSpend {
     const builder = await this.builder();
     const { utxo, period } = await this.readWallet();
     const { caps } = this.ref;
-    const [config, freeze, now] = await Promise.all([
+    const [config, freeze, now, coinsPerUtxoSize] = await Promise.all([
       findSettingsUtxo(this.provider, {
         policyId: resolveScriptHash(this.configScript.code, this.configScript.version),
         tokenName: SETTINGS_TOKEN_NAME,
@@ -393,6 +589,7 @@ export class AgentSpend {
       }),
       this.freezeUtxo(),
       chainTime(this.provider),
+      fetchCoinsPerUtxoSize(this.provider),
     ]);
     if (config === undefined) throw new Error("The wallet's config Settings UTxO was not found");
 
@@ -419,29 +616,54 @@ export class AgentSpend {
       });
     });
 
-    const nonces = new Map(p.mandate.suppliers.map((s) => [s.supplier, s.lastNonce]));
+    // Each paid supplier's counters move the way the validator advances them, in invoice order.
+    const index = BigInt(Math.floor(from / p.mandate.periodMs));
+    const terms = new Map(p.mandate.suppliers.map((s) => [s.supplier, { ...s }]));
     for (const { invoice: i } of p.invoices) {
-      if (i.nonce > (nonces.get(i.supplier) ?? 0n)) nonces.set(i.supplier, i.nonce);
+      const t = terms.get(i.supplier);
+      if (t === undefined) continue;
+      t.spentInPeriod = (t.period === index ? t.spentInPeriod : 0n) + i.amount;
+      t.period = index;
+      t.lastNonce = i.nonce;
     }
     const mandate: MandateState = {
       ...p.mandate,
-      suppliers: p.mandate.suppliers.map((s) => ({ ...s, lastNonce: nonces.get(s.supplier) ?? s.lastNonce })),
+      suppliers: p.mandate.suppliers.map((s) => terms.get(s.supplier) ?? s),
     };
     const lovelaceOut = outflow.get("lovelace") ?? 0n;
     const nextPeriod: PeriodState = {
       period: periodEnd,
       accSpend: (period.period === periodEnd ? period.accSpend : 0) + Number(lovelaceOut),
     };
-    const change = utxo.output.amount
-      .map((a) => ({ unit: a.unit, quantity: (BigInt(a.quantity) - (outflow.get(a.unit) ?? 0n)).toString() }))
-      .filter((a) => BigInt(a.quantity) > 0n);
+    const remaining = utxo.output.amount
+      .map((a) => ({ unit: a.unit, quantity: BigInt(a.quantity) - (outflow.get(a.unit) ?? 0n) }))
+      .filter((a) => a.quantity > 0n);
+    const lovelaceLeft = remaining.find((a) => a.unit === "lovelace")?.quantity ?? 0n;
+    const change = remaining.map((a) => ({ unit: a.unit, quantity: a.quantity.toString() }));
+    // The wallet keeps its lovelace on its own: a continuation below min-UTxO would be topped up from the payer.
+    const walletMin = minCoin(
+      this.walletOutput(
+        change.filter((a) => a.unit !== "lovelace"),
+        mandate,
+        nextPeriod,
+      ),
+      { coinsPerUtxoSize },
+    );
+    if (lovelaceLeft < walletMin) {
+      throw new Error(`The wallet would keep ${lovelaceLeft.toString()} lovelace, less than the ${walletMin.toString()} its output needs`);
+    }
 
+    const invoke = (name: ScriptName) =>
+      withdrawal.plutus({
+        script: this.use(name),
+        redeemer: { data: name === "mandate" ? p.redeemer : mConStr0([]) },
+        amount: 0n,
+      });
     const parts: PartEntry[] = [
       p.signers.map((keyHash) => guard.pubKey({ keyHash })),
-      withdrawal.plutus({ script: this.spenders.mandate, redeemer: { data: p.redeemer }, amount: 0n }),
-      [this.spenders.periodLimit, this.spenders.feeCap, this.spenders.assetAllow].map(invokeWithdrawalScript),
+      (["mandate", "periodLimit", "feeCap", "assetAllow"] as const).map(invoke),
       validity({ from, until }),
-      spend.plutus({ utxo, script: this.walletScript, redeemer: { data: walletSpendRedeemer() } }),
+      spend.plutus({ utxo, script: this.use("wallet"), redeemer: { data: walletSpendRedeemer() } }),
       referenceInput({ utxo: config }),
       referenceInput({ utxo: freeze }),
       payouts,
@@ -460,7 +682,9 @@ export class AgentSpend {
     agentWallet: TxWallet,
   ): Promise<{ built: BuiltTx; needsOwner: boolean }> {
     const { mandate } = await this.readWallet();
-    const needsOwner = invoices.some((s) => s.invoice.amount > mandate.cosignAbove);
+    const needsOwner = invoices.some(
+      (s) => s.invoice.amount > (mandate.suppliers.find((t) => t.supplier === s.invoice.supplier)?.cosignAbove ?? 0n),
+    );
     const signers = needsOwner ? [this.ref.agent, this.ref.owner] : [this.ref.agent];
     const built = await this.spendTx({
       payer: agentWallet,
@@ -496,12 +720,19 @@ export class AgentSpend {
     const builder = await this.builder();
     const { utxo, mandate, period } = await this.readWallet();
     const built = await builder.build(
-      walletDepositParts({
-        script: this.walletScript,
-        walletUtxo: utxo,
-        datum: walletDatum(this.spenders, mandate, period),
-        deposit: asAssets(assets),
-      }),
+      [
+        spend.plutus({
+          utxo,
+          script: this.use("wallet"),
+          redeemer: { data: (tx) => walletDepositRedeemer(tx.output("wallet")) },
+        }),
+        output({
+          label: "wallet",
+          address: utxo.output.address,
+          value: addAssets(utxo.output.amount, asAssets(assets)),
+          datum: { type: "inline", data: walletDatumToData(walletDatum(this.spenders, mandate, period)) },
+        }),
+      ],
       { payer: wallet },
     );
     await built.sign();
@@ -509,16 +740,30 @@ export class AgentSpend {
     return built.txHash;
   }
 
-  async setSuppliers(
-    suppliers: SupplierTerms[],
-    cosignAbove: bigint,
-    adaPerOutput: bigint,
-    ownerWallet: TxWallet,
-  ): Promise<Hex> {
+  /**
+   * Replaces the supplier terms. A supplier already on the account keeps its counters.
+   * One left out is kept with its caps at 0, since the validator never lets a supplier go.
+   */
+  async setSuppliers(suppliers: SupplierSetup[], adaPerOutput: bigint, ownerWallet: TxWallet): Promise<Hex> {
+    const { mandate } = await this.readWallet();
+    const given = new Set(suppliers.map((s) => s.supplier));
+    const kept = (s: SupplierTerms): SupplierTerms =>
+      given.has(s.supplier) ? s : { ...s, maxPerInvoice: 0n, cosignAbove: 0n, maxPerPeriod: 0n };
+    const next: MandateState = {
+      ...mandate,
+      adaPerOutput,
+      suppliers: [
+        ...mandate.suppliers.map((old) => {
+          const set = suppliers.find((s) => s.supplier === old.supplier);
+          return set === undefined ? kept(old) : { ...old, ...newTerms(set), period: old.period, spentInPeriod: old.spentInPeriod, lastNonce: old.lastNonce };
+        }),
+        ...suppliers.filter((s) => !mandate.suppliers.some((old) => old.supplier === s.supplier)).map(newTerms),
+      ],
+    };
     const built = await this.spendTx({
       payer: ownerWallet,
       signers: [this.ref.owner],
-      mandate: { suppliers, cosignAbove, adaPerOutput },
+      mandate: next,
       invoices: [],
       redeemer: manageRedeemer(),
     });

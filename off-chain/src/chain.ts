@@ -3,13 +3,22 @@ import { customNetwork, type IFetcher, type NetworkInput } from "@meshsdk/core";
 const PUBLIC = ["preview", "preprod", "mainnet"];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A GET on the indexer, whose body the fetcher types as `any`. */
+const getJson = async (fetcher: IFetcher, url: string): Promise<Record<string, unknown>> =>
+  (await fetcher.get(url)) as Record<string, unknown>;
+
 /**
  * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
  * from it never start ahead of the slot the node checks them against.
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
-  const block = await fetcher.get("blocks/latest");
-  return Number(block.time) * 1000;
+  return Number((await getJson(fetcher, "blocks/latest")).time) * 1000;
+}
+
+/** The chain's current `coinsPerUtxoSize`, which sets every output's min-UTxO. */
+export async function coinsPerUtxoSize(fetcher: IFetcher): Promise<number> {
+  const block = await getJson(fetcher, "blocks/latest");
+  return (await fetcher.fetchProtocolParameters(Number(block.epoch))).coinsPerUtxoSize;
 }
 
 /**
@@ -24,16 +33,16 @@ export async function resolveNetwork(name: string, fetcher: IFetcher): Promise<N
   let epochLength = 432000;
   let magic: number | undefined;
   try {
-    const genesis = await fetcher.get("genesis");
-    if (Number(genesis?.slot_length) > 0) slotLengthMs = Number(genesis.slot_length) * 1000;
-    if (Number(genesis?.epoch_length) > 0) epochLength = Number(genesis.epoch_length);
-    if (Number.isSafeInteger(genesis?.network_magic)) magic = genesis.network_magic;
+    const genesis = await getJson(fetcher, "genesis");
+    if (Number(genesis.slot_length) > 0) slotLengthMs = Number(genesis.slot_length) * 1000;
+    if (Number(genesis.epoch_length) > 0) epochLength = Number(genesis.epoch_length);
+    if (Number.isSafeInteger(genesis.network_magic)) magic = Number(genesis.network_magic);
   } catch {
     // No genesis endpoint (Yaci Store): keep the devnet default of 1 s slots.
   }
-  const block = await fetcher.get("blocks/latest");
-  const slot = Number(block?.slot);
-  const time = Number(block?.time);
+  const block = await getJson(fetcher, "blocks/latest");
+  const slot = Number(block.slot);
+  const time = Number(block.time);
   if (!Number.isFinite(slot) || !Number.isFinite(time)) {
     throw new Error("The devnet returned no latest block to derive its slot timing");
   }
