@@ -137,6 +137,7 @@ can never be reopened. To remove a supplier, set its three caps to 0.
 
 | Action | Who signs | Scripts run |
 |--------|-----------|-------------|
+| Deploy scripts | Owner | none: puts each applied script in a reference UTxO |
 | Open account | Owner | wallet `Mint`, publish of every spender script |
 | Fund | Anyone | wallet `Deposit` |
 | Pay invoices | Agent (plus owner above threshold) | wallet `Spend`, all spender scripts, Settings as reference input |
@@ -145,6 +146,23 @@ can never be reopened. To remove a supplier, set its three caps to 0.
 | Change caps or allowed assets | Owner | wallet `UpdatePermissions` (swap script instances) |
 | Revoke the agent | Owner | update the wallet's members settings |
 | Close | Owner | wallet `Close` |
+
+## Script deployment
+
+The wallet and its four spender scripts are about 18 KB together, and a
+transaction may not exceed 16,384 bytes. So no transaction carries a script.
+`deploy` writes each applied script into the reference script of its own
+output, once, in as few transactions as fit. Opening an account does this
+before the mint, since the scripts depend on the wallet's seed. The account
+file records the reference UTxO of each script, and every later transaction
+(open, fund, pay, edit) names them as reference scripts. `deploy <name>`
+repeats the step for any script whose UTxO is gone.
+
+The reference UTxOs sit at the address of an always-failing script, so nobody
+can spend them and the reference scripts cannot be taken away. The ada they
+hold (about 2 ADA per KB) stays locked for good. A reference script is public
+data, so this gives away nothing. The account's mint seed is a UTxO of its
+own, made just before the deploy transactions so that they never spend it.
 
 ## Invariants
 
@@ -176,7 +194,7 @@ the indefinite-length list that wraps a non-empty constructor's fields.
 `SupplierTerms` (constructor 0: `policy`, `asset`, `max_per_invoice`,
 `cosign_above`, `max_per_period`, `period`, `spent_in_period`, `last_nonce`), then
 `ada_per_output` and `period_ms`. `account` is the wallet policy id bytes
-followed by the asset name bytes in one byte string. The redeemer is `Pay` (constructor 0, one
+followed by the asset name bytes in one byte string. The golden vectors for all of these are in `spec/invoice-vectors.json`. The off-chain and on-chain tests both check them byte for byte. The redeemer is `Pay` (constructor 0, one
 list of `SignedInvoice` constructor 0: invoice, signature) or `Manage`
 (constructor 1, no fields).
 

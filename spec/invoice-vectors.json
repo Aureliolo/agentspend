@@ -1,5 +1,5 @@
 {
-  "description": "Golden vectors for the invoice encoding. cbor is what the supplier signs. Vectors marked verifyOnly come from the validator tests, whose signing key is not kept here.",
+  "description": "Golden vectors for the invoice encoding. cbor is what the supplier signs. Vectors marked verifyOnly come from the validator tests, whose signing key is not kept here. The structures section holds the other datums and redeemers the off-chain code writes, which on-chain/lib/agentspend/encoding.test.ak checks byte for byte.",
   "secretKey": "0101010101010101010101010101010101010101010101010101010101010101",
   "vectors": [
     {
@@ -51,5 +51,24 @@
       "cbor": "d8799f44616363745820ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c0bd8799fd8799f581ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffd87a80ff40401a000f42401a000f424043726566ff",
       "signature": "b3a568b320b6dd4c43655cab744f70b22d0901d8199a43b870806f512ca7a11131a9dfa7541186e89ce77ec8bddc0a3597a617dfd7fe89c7d546fdd76cf2e605"
     }
-  ]
+  ],
+  "structures": {
+    "description": "Plutus-data CBOR of the mandate state, the receipt, and the Pay and Manage redeemers. The Pay vector carries the first invoice below, signed with the secret key above.",
+    "invoice": {
+      "account": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "supplier": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "nonce": "7",
+      "payee": "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp",
+      "policy": "",
+      "asset": "",
+      "amount": "2500000",
+      "due": 1800000000000,
+      "reference": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+    },
+    "signature": "52daf6dd31e0480e6f64cdb7c0d59a612bcbfadedc7b147aa9dd3f63213d8e314e576cc5665ca62b7942afde465e46979b5b12a82753ac4e01aa08940a12280a",
+    "mandate": "d8799fa258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5cd8799f40401a01312d001a009896801a02625a00050703ff5820bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbd8799f581cabababababababababababababababababababababababababababab43544f4b050409000000ff1a001e84801a05265c00ff",
+    "receipt": "d8799f583cccccccccccccccccccccccccccccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa58208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c07ff",
+    "pay": "d8799f9fd8799fd8799f583cccccccccccccccccccccccccccccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa58208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c07d8799fd8799f581c9493315cd92eb5d8c4304e67b7e16ae36d61d34502694657811a2c8effd8799fd8799fd8799f581c32c728d3861e164cab28cb8f006448139c8f1740ffb8e7aa9e5232dcffffffff40401a002625a01b000001a3185c50005820cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdff584052daf6dd31e0480e6f64cdb7c0d59a612bcbfadedc7b147aa9dd3f63213d8e314e576cc5665ca62b7942afde465e46979b5b12a82753ac4e01aa08940a12280affffff",
+    "manage": "d87a80"
+  }
 }
