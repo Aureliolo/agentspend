@@ -1,0 +1,27 @@
+# Frontend (Vite + React + MeshJS): the AgentSpend dashboard.
+# Reads the off-chain library only through its package. Without a
+# VITE_BLOCKFROST_KEY in .env it runs in demo mode, with no chain.
+
+# Install when node_modules is missing or package.json changed.
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# The library is consumed from its build output.
+_library:
+    @if [ ! -d ../off-chain/dist ]; then just -f ../off-chain/Justfile build; fi
+
+build: _install _library
+    @npm run --silent build
+
+test: _install
+    @npm run --silent test
+
+lint: _install
+    @npm run --silent lint
+    @npx knip
+
+dev: _install _library
+    npm run dev
+
+clean:
+    @rm -rf node_modules dist
