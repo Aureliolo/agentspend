@@ -6,7 +6,8 @@ use aiken/collection/list
 use aiken/collection/pairs
 use aiken/crypto.{Signature, VerificationKey, VerificationKeyHash}
 use aiken/interval.{Finite}
-use cardano/address.{Credential}
+use aiken/primitive/bytearray
+use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, Assets, PolicyId}
 use cardano/transaction.{InlineDatum, Output, Transaction}
 use contracts_library/smart_wallet/checks.{sum_at_credential}
@@ -24,17 +25,32 @@ pub type Wallet {
   owner: VerificationKeyHash,
 }
 
-/// Well-formed state: unique 32-byte supplier keys, positive caps, no negative values.
+/// The wallet's NFT unit. The wallet policy is one-shot, so this is unique per wallet.
+pub fn account_unit(wallet: Wallet) -> ByteArray {
+  expect Script(policy) = wallet.credential
+  bytearray.concat(policy, wallet.token_name)
+}
+
+/// Well-formed state: unique 32-byte supplier keys, a positive period length, no negative values.
 pub fn state_valid(state: MandateState) -> Bool {
   let keys = pairs.keys(state.suppliers)
   and {
-    state.cosign_above >= 0,
     state.ada_per_output >= 0,
+    state.period_ms > 0,
     list.length(keys) == list.length(list.unique(keys)),
     list.all(
       state.suppliers,
       fn(Pair(key, terms)) {
-        builtin.length_of_bytearray(key) == 32 && terms.max_per_invoice > 0 && terms.last_nonce >= 0
+        and {
+          builtin.length_of_bytearray(key) == 32,
+          terms.policy != "" || terms.asset == "",
+          terms.max_per_invoice >= 0,
+          terms.cosign_above >= 0,
+          terms.max_per_period >= 0,
+          terms.period >= 0,
+          terms.spent_in_period >= 0,
+          terms.last_nonce >= 0,
+        }
       },
     ),
   }
@@ -49,18 +65,36 @@ pub fn pay(
   invoices: List<SignedInvoice>,
   verify: Verify,
 ) -> Bool {
+  expect Finite(lower) = self.validity_range.lower_bound.bound_type
   expect Finite(upper) = self.validity_range.upper_bound.bound_type
   let current = state_in(self, wallet)
   let next = state_out(self, wallet)
+  let period = lower / current.period_ms
+  let period_end = ( period + 1 ) * current.period_ms
+  let within_period = if self.validity_range.upper_bound.is_inclusive {
+    upper < period_end
+  } else {
+    upper <= period_end
+  }
+  let owner_signed = list.has(self.extra_signatories, wallet.owner)
   when
-    advance(current.suppliers, invoices, wallet.token_name, upper, verify)
+    advance(
+      current.suppliers,
+      invoices,
+      account_unit(wallet),
+      upper,
+      period,
+      owner_signed,
+      verify,
+    )
   is {
     None -> False
     Some(suppliers) -> and {
         !list.is_empty(invoices),
+        lower >= 0,
+        within_period,
         !protocol_settings.read(self, settings_policy, settings_token_name).pause_protocol,
         next == MandateState { ..current, suppliers },
-        cosigned(self, wallet, current.cosign_above, invoices),
         list.all(invoices, fn(signed) { paid(self.outputs, signed.invoice) }),
         outflow_within(self, wallet, current.ada_per_output, invoices),
       }
@@ -84,7 +118,7 @@ pub fn manage(self: Transaction, wallet: Wallet) -> Bool {
       fn(Pair(key, terms)) {
         when pairs.get_first(next.suppliers, key) is {
           Some(kept) -> kept.last_nonce >= terms.last_nonce
-          None -> True
+          None -> False
         }
       },
     ),
@@ -123,13 +157,16 @@ fn wallet_value_out(self: Transaction, wallet: Wallet) -> Assets {
   sum_at_credential(self.outputs, wallet.credential, wallet.token_name)
 }
 
-/// Checks every invoice and returns the supplier terms with each last nonce advanced.
-/// Threading the updated terms makes a repeated or lower nonce fail.
+/// Checks every invoice and returns the supplier terms with each last nonce and
+/// period spend advanced. Threading the updated terms makes a repeated or lower
+/// nonce fail and sums the invoices of one supplier against its period cap.
 fn advance(
   suppliers: Pairs<VerificationKey, SupplierTerms>,
   invoices: List<SignedInvoice>,
-  account: AssetName,
+  account: ByteArray,
   upper: Int,
+  period: Int,
+  owner_signed: Bool,
   verify: Verify,
 ) -> Option<Pairs<VerificationKey, SupplierTerms>> {
   when invoices is {
@@ -137,44 +174,48 @@ fn advance(
     [SignedInvoice { invoice, signature }, ..rest] ->
       when pairs.get_first(suppliers, invoice.supplier) is {
         None -> None
-        Some(terms) ->
+        Some(terms) -> {
+          // A stored period ahead of the current one is never valid.
+          let spent = if terms.period == period {
+            terms.spent_in_period
+          } else {
+            0
+          }
           if and {
+            terms.period <= period,
             invoice.account == account,
+            invoice.policy == terms.policy,
+            invoice.asset == terms.asset,
             invoice.amount > 0,
             invoice.amount <= terms.max_per_invoice,
+            spent + invoice.amount <= terms.max_per_period,
+            invoice.amount <= terms.cosign_above || owner_signed,
             invoice.nonce > terms.last_nonce,
             upper <= invoice.due,
-            invoice.policy != "" || invoice.asset == "",
             verify(invoice.supplier, serialise_data(invoice), signature),
           } {
             let bumped = pairs.map(
               suppliers,
               fn(key, t) {
                 if key == invoice.supplier {
-                  SupplierTerms { ..t, last_nonce: invoice.nonce }
+                  SupplierTerms {
+                    ..t,
+                    last_nonce: invoice.nonce,
+                    period,
+                    spent_in_period: spent + invoice.amount,
+                  }
                 } else {
                   t
                 }
               },
             )
-            advance(bumped, rest, account, upper, verify)
+            advance(bumped, rest, account, upper, period, owner_signed, verify)
           } else {
             None
           }
+        }
       }
   }
-}
-
-fn cosigned(
-  self: Transaction,
-  wallet: Wallet,
-  cosign_above: Int,
-  invoices: List<SignedInvoice>,
-) -> Bool {
-  !list.any(invoices, fn(signed) { signed.invoice.amount > cosign_above }) || list.has(
-    self.extra_signatories,
-    wallet.owner,
-  )
 }
 
 /// The inline datum that marks an output as paying this invoice.

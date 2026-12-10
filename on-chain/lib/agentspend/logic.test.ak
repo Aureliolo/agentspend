@@ -1,8 +1,7 @@
 use agentspend/fixtures.{
-  account, ada_invoice, advanced, agent, base_state, cap_a, cosign_above, due,
-  mock_sign, mock_verify, owner, pay_tx, supplier_a, supplier_b, token_name,
-  token_policy, valid_tx, wallet, with_continuation_state,
-  with_continuation_value,
+  ada_invoice, advanced, agent, base_state, cap_a, cosign_above, due, mock_sign,
+  mock_verify, owner, pay_tx, supplier_a, supplier_b, token_name, token_policy,
+  valid_tx, wallet, with_continuation_state, with_continuation_value,
 }
 use agentspend/logic
 use agentspend/types.{MandateState, SignedInvoice, SupplierTerms}
@@ -77,7 +76,7 @@ test pays_two_invoices_of_one_supplier_in_order() {
 }
 
 test manage_with_owner_edits_state() {
-  let next = MandateState { ..base_state(), cosign_above: 7 }
+  let next = MandateState { ..base_state(), ada_per_output: 7 }
   let tx = Transaction { ..valid_tx(), extra_signatories: [owner] }
     |> with_continuation_value(fixtures.start_value())
     |> with_continuation_state(next)
@@ -148,7 +147,7 @@ test fail_expired_invoice() fail {
   let invoice = mock_sign(ada_invoice(supplier_a, 11, 1_000))
   let tx = Transaction {
     ..pay_one(invoice, base_state()),
-    validity_range: interval.before(due + 1),
+    validity_range: interval.between(fixtures.valid_from, due + 1),
   }
   run_one(tx, invoice)
 }
@@ -318,11 +317,17 @@ test fail_continuation_cap_raised() fail {
       suppliers: [
         Pair(
           supplier_a,
-          SupplierTerms { max_per_invoice: 999_999_999, last_nonce: 11 },
+          SupplierTerms {
+            ..fixtures.ada_terms(999_999_999, 11),
+            spent_in_period: 1_000_000,
+          },
         ),
         Pair(
           supplier_b,
-          SupplierTerms { max_per_invoice: 100_000, last_nonce: 1 },
+          SupplierTerms {
+            ..fixtures.token_terms(100_000, 1),
+            spent_in_period: 500,
+          },
         ),
       ],
     },
@@ -346,7 +351,7 @@ test fail_continuation_supplier_added() fail {
       [
         Pair(
           #"3333333333333333333333333333333333333333333333333333333333333333",
-          SupplierTerms { max_per_invoice: 1, last_nonce: 0 },
+          fixtures.ada_terms(1, 0),
         ),
       ],
     ),
@@ -357,7 +362,7 @@ test fail_continuation_supplier_added() fail {
 test fail_continuation_threshold_changed() fail {
   let state = MandateState {
     ..advanced(base_state(), fixtures.default_invoices()),
-    cosign_above: 999_999_999,
+    ada_per_output: 999_999_999,
   }
   run(with_continuation_state(valid_tx(), state), fixtures.default_invoices())
 }
@@ -396,15 +401,18 @@ test manage_may_raise_a_nonce() {
   )
 }
 
-test manage_may_remove_and_add_a_supplier() {
+test manage_may_add_a_supplier() {
   let state = MandateState {
     ..base_state(),
-    suppliers: [
-      Pair(
-        #"4444444444444444444444444444444444444444444444444444444444444444",
-        SupplierTerms { max_per_invoice: 5, last_nonce: 0 },
-      ),
-    ],
+    suppliers: list.concat(
+      base_state().suppliers,
+      [
+        Pair(
+          #"4444444444444444444444444444444444444444444444444444444444444444",
+          fixtures.ada_terms(5, 0),
+        ),
+      ],
+    ),
   }
   logic.manage(manage_tx(state), wallet())
 }
@@ -420,7 +428,7 @@ test fail_manage_lowers_wallet_value() fail {
 }
 
 test fail_manage_duplicate_suppliers() fail {
-  let terms = SupplierTerms { max_per_invoice: 5, last_nonce: 0 }
+  let terms = fixtures.ada_terms(5, 0)
   logic.manage(
     manage_tx(
       MandateState {
@@ -432,18 +440,49 @@ test fail_manage_duplicate_suppliers() fail {
   )
 }
 
-test fail_manage_zero_cap() fail {
-  logic.manage(
-    manage_tx(
-      MandateState {
-        ..base_state(),
-        suppliers: [
-          Pair(supplier_a, SupplierTerms { max_per_invoice: 0, last_nonce: 0 }),
-        ],
+test manage_zero_caps_switch_a_supplier_off() {
+  logic.manage(manage_tx(switched_off(base_state(), supplier_a)), wallet())
+}
+
+test fail_disabled_supplier_is_not_paid() fail {
+  let state = switched_off(base_state(), supplier_a)
+  let invoice = mock_sign(ada_invoice(supplier_a, 11, 1))
+  run_one(pay_one(invoice, state), invoice)
+}
+
+fn switched_off(state: MandateState, key: ByteArray) -> MandateState {
+  MandateState {
+    ..state,
+    suppliers: list.map(
+      state.suppliers,
+      fn(Pair(k, terms)) {
+        if k == key {
+          Pair(
+            k,
+            SupplierTerms {
+              ..terms,
+              max_per_invoice: 0,
+              cosign_above: 0,
+              max_per_period: 0,
+            },
+          )
+        } else {
+          Pair(k, terms)
+        }
       },
     ),
-    wallet(),
-  )
+  }
+}
+
+test fail_manage_removes_a_supplier() fail {
+  logic.manage(manage_tx(without(base_state(), supplier_a)), wallet())
+}
+
+fn without(state: MandateState, key: ByteArray) -> MandateState {
+  MandateState {
+    ..state,
+    suppliers: list.filter(state.suppliers, fn(Pair(k, _)) { k != key }),
+  }
 }
 
 test fail_manage_short_supplier_key() fail {
@@ -451,9 +490,7 @@ test fail_manage_short_supplier_key() fail {
     manage_tx(
       MandateState {
         ..base_state(),
-        suppliers: [
-          Pair(#"01", SupplierTerms { max_per_invoice: 5, last_nonce: 0 }),
-        ],
+        suppliers: [Pair(#"01", fixtures.ada_terms(5, 0))],
       },
     ),
     wallet(),
@@ -462,7 +499,7 @@ test fail_manage_short_supplier_key() fail {
 
 test fail_manage_negative_threshold() fail {
   logic.manage(
-    manage_tx(MandateState { ..base_state(), cosign_above: -1 }),
+    manage_tx(MandateState { ..base_state(), ada_per_output: -1 }),
     wallet(),
   )
 }
@@ -520,7 +557,10 @@ test prop_invoice_pays_once(
 }
 
 fn other_account() -> Fuzzer<ByteArray> {
-  fuzz.such_that(fuzz.bytearray_between(0, 40), fn(name) { name != account })
+  fuzz.such_that(
+    fuzz.bytearray_between(0, 40),
+    fn(name) { name != fixtures.unit },
+  )
 }
 
 /// Invariant: an invoice for another account is useless.
@@ -538,11 +578,11 @@ test prop_frozen_never_pays(amount via fuzz.int_between(1, cosign_above)) {
 }
 
 /// Invariant: only unexpired invoices are paid.
-test prop_expired_never_pays(late via fuzz.int_between(1, 10_000_000)) {
+test prop_expired_never_pays(late via fuzz.int_between(1, 8_000_000)) {
   let invoice = mock_sign(ada_invoice(supplier_a, 11, 1_000))
   let tx = Transaction {
     ..pay_one(invoice, base_state()),
-    validity_range: interval.before(due + late),
+    validity_range: interval.between(fixtures.valid_from, due + late),
   }
   !run_one(tx, invoice)
 }
@@ -573,7 +613,7 @@ test prop_agent_cannot_retune_caps(
         Pair(key, SupplierTerms { ..terms, max_per_invoice: cap })
       },
     ),
-    cosign_above: threshold,
+    ada_per_output: threshold,
   }
   fuzz.label_when(retuned == honest, @"no change", @"changed")
   run(with_continuation_state(valid_tx(), retuned), fixtures.default_invoices()) == (
@@ -583,12 +623,12 @@ test prop_agent_cannot_retune_caps(
 
 /// Invariant: the agent alone cannot edit the state without paying.
 test prop_manage_needs_the_owner(cap via fuzz.int_between(1, 1_000_000_000)) {
-  let next = MandateState { ..base_state(), cosign_above: cap }
+  let next = MandateState { ..base_state(), ada_per_output: cap }
   let tx = Transaction { ..manage_tx(next), extra_signatories: [agent] }
   !logic.manage(tx, wallet())
 }
 
-/// Invariant: a removed supplier cannot be re-added with an older nonce.
+/// Invariant: a supplier's nonce never goes down through Manage.
 test prop_manage_never_lowers_a_nonce(drop via fuzz.int_between(1, 10)) {
   !logic.manage(
     manage_tx(with_last_nonce(base_state(), supplier_a, 10 - drop)),
@@ -610,9 +650,7 @@ bench pay_scales_with_invoice_count(count via sample) {
   )
   let state = MandateState {
     ..base_state(),
-    suppliers: [
-      Pair(supplier_a, SupplierTerms { max_per_invoice: cap_a, last_nonce: 10 }),
-    ],
+    suppliers: [Pair(supplier_a, fixtures.ada_terms(cap_a, 10))],
   }
   run(pay_tx(a, state), a)
 }

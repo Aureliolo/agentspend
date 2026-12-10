@@ -3,8 +3,9 @@ use cardano/address.{Address}
 use cardano/assets.{AssetName, PolicyId}
 
 /// The record a supplier signs. Its field order is part of the signed bytes.
+/// `account` is the wallet's full NFT unit: policy id then asset name.
 pub type Invoice {
-  account: AssetName,
+  account: ByteArray,
   supplier: VerificationKey,
   nonce: Int,
   payee: Address,
@@ -22,21 +23,30 @@ pub type SignedInvoice {
 
 /// Inline datum tag on the output that pays one invoice.
 pub type Receipt {
-  account: AssetName,
+  account: ByteArray,
   supplier: VerificationKey,
   nonce: Int,
 }
 
+/// What one supplier may invoice. Every amount is in the supplier's one asset.
+/// A supplier is switched off by setting its caps to 0, never by removal.
+/// `period` is the index of the period `spent_in_period` was counted in.
 pub type SupplierTerms {
+  policy: PolicyId,
+  asset: AssetName,
   max_per_invoice: Int,
+  cosign_above: Int,
+  max_per_period: Int,
+  period: Int,
+  spent_in_period: Int,
   last_nonce: Int,
 }
 
 /// The state the wallet datum keeps for this script.
 pub type MandateState {
   suppliers: Pairs<VerificationKey, SupplierTerms>,
-  cosign_above: Int,
   ada_per_output: Int,
+  period_ms: Int,
 }
 
 pub type Action {

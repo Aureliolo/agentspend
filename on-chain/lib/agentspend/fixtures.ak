@@ -15,6 +15,10 @@ use helpers.{mock_output_reference, mock_settings_input}
 
 pub const account = "acct"
 
+/// The wallet NFT unit the invoices bind to: wallet_hash then account.
+pub const unit =
+  #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa61636374"
+
 pub const wallet_hash =
   #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
@@ -30,7 +34,7 @@ pub const payee_key =
 
 /// The real Ed25519 key behind the signed vectors in the validator tests.
 pub const supplier_a =
-  #"ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+  #"497e29f210791fc46feadf11981e899da2c2e2b9b690f7b8a7e0ab1f113d9641"
 
 pub const supplier_b =
   #"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
@@ -44,11 +48,19 @@ pub const fee = 200_000
 
 pub const due = 1_000_000
 
+pub const valid_from = 100_000
+
 pub const valid_until = 900_000
+
+pub const period_ms = 10_000_000
 
 pub const cap_a = 5_000_000
 
 pub const cosign_above = 2_000_000
+
+pub const max_per_period_a = 20_000_000
+
+pub const max_per_period_b = 300_000
 
 pub const ada_per_output = 1_500_000
 
@@ -71,23 +83,47 @@ pub fn start_value() -> Assets {
     |> add(token_policy, token_name, 1_000_000)
 }
 
+/// ADA terms with the fixture caps, nothing spent yet.
+pub fn ada_terms(max_per_invoice: Int, last_nonce: Int) -> SupplierTerms {
+  SupplierTerms {
+    policy: "",
+    asset: "",
+    max_per_invoice,
+    cosign_above,
+    max_per_period: max_per_period_a,
+    period: 0,
+    spent_in_period: 0,
+    last_nonce,
+  }
+}
+
+pub fn token_terms(max_per_invoice: Int, last_nonce: Int) -> SupplierTerms {
+  SupplierTerms {
+    policy: token_policy,
+    asset: token_name,
+    max_per_invoice,
+    cosign_above: 50_000,
+    max_per_period: max_per_period_b,
+    period: 0,
+    spent_in_period: 0,
+    last_nonce,
+  }
+}
+
 pub fn base_state() -> MandateState {
   MandateState {
     suppliers: [
-      Pair(supplier_a, SupplierTerms { max_per_invoice: cap_a, last_nonce: 10 }),
-      Pair(
-        supplier_b,
-        SupplierTerms { max_per_invoice: 100_000, last_nonce: 0 },
-      ),
+      Pair(supplier_a, ada_terms(cap_a, 10)),
+      Pair(supplier_b, token_terms(100_000, 0)),
     ],
-    cosign_above,
     ada_per_output,
+    period_ms,
   }
 }
 
 pub fn ada_invoice(supplier: ByteArray, nonce: Int, amount: Int) -> Invoice {
   Invoice {
-    account,
+    account: unit,
     supplier,
     nonce,
     payee: payee(),
@@ -166,7 +202,18 @@ pub fn advanced(
       let paid = list.filter(invoices, fn(s) { s.invoice.supplier == key })
       when list.last(paid) is {
         Some(s) ->
-          Pair(key, SupplierTerms { ..terms, last_nonce: s.invoice.nonce })
+          Pair(
+            key,
+            SupplierTerms {
+              ..terms,
+              last_nonce: s.invoice.nonce,
+              spent_in_period: terms.spent_in_period + list.foldl(
+                paid,
+                0,
+                fn(p, sum) { sum + p.invoice.amount },
+              ),
+            },
+          )
         None -> Pair(key, terms)
       }
     },
@@ -202,7 +249,7 @@ pub fn pay_tx(
     reference_inputs: [mock_settings_input(False)],
     fee,
     extra_signatories: [agent],
-    validity_range: interval.before(valid_until),
+    validity_range: interval.between(valid_from, valid_until),
   }
 }
 

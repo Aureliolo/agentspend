@@ -3,9 +3,7 @@ use agentspend/fixtures.{
   pay_tx, start_value, supplier_a, wallet_hash, wallet_output,
   with_continuation_state, with_continuation_value,
 }
-use agentspend/types.{
-  Action, Manage, MandateState, Pay, SignedInvoice, SupplierTerms,
-}
+use agentspend/types.{Action, Manage, MandateState, Pay, SignedInvoice}
 use aiken/primitive/bytearray
 use cardano/address.{Script}
 use cardano/certificate.{Certificate, RegisterCredential, UnregisterCredential}
@@ -17,7 +15,7 @@ use helpers.{
 use invoice_mandate
 
 const real_signature =
-  #"b3a568b320b6dd4c43655cab744f70b22d0901d8199a43b870806f512ca7a11131a9dfa7541186e89ce77ec8bddc0a3597a617dfd7fe89c7d546fdd76cf2e605"
+  #"2362735a10e8f88e40d27aedf47c603fc20a3f38d19390d0b2a95239ad89b67bf4bf68455b82db0fcc9e5599f10dd3aa879203f6f99115b26280cb1bff08970f"
 
 fn withdraw(redeemer: Action, tx: Transaction) -> Bool {
   invoice_mandate.invoice_mandate.withdraw(
@@ -81,14 +79,14 @@ fn manage_tx(next: MandateState, signers: List<ByteArray>) -> Transaction {
 test owner_manages_through_the_validator() {
   withdraw(
     Manage,
-    manage_tx(MandateState { ..base_state(), cosign_above: 1 }, [owner]),
+    manage_tx(MandateState { ..base_state(), ada_per_output: 1 }, [owner]),
   )
 }
 
 test fail_agent_manages_through_the_validator() fail {
   withdraw(
     Manage,
-    manage_tx(MandateState { ..base_state(), cosign_above: 1 }, [agent]),
+    manage_tx(MandateState { ..base_state(), ada_per_output: 1 }, [agent]),
   )
 }
 
@@ -107,14 +105,7 @@ test registers_a_valid_initial_state() {
 test fail_registers_an_ill_formed_state() fail {
   publish(
     registration(),
-    registering(
-      MandateState {
-        ..base_state(),
-        suppliers: [
-          Pair(supplier_a, SupplierTerms { max_per_invoice: 0, last_nonce: 0 }),
-        ],
-      },
-    ),
+    registering(MandateState { ..base_state(), period_ms: 0 }),
   )
 }
 
