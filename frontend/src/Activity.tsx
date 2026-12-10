@@ -4,13 +4,14 @@ import { useSession } from "./session";
 import { Card } from "./ui";
 
 export function Activity() {
-  const { payments, attempts, state } = useSession();
+  const { payments, attempts, state, backend } = useSession();
   const name = (key: string) => supplierLabel(state?.suppliers, key);
   const feed = buildFeed(payments, attempts);
   return (
     <Card title="What the agent is doing">
       <p className="muted">
-        Updates every few seconds. Paid invoices come from the chain. Refusals
+        Updates every few seconds. Paid invoices come from{" "}
+        {backend.mode === "demo" ? "the demo account" : "the chain"}. Refusals
         show why the rules said no.
       </p>
       {feed.length === 0 ? (

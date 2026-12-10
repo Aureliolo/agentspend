@@ -88,7 +88,7 @@ export class FakeAccount implements Account {
     if (!result.ok) {
       const why = result.perInvoice.flatMap((p) => p.reasons).join(", ");
       return Promise.reject(
-        new Error(`The chain would refuse this payment: ${why}`),
+        new Error(`The demo account refuses this payment: ${why}`),
       );
     }
     const txHash = randomHash();

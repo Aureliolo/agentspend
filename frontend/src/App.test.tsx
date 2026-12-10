@@ -94,10 +94,8 @@ describe("supplier tool and the activity feed", () => {
       within(r).queryByText("#3"),
     );
     if (!row) throw new Error("payment row missing");
-    expect(within(row).getByRole("link")).toHaveAttribute(
-      "href",
-      expect.stringContaining("preprod.cardanoscan.io/transaction/"),
-    );
+    expect(within(row).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(row).getByText(/demo, no receipt/)).toBeInTheDocument();
   });
 
   it("shows why an invoice is refused while frozen, in the activity feed", async () => {

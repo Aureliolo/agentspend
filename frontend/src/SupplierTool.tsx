@@ -1,7 +1,8 @@
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import type { CheckResult, SignedInvoice } from "agentspend-off-chain";
-import { useState, type SubmitEvent } from "react";
+import { useState, type ChangeEvent, type SubmitEvent } from "react";
 import { DEMO_SUPPLIERS } from "./lib/fake";
 import {
   invoiceUnit,
@@ -13,12 +14,31 @@ import {
 import { message, useSession } from "./session";
 import { Card, Field } from "./ui";
 
-const KEY_STORE = "agentspend.supplierKey";
 const WEEK_MS = 7 * 86_400_000;
 
-interface KeyPair {
+export interface KeyPair {
   secretKey: string;
   publicKey: string;
+}
+
+/** The key lives in the parent's memory only, so it survives a tab change but never storage. */
+export interface KeyHolder {
+  pair: KeyPair | undefined;
+  saved: boolean;
+  set: (pair: KeyPair | undefined, saved: boolean) => void;
+}
+
+function parseKeyFile(text: string): KeyPair {
+  const raw: unknown = JSON.parse(text);
+  const { secretKey, publicKey } = (raw ?? {}) as Partial<KeyPair>;
+  if (
+    typeof secretKey !== "string" ||
+    typeof publicKey !== "string" ||
+    !/^[0-9a-f]{64}$/.test(secretKey) ||
+    bytesToHex(ed25519.getPublicKey(hexToBytes(secretKey))) !== publicKey
+  )
+    throw new Error("This is not a supplier key file");
+  return { secretKey, publicKey };
 }
 
 function localInput(ms: number): string {
@@ -26,13 +46,10 @@ function localInput(ms: number): string {
   return d.toISOString().slice(0, 16);
 }
 
-export function SupplierTool() {
+export function SupplierTool({ keys }: { keys: KeyHolder }) {
   const { backend, account, ref, state, recordRefusal, actOn, busy } =
     useSession();
-  const [pair, setPair] = useState<KeyPair | undefined>(() => {
-    const raw = localStorage.getItem(KEY_STORE);
-    return raw ? (JSON.parse(raw) as KeyPair) : undefined;
-  });
+  const { pair } = keys;
   const [f, setF] = useState(() => ({
     account: ref?.walletTokenName ?? "",
     payee: "",
@@ -49,14 +66,13 @@ export function SupplierTool() {
     setF({ ...f, [k]: e.target.value });
   };
 
-  const keep = (p: KeyPair) => {
+  const keep = (p: KeyPair, saved: boolean) => {
     const terms = state?.suppliers.find((s) => s.supplier === p.publicKey);
     setF((prev) => ({
       ...prev,
       nonce: ((terms?.lastNonce ?? 0n) + 1n).toString(),
     }));
-    localStorage.setItem(KEY_STORE, JSON.stringify(p));
-    setPair(p);
+    keys.set(p, saved);
     setSigned(undefined);
     setVerdict(undefined);
   };
@@ -141,6 +157,33 @@ export function SupplierTool() {
     }
   };
 
+  const replaceKey = (make: () => KeyPair, saved: boolean) => {
+    if (
+      pair &&
+      !keys.saved &&
+      !window.confirm(
+        "The current key has not been downloaded. If you replace it, it is lost for good. Replace it anyway?",
+      )
+    )
+      return;
+    keep(make(), saved);
+  };
+
+  const loadFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    void file
+      .text()
+      .then((text) => {
+        replaceKey(() => parseKeyFile(text), true);
+        setError(undefined);
+      })
+      .catch((err: unknown) => {
+        setError(message(err));
+      });
+  };
+
   const json = signed ? signedInvoiceJson(signed) : "";
   const known = state?.suppliers.some((s) => s.supplier === pair?.publicKey);
 
@@ -148,8 +191,9 @@ export function SupplierTool() {
     <div className="stack">
       <Card title="Your signing key">
         <p className="muted">
-          The key stays in this browser. Give the public key to the business so
-          it can approve you.
+          The key is held in memory only and is gone when you close or reload
+          this page. Download it to keep it, and give the public key to the
+          business so it can approve you.
         </p>
         {pair ? (
           <dl className="facts">
@@ -162,11 +206,32 @@ export function SupplierTool() {
             type="button"
             className="btn"
             onClick={() => {
-              keep(backend.newSupplierKey());
+              replaceKey(() => backend.newSupplierKey(), false);
             }}
           >
             {pair ? "Generate a new key" : "Generate a key"}
           </button>
+          {pair ? (
+            <a
+              className="btn"
+              download="agentspend-supplier-key.json"
+              href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(pair, null, 2))}`}
+              onClick={() => {
+                keys.set(pair, true);
+              }}
+            >
+              Download key file
+            </a>
+          ) : null}
+          <label className="btn quiet">
+            Load a key file
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={loadFile}
+            />
+          </label>
           {backend.mode === "demo"
             ? DEMO_SUPPLIERS.map((s) => (
                 <button
@@ -174,7 +239,7 @@ export function SupplierTool() {
                   type="button"
                   className="btn quiet"
                   onClick={() => {
-                    keep(s);
+                    replaceKey(() => s, true);
                   }}
                 >
                   Use demo supplier {s.name}
@@ -259,6 +324,7 @@ export function SupplierTool() {
         <Card title="Signed invoice">
           <p className="muted">
             From {shortHex(signed.invoice.supplier, 6)}. Send this to the agent.
+            {backend.mode === "demo" ? " This is a demo invoice." : ""}
           </p>
           <textarea
             className="mono"
@@ -277,7 +343,7 @@ export function SupplierTool() {
             </button>
             <a
               className="btn"
-              download={`invoice-${signed.invoice.nonce.toString()}.json`}
+              download={`${backend.mode === "demo" ? "demo-" : ""}invoice-${signed.invoice.nonce.toString()}.json`}
               href={`data:application/json;charset=utf-8,${encodeURIComponent(json)}`}
             >
               Download

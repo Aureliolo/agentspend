@@ -4,10 +4,17 @@ import { useSession } from "./session";
 import { Card, Field } from "./ui";
 
 export function Overview() {
-  const { state, ref, actOn, busy, canSign, forget } = useSession();
+  const { state, ref, actOn, busy, canSign, forget, backend } = useSession();
+  const demo = backend.mode === "demo";
   const [amount, setAmount] = useState("");
   if (!state || !ref)
-    return <p role="status">Reading the account from the chain…</p>;
+    return (
+      <p role="status">
+        {demo
+          ? "Loading the demo account…"
+          : "Reading the account from the chain…"}
+      </p>
+    );
 
   const { periodCap: cap } = state;
   const pct =
@@ -36,7 +43,7 @@ export function Overview() {
           <p className="eyebrow">{state.frozen ? "Frozen" : "Active"}</p>
           <p className="banner-text">
             {state.frozen
-              ? "The chain refuses every payment until you unfreeze."
+              ? `${demo ? "The demo account" : "The chain"} refuses every payment until you unfreeze.`
               : "The agent can pay approved suppliers within the limits below."}
           </p>
         </div>
@@ -135,7 +142,7 @@ export function Overview() {
         <a
           className="btn quiet"
           href={fileHref}
-          download={`${ref.network}-${ref.walletTokenName.slice(0, 8)}.json`}
+          download={`${demo ? "demo" : ref.network}-${ref.walletTokenName.slice(0, 8)}.json`}
         >
           Download account file
         </a>

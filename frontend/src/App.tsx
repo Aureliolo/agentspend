@@ -7,7 +7,7 @@ import { Overview } from "./Overview";
 import { Payments } from "./Payments";
 import { SessionProvider, useSession } from "./session";
 import { Suppliers } from "./Suppliers";
-import { SupplierTool } from "./SupplierTool";
+import { SupplierTool, type KeyPair } from "./SupplierTool";
 
 type Theme = "light" | "dark";
 const VIEWS = [
@@ -29,6 +29,9 @@ function Shell() {
   const { backend, ref, notice } = useSession();
   const [view, setView] = useState<View>("overview");
   const [theme, setTheme] = useState<Theme>(systemTheme);
+  const [key, setKey] = useState<{ pair?: KeyPair; saved: boolean }>({
+    saved: true,
+  });
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
@@ -67,6 +70,12 @@ function Shell() {
           ) : null}
         </div>
       </header>
+      {backend.mode === "demo" ? (
+        <p role="note" className="demo-banner">
+          Demo mode. Everything here is simulated in your browser. No account,
+          payment or receipt is real.
+        </p>
+      ) : null}
       <nav className="tabs" aria-label="Sections">
         {VIEWS.filter(([id]) => owned || !ownerViews.includes(id)).map(
           ([id, label]) => (
@@ -93,7 +102,17 @@ function Shell() {
         {shown === "suppliers" ? <Suppliers /> : null}
         {shown === "payments" ? <Payments /> : null}
         {shown === "activity" ? <Activity /> : null}
-        {shown === "invoice" ? <SupplierTool /> : null}
+        {shown === "invoice" ? (
+          <SupplierTool
+            keys={{
+              pair: key.pair,
+              saved: key.saved,
+              set: (pair, saved) => {
+                setKey({ ...(pair ? { pair } : {}), saved });
+              },
+            }}
+          />
+        ) : null}
       </main>
     </>
   );

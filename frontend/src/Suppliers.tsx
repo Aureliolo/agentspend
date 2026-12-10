@@ -10,8 +10,15 @@ import { useSession } from "./session";
 import { Card, Field } from "./ui";
 
 export function Suppliers() {
-  const { state } = useSession();
-  if (!state) return <p role="status">Reading the account from the chain…</p>;
+  const { state, backend } = useSession();
+  if (!state)
+    return (
+      <p role="status">
+        {backend.mode === "demo"
+          ? "Loading the demo account…"
+          : "Reading the account from the chain…"}
+      </p>
+    );
   return (
     <SuppliersForm
       key={JSON.stringify(state.suppliers, (_k, v: unknown) =>

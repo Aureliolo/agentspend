@@ -103,7 +103,10 @@ export function Onboarding() {
       <Card title="Open an account">
         <p className="muted">
           The account holds the funds. Your agent can spend from it only as the
-          rules below allow, and the chain checks every rule.
+          rules below allow.{" "}
+          {backend.mode === "demo"
+            ? "In demo mode the rules are only simulated."
+            : "The chain checks every rule."}
         </p>
         <form className="form" onSubmit={(e) => void open(e)}>
           <Field

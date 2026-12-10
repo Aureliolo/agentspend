@@ -378,6 +378,14 @@ select {
 .pill.demo {
   background: var(--warn-soft);
 }
+.demo-banner {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-weight: 600;
+  text-align: center;
+}
 .feed {
   list-style: none;
   margin: 1rem 0 0;

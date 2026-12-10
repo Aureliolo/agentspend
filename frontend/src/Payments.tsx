@@ -8,7 +8,7 @@ import { useSession } from "./session";
 import { Card } from "./ui";
 
 export function Payments() {
-  const { payments, state } = useSession();
+  const { payments, state, backend } = useSession();
   const name = (key: string) => supplierLabel(state?.suppliers, key);
   const rows = [...payments].sort((a, b) => b.time - a.time);
   return (
@@ -40,14 +40,20 @@ export function Payments() {
                   <td>#{p.invoice.nonce.toString()}</td>
                   <td>{formatAmount(p.invoice.unit, p.invoice.amount)}</td>
                   <td>
-                    <a
-                      href={explorerTx(p.txHash)}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {shortHex(p.txHash, 6)}
-                      <span className="sr-only"> (opens the explorer)</span>
-                    </a>
+                    {backend.mode === "demo" ? (
+                      <span className="mono">
+                        {shortHex(p.txHash, 6)} (demo, no receipt)
+                      </span>
+                    ) : (
+                      <a
+                        href={explorerTx(p.txHash)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {shortHex(p.txHash, 6)}
+                        <span className="sr-only"> (opens the explorer)</span>
+                      </a>
+                    )}
                   </td>
                 </tr>
               ))}

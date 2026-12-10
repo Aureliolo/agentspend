@@ -108,7 +108,7 @@ export function SessionProvider({
         if (live)
           setNotice({
             kind: "error",
-            text: `Could not read the chain: ${message(e)}`,
+            text: `Could not read the ${backend.mode === "demo" ? "demo account" : "chain"}: ${message(e)}`,
           });
       }
     };
@@ -118,7 +118,7 @@ export function SessionProvider({
       live = false;
       clearInterval(id);
     };
-  }, [account, attemptsUrl, tick]);
+  }, [account, attemptsUrl, tick, backend.mode]);
 
   const canSign = backend.mode === "demo" || connected;
 
