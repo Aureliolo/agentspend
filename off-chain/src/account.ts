@@ -737,6 +737,7 @@ export class AgentSpend {
     );
     await built.sign();
     await built.submit();
+    await waitForTx(this.provider, built.txHash, this.ref.walletAddress);
     return built.txHash;
   }
 
@@ -769,6 +770,7 @@ export class AgentSpend {
     });
     await built.sign();
     await built.submit();
+    await waitForTx(this.provider, built.txHash, this.ref.walletAddress);
     return built.txHash;
   }
 
