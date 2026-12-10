@@ -1,22 +1,34 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
-  customNetwork,
   MeshWallet,
-  type NetworkInput,
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
-import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
+import type { AccountRef } from "./types.js";
 
-// Node-only helpers: reading configuration from the environment, persisting the
-// Settings deployment, and wiring up a provider + wallet. Importing this in a
-// browser bundle would pull in `node:fs` (via dotenv). Frontends import the
-// package root ("." → ./contract + ./settings), which already carries the
-// bundled blueprint, and build their own BrowserWallet.
+// Node-only helpers: reading configuration from the environment, persisting
+// account refs, and wiring up a provider and wallet. Importing this in a browser
+// bundle would pull in `node:fs`. Frontends import the package root instead.
+
+/** Where an account ref is saved. It holds public chain data only, no secrets. */
+export const refPath = (network: string, name: string) =>
+  `../deployments/${network}/${name}.json`;
+
+export function loadRef(path: string): AccountRef {
+  return JSON.parse(readFileSync(path, "utf-8")) as AccountRef;
+}
+
+export function saveRef(path: string, ref: AccountRef): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(ref, null, 2)}\n`);
+}
+
+/** The network name an account is opened under: a local devnet when INDEXER_URL is set. */
+export const networkName = (env: AgentEnv) => (env.provider.kind === "yaci" ? "devnet" : env.network);
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 export type Network = keyof typeof NETWORK_IDS;
@@ -40,15 +52,15 @@ export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string };
 
-export type GiftCardEnv = {
+export interface AgentEnv {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
   mnemonic: string[];
-};
+}
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: AgentEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -119,68 +131,10 @@ export function createProvider(config: ProviderConfig): ChainProvider {
 }
 
 /**
- * The network to build for. A public network is known by name. A local
- * devnet is described as a `customNetwork` with its own slot clock (it
- * restarts with a new genesis): its slot length and epoch length from the
- * indexer's `/genesis` when it serves one (else 1 s slots), and its start from
- * the latest block's time and slot.
- */
-export async function resolveNetwork(
-  env: GiftCardEnv,
-  provider: ChainProvider,
-): Promise<NetworkInput> {
-  if (env.provider.kind !== "yaci") return env.network;
-
-  let slotLengthMs = 1000;
-  let epochLength = 432000;
-  let magic: number | undefined;
-  try {
-    const genesis = await provider.get("genesis");
-    if (Number(genesis?.slot_length) > 0) slotLengthMs = Number(genesis.slot_length) * 1000;
-    if (Number(genesis?.epoch_length) > 0) epochLength = Number(genesis.epoch_length);
-    if (Number.isSafeInteger(genesis?.network_magic)) magic = genesis.network_magic;
-  } catch {
-    // No genesis endpoint (Yaci Store): keep the devnet default of 1 s slots.
-  }
-  const block = await provider.get("blocks/latest");
-  const slot = Number(block?.slot);
-  const time = Number(block?.time);
-  if (!Number.isFinite(slot) || !Number.isFinite(time)) {
-    throw new Error("The devnet returned no latest block to derive its slot timing");
-  }
-  return customNetwork({
-    name: "devnet",
-    magic,
-    systemStart: time * 1000 - slot * slotLengthMs,
-    slotLengthMs,
-    epochLength,
-  });
-}
-
-/**
- * Where the Settings deployment is persisted. It names public chain data (a
- * seed UTxO and a key hash), so committing it is safe. It is per network, and
- * a reset devnet needs a fresh `just settings-init`.
- */
-export const DEPLOYMENT_FILE = "settings.json";
-
-export function loadDeployment(path = DEPLOYMENT_FILE): SettingsDeployment | null {
-  if (!existsSync(path)) return null;
-  return JSON.parse(readFileSync(path, "utf-8")) as SettingsDeployment;
-}
-
-export function saveDeployment(
-  deployment: SettingsDeployment,
-  path = DEPLOYMENT_FILE,
-): void {
-  writeFileSync(path, `${JSON.stringify(deployment, null, 2)}\n`);
-}
-
-/**
  * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
-export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
+export async function createWalletFromEnv(env: AgentEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
@@ -197,85 +151,6 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
   });
   await wallet.init();
   return { wallet, provider };
-}
-
-/**
- * Wire up the provider, the wallet, the Settings instance in `deployment`, and
- * a GiftCardContract gated by it. Backend convenience. A frontend constructs
- * ProtocolSettings / GiftCardContract directly with its own wallet.
- */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
-  deployment: SettingsDeployment;
-}): Promise<{
-  contract: GiftCardContract;
-  settings: ProtocolSettings;
-  wallet: MeshWallet;
-  provider: ChainProvider;
-}> {
-  const { env, deployment } = options;
-  const { wallet, provider } = await createWalletFromEnv(env);
-  const network = await resolveNetwork(env, provider);
-
-  const settings = new ProtocolSettings({ provider, wallet, network, deployment });
-  const contract = new GiftCardContract({
-    provider,
-    network,
-    wallet,
-    settings: settings.ref,
-  });
-
-  return { contract, settings, wallet, provider };
-}
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * Wait until a submitted tx is on chain (its outputs are queryable). Indexers
- * return 404 for a not-yet-included tx, so errors are retried. With `address`,
- * also wait until that address lists the tx's outputs: a public indexer can
- * serve a tx before its address index catches up, and the next command would
- * see a stale wallet.
- */
-export async function waitForTx(
-  provider: ChainProvider,
-  txHash: string,
-  address?: string,
-  timeoutMs = 180_000,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      if (
-        (await provider.fetchUTxOs(txHash)).length > 0 &&
-        (address === undefined ||
-          (await provider.fetchAddressUTxOs(address)).some((u) => u.input.txHash === txHash))
-      )
-        return;
-    } catch {
-      // not indexed yet
-    }
-    await wait(2000);
-  }
-  throw new Error(`tx ${txHash} was not confirmed in time`);
-}
-
-/**
- * Wait until the chain (its latest block) reaches `time` (POSIX ms), so a
- * validity range starting there is accepted.
- */
-export async function waitUntil(
-  provider: ChainProvider,
-  time: number,
-  timeoutMs = 600_000,
-): Promise<void> {
-  const ms = time - Date.now();
-  if (ms > 0) await wait(ms);
-  const deadline = Date.now() + timeoutMs;
-  while ((await chainTime(provider)) < time) {
-    if (Date.now() > deadline) throw new Error("the chain did not advance in time");
-    await wait(2000);
-  }
 }
 
 /**
