@@ -1,0 +1,123 @@
+import {
+  type Asset,
+  DEFAULT_PROTOCOL_PARAMETERS,
+  DEFAULT_V1_COST_MODEL_LIST,
+  DEFAULT_V2_COST_MODEL_LIST,
+  DEFAULT_V3_COST_MODEL_LIST,
+  type Protocol,
+  resolveTxHash,
+  type UTxO,
+} from "@meshsdk/core";
+import { deserializeTx, getTransactionOutputs } from "@meshsdk/core-cst";
+
+/** The part of a decoded transaction output this ledger reads. */
+interface DecodedInput {
+  transactionId: () => string;
+  index: () => bigint | number;
+}
+
+interface DecodedOutput {
+  toCbor: () => string;
+  amount: () => { coin: () => bigint };
+}
+
+import type { Provider } from "./blueprint.js";
+
+const SYSTEM_START = Math.floor(Date.now() / 1000) * 1000 - 1_000_000_000;
+
+interface Submitted {
+  hash: string;
+  size: number;
+}
+
+/**
+ * An in-memory chain for the transaction builders: it holds UTxOs, checks that inputs exist, that
+ * every output meets its min-UTxO and that the transaction fits the size limit. It runs no scripts.
+ */
+export class TestLedger {
+  readonly submitted: Submitted[] = [];
+  readonly protocol: Protocol = DEFAULT_PROTOCOL_PARAMETERS;
+  private readonly utxos = new Map<string, UTxO>();
+  private counter = 0;
+
+  add(address: string, amount: Asset[]): UTxO {
+    this.counter += 1;
+    const utxo: UTxO = {
+      input: { txHash: this.counter.toString(16).padStart(64, "0"), outputIndex: 0 },
+      output: { address, amount },
+    };
+    this.utxos.set(`${utxo.input.txHash}#0`, utxo);
+    return utxo;
+  }
+
+  asProvider(): Provider {
+    return this as unknown as Provider;
+  }
+
+  fetchAddressUTxOs(address: string, asset?: string): Promise<UTxO[]> {
+    return Promise.resolve(
+      [...this.utxos.values()].filter(
+        (u) => u.output.address === address && (asset === undefined || u.output.amount.some((a) => a.unit === asset)),
+      ),
+    );
+  }
+
+  fetchUTxOs(hash: string, index?: number): Promise<UTxO[]> {
+    return Promise.resolve(
+      [...this.utxos.values()].filter(
+        (u) => u.input.txHash === hash && (index === undefined || u.input.outputIndex === index),
+      ),
+    );
+  }
+
+  fetchCostModels(): Promise<number[][]> {
+    return Promise.resolve([DEFAULT_V1_COST_MODEL_LIST, DEFAULT_V2_COST_MODEL_LIST, DEFAULT_V3_COST_MODEL_LIST]);
+  }
+
+  fetchProtocolParameters(): Promise<Protocol> {
+    return Promise.resolve(this.protocol);
+  }
+
+  fetchAccountInfo(): Promise<{ active: boolean; balance: string; rewards: string; withdrawals: string }> {
+    return Promise.resolve({ active: true, balance: "0", rewards: "0", withdrawals: "0" });
+  }
+
+  fetchTxInfo(hash: string): Promise<{ hash: string }> {
+    return Promise.resolve({ hash });
+  }
+
+  get(url: string): Promise<Record<string, number>> {
+    if (url.includes("genesis")) return Promise.resolve({ slot_length: 1, epoch_length: 432_000, network_magic: 42 });
+    if (url.includes("blocks/latest")) {
+      const slot = Math.floor((Date.now() - SYSTEM_START) / 1000);
+      return Promise.resolve({ slot, time: SYSTEM_START / 1000 + slot, epoch: 0 });
+    }
+    return Promise.reject(new Error(`no route ${url}`));
+  }
+
+  submitTx(cbor: string): Promise<string> {
+    const hash = resolveTxHash(cbor);
+    const size = cbor.length / 2;
+    if (size > this.protocol.maxTxSize) throw new Error(`ledger: transaction of ${size.toString()} bytes exceeds ${this.protocol.maxTxSize.toString()}`);
+    const body = (
+      deserializeTx(cbor) as unknown as {
+        body: () => { inputs: () => { values: () => DecodedInput[] }; outputs: () => DecodedOutput[] };
+      }
+    ).body();
+    const spent = body.inputs().values().map((i) => `${i.transactionId()}#${i.index().toString()}`);
+    for (const key of spent) {
+      if (!this.utxos.has(key)) throw new Error(`ledger: unknown input ${key}`);
+    }
+    body.outputs().forEach((out, index) => {
+      const min = BigInt((160 + out.toCbor().length / 2) * this.protocol.coinsPerUtxoSize);
+      if (out.amount().coin() < min) {
+        throw new Error(`ledger: BabbageOutputTooSmallUTxO output ${index.toString()} holds ${out.amount().coin().toString()} of ${min.toString()}`);
+      }
+    });
+    const outputs = getTransactionOutputs(cbor);
+    for (const key of spent) this.utxos.delete(key);
+    for (const o of outputs) this.utxos.set(`${hash}#${o.input.outputIndex.toString()}`, o);
+    this.submitted.push({ hash, size });
+    return Promise.resolve(hash);
+  }
+}

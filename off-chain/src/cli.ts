@@ -1,249 +1,213 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+
+import { deserializeAddress } from "@meshsdk/core";
+
+import { AgentSpend } from "./account.js";
+import { hasBundledBlueprint } from "./blueprint.js";
+import { newSupplierKey, publicKeyOf, signInvoice } from "./invoice.js";
 import {
-  createGiftCardContractFromEnv,
+  createProvider,
   createWalletFromEnv,
-  DEPLOYMENT_FILE,
-  type GiftCardEnv,
-  loadDeployment,
   loadEnv,
-  resolveNetwork,
-  saveDeployment,
+  loadRef,
+  networkName,
+  refPath,
+  saveRef,
   topupOnDevnet,
-  waitForTx,
-  waitUntil,
 } from "./node.js";
-import { launchSettings } from "./settings.js";
+import type { SignedInvoice } from "./types.js";
 
-// Runnable entry point for `just dev` / `npm start` and the Settings and gift
-// card commands. It submits real transactions when the blueprint is bundled and
-// the required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+// Command line for an AgentSpend account. The owner is the wallet of MNEMONIC, the
+// agent the wallet of AGENT_MNEMONIC. Accounts are saved under ../deployments.
 //
-//   npm start                                 # status: blueprint + env + settings
-//   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
-//   npx tsx src/cli.ts pause | unpause         # propose + apply the pause flag
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+//   npx tsx src/cli.ts open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--period-max n] ...
+//   npx tsx src/cli.ts deploy <name>
+//   npx tsx src/cli.ts fund <name> <quantity> [unit]
+//   npx tsx src/cli.ts supplier-key
+//   npx tsx src/cli.ts invoice <name> <payee> <amount> <nonce> [--unit u] [--due ms]
+//     the supplier secret key is read from --key-file, else from SUPPLIER_SECRET_KEY
+//   npx tsx src/cli.ts pay <name> <invoice.json>...
+//   npx tsx src/cli.ts state|history|freeze|unfreeze <name>
 
-async function printStatus(): Promise<void> {
-  if (!hasBundledBlueprint()) {
-    console.log("No blueprint bundled.");
-    console.log(
-      "Build the on-chain component first:  just -f ../on-chain/Justfile build",
-    );
-    return;
-  }
+const bigintToString = (_key: string, value: unknown) => (typeof value === "bigint" ? value.toString() : value);
+const stringify = (value: unknown) => JSON.stringify(value, bigintToString, 2);
 
-  const { giftCard, redeem } = getBundledValidators();
-  console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
-  console.log("");
+function readInvoice(path: string): SignedInvoice {
+  const raw = JSON.parse(readFileSync(path, "utf-8")) as { invoice: Record<string, string | number | undefined>; signature: string };
+  const i = raw.invoice;
+  return {
+    signature: raw.signature,
+    invoice: {
+      account: String(i.account),
+      supplier: String(i.supplier),
+      nonce: BigInt(i.nonce ?? 0),
+      payee: String(i.payee),
+      policy: String(i.policy),
+      asset: String(i.asset),
+      amount: BigInt(i.amount ?? 0),
+      due: Number(i.due),
+      reference: String(i.reference),
+    },
+  };
+}
 
+async function connect(name: string) {
   const env = loadEnv();
-  if (!env.ok) {
-    console.log("To submit transactions, set the following (see .env.example):");
-    for (const key of env.missing) console.log(`  - ${key}`);
-    return;
+  if (!env.ok) throw new Error(`Missing configuration: ${env.missing.join(", ")}. See .env.example.`);
+  const { wallet: owner, provider } = await createWalletFromEnv(env.env);
+  if (await topupOnDevnet(provider, await owner.getChangeAddress(), "10000")) {
+    console.log("Funded the owner from the devnet faucet.");
   }
-
-  const deployment = loadDeployment();
-  if (deployment === null) {
-    console.log("Environment ready. No Settings instance yet; launch one with:");
-    console.log("  npx tsx src/cli.ts settings-init");
-    return;
-  }
-  const { settings } = await createGiftCardContractFromEnv({ env: env.env, deployment });
-  try {
-    const state = await settings.read();
-    console.log(`Settings: pause_protocol = ${state.paused}`);
-    if (state.pending) {
-      const at = new Date(state.pending.applyAfter).toISOString();
-      console.log(`  pending: pause_protocol = ${state.pending.paused} (apply after ${at})`);
-    }
-  } catch (err) {
-    console.log(err instanceof Error ? err.message : String(err));
-  }
+  return { env: env.env, owner, provider, name, path: refPath(networkName(env.env), name) };
 }
 
-function requireEnv(): GiftCardEnv {
-  if (!hasBundledBlueprint()) {
-    throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
-    );
-  }
-  const env = loadEnv();
-  if (!env.ok) {
-    throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
-    );
-  }
-  return env.env;
-}
-
-async function connect() {
-  const env = requireEnv();
-  const deployment = loadDeployment();
-  if (deployment === null) {
-    throw new Error(
-      `No Settings instance (${DEPLOYMENT_FILE} missing). Launch one first: ` +
-        "npx tsx src/cli.ts settings-init",
-    );
-  }
-  return createGiftCardContractFromEnv({ env, deployment });
-}
-
-async function settingsInit(applyDelay: number): Promise<void> {
-  const env = requireEnv();
-  const { wallet, provider } = await createWalletFromEnv(env);
-
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
-  const address = await wallet.getChangeAddress();
-  if (await topupOnDevnet(provider, address, "10000")) {
-    console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-  }
-
-  const { built, deployment } = await launchSettings({
-    provider,
-    wallet,
-    network: await resolveNetwork(env, provider),
-    applyDelay,
+async function agentWallet(provider: ReturnType<typeof createProvider>, networkId: 0 | 1) {
+  const { MeshWallet } = await import("@meshsdk/core");
+  const words = (process.env.AGENT_MNEMONIC ?? "").trim().split(/\s+/);
+  if (words.length < 12) throw new Error("AGENT_MNEMONIC is not set (see .env.example)");
+  const wallet = new MeshWallet({
+    networkId,
+    fetcher: provider,
+    submitter: provider,
+    key: { type: "mnemonic", words },
   });
-  await built.sign();
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-  saveDeployment(deployment);
-
-  console.log("Settings launched with pause_protocol = false.");
-  console.log(`  tx: ${txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; gift cards are bound to it.`);
-}
-
-async function setPaused(paused: boolean): Promise<void> {
-  const { settings, provider, wallet } = await connect();
-  const address = await wallet.getChangeAddress();
-
-  // The settings validator rejects a proposal that doesn't change the value.
-  const state = await settings.read();
-  if (state.paused === paused && state.pending === null) {
-    console.log(`Already pause_protocol = ${paused}; nothing to do.`);
-    return;
-  }
-
-  let applyAfter: number;
-  if (state.pending?.paused === paused) {
-    applyAfter = state.pending.applyAfter;
-    console.log(`pause_protocol = ${paused} is already proposed; applying it.`);
-  } else {
-    const proposal = await settings.proposePaused(paused);
-    await proposal.built.sign();
-    await proposal.built.submit();
-    const proposeTx = proposal.built.txHash;
-    console.log(`Proposed pause_protocol = ${paused}.`);
-    console.log(`  tx: ${proposeTx}`);
-    await waitForTx(provider, proposeTx, address);
-    applyAfter = proposal.applyAfter;
-  }
-
-  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
-  await waitUntil(provider, applyAfter);
-
-  const apply = await settings.apply();
-  await apply.sign();
-  await apply.submit();
-  const applyTx = apply.txHash;
-  await waitForTx(provider, applyTx, address);
-  console.log(`Applied: pause_protocol = ${paused}.`);
-  console.log(`  tx: ${applyTx}`);
-}
-
-async function create(tokenName: string, lovelace: string): Promise<void> {
-  const { contract, wallet, provider } = await connect();
-
-  const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
-}
-
-async function redeem(createTxHash: string): Promise<void> {
-  const { contract, provider, wallet } = await connect();
-
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
-    throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
-    );
-  }
-
-  const built = await contract.redeemGiftCard(giftCardUtxo);
-  await built.sign();
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, await wallet.getChangeAddress());
-
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
+  await wallet.init();
+  return wallet;
 }
 
 async function main(): Promise<void> {
-  const [command, ...args] = process.argv.slice(2);
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      "per-output": { type: "string", default: "2000000" },
+      "period-ms": { type: "string", default: "86400000" },
+      "period-max": { type: "string", default: "100000000" },
+      "fee-cap": { type: "string", default: "5000000" },
+      allow: { type: "string", multiple: true, default: [] },
+      fund: { type: "string" },
+      unit: { type: "string", default: "" },
+      due: { type: "string" },
+      reference: { type: "string", default: "" },
+      "key-file": { type: "string" },
+    },
+  });
+  const [command, name, ...rest] = positionals;
 
-  switch (command) {
-    case undefined:
-    case "status":
-      await printStatus();
-      break;
-    case "settings-init": {
-      const delay = Number(args[0] ?? "0");
-      if (!Number.isSafeInteger(delay) || delay < 0) {
-        throw new Error("usage: settings-init [applyDelayMs]");
+  if (command === undefined || command === "status") {
+    console.log(hasBundledBlueprint() ? "Blueprint bundled." : "No blueprint bundled: run the on-chain build first.");
+    return;
+  }
+  if (command === "supplier-key") {
+    console.log(stringify(newSupplierKey()));
+    return;
+  }
+  if (name === undefined) throw new Error(`usage: ${command} <name> ...`);
+
+  const c = await connect(name);
+  if (command === "open") {
+    const suppliers = rest.map((s) => {
+      const [supplier, max, cosign, period, unit = ""] = s.split(":");
+      if (!supplier || !max || !cosign || !period) {
+        throw new Error("suppliers are <verificationKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]");
       }
-      await settingsInit(delay);
+      return {
+        supplier,
+        maxPerInvoice: BigInt(max),
+        cosignAbove: BigInt(cosign),
+        maxPerPeriod: BigInt(period),
+        policy: unit.slice(0, 56),
+        asset: unit.slice(56),
+      };
+    });
+    const agent = await agentWallet(c.provider, c.env.networkId);
+    const { pubKeyHash } = deserializeAddress(await agent.getChangeAddress());
+    const { txHashes, ref } = await AgentSpend.open({
+      provider: c.provider,
+      ownerWallet: c.owner,
+      network: networkName(c.env),
+      agentKeyHash: pubKeyHash,
+      suppliers,
+      adaPerOutput: BigInt(values["per-output"]),
+      periodMs: Number(values["period-ms"]),
+      periodMaxLovelace: BigInt(values["period-max"]),
+      feeCap: BigInt(values["fee-cap"]),
+      allowedAssets: values.allow,
+      initialFunds: values.fund ? [{ unit: "lovelace", quantity: BigInt(values.fund) }] : undefined,
+    });
+    saveRef(c.path, ref);
+    console.log(`Opened ${name} (${c.path}). Transactions: ${txHashes.join(" ")}`);
+    return;
+  }
+
+  const account = AgentSpend.load(loadRef(c.path), c.provider);
+  switch (command) {
+    case "fund": {
+      const [quantity, unit = "lovelace"] = rest;
+      console.log(await account.fund([{ unit, quantity: BigInt(quantity ?? "0") }], c.owner));
       break;
     }
-    case "pause":
-      await setPaused(true);
+    case "deploy": {
+      const result = await AgentSpend.deploy(account.ref, c.provider, c.owner);
+      saveRef(c.path, result.ref);
+      console.log(result.txHashes.length === 0 ? "Scripts are already deployed." : result.txHashes.join(" "));
       break;
-    case "unpause":
-      await setPaused(false);
-      break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
+    }
+    case "invoice": {
+      const [payee, amount, nonce] = rest;
+      const secretKey = (values["key-file"] === undefined ? process.env.SUPPLIER_SECRET_KEY : readFileSync(values["key-file"], "utf-8")) ?? "";
+      if (!secretKey.trim() || !payee || !amount || !nonce) {
+        throw new Error("usage: invoice <name> <payee> <amount> <nonce>, with the key in --key-file or SUPPLIER_SECRET_KEY");
       }
-      await create(args[0]!, args[1]!);
+      const unit = values.unit;
+      const signed = signInvoice(
+        {
+          account: account.ref.walletScriptHash + account.ref.walletTokenName,
+          supplier: publicKeyOf(secretKey.trim()),
+          nonce: BigInt(nonce),
+          payee,
+          policy: unit.slice(0, 56),
+          asset: unit.slice(56),
+          amount: BigInt(amount),
+          due: Number(values.due ?? Date.now() + 86_400_000),
+          reference: values.reference,
+        },
+        secretKey.trim(),
+      );
+      console.log(stringify(signed));
       break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
+    }
+    case "pay": {
+      const invoices = rest.map(readInvoice);
+      const result = await account.check(invoices);
+      for (const p of result.perInvoice) {
+        if (!p.ok) console.log(`invoice ${p.invoice.nonce.toString()}: ${p.reasons.join(", ")}`);
       }
-      await redeem(args[0]!);
+      if (!result.ok && !result.perInvoice.every((p) => p.reasons.every((r) => r === "needs-owner-cosign"))) {
+        throw new Error("The account would reject these invoices.");
+      }
+      const agent = await agentWallet(c.provider, c.env.networkId);
+      console.log(await account.pay(invoices, agent, c.owner));
+      break;
+    }
+    case "state":
+      console.log(stringify(await account.state()));
+      break;
+    case "history":
+      console.log(stringify(await account.history()));
+      break;
+    case "freeze":
+      console.log(await account.freeze(c.owner));
+      break;
+    case "unfreeze":
+      console.log(await account.unfreeze(c.owner));
       break;
     default:
-      throw new Error(
-        `Unknown command "${command}". ` +
-          "Use: status | settings-init | pause | unpause | create | redeem",
-      );
+      throw new Error(`Unknown command "${command}"`);
   }
 }
 
-main().catch((err) => {
+main().catch((err: unknown) => {
   console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 });

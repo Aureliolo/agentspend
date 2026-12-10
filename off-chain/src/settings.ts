@@ -3,7 +3,6 @@ import {
   type Data,
   deserializeAddress,
   deserializeDatum,
-  type IFetcher,
   mConStr0,
   mConStr1,
   networkConfig,
@@ -26,21 +25,18 @@ import {
   settingsTypedScript,
 } from "@contracts-library/meshjs";
 
-import { findSettingsUtxo, type GiftCardProvider, type SettingsRef } from "./contract.js";
+import { chainTime } from "./chain.js";
+import { findSettingsUtxo, inlineDatum, type Provider, type SettingsRef } from "./blueprint.js";
 
 // Version note: @contracts-library/meshjs (package.json) ships the Settings
 // validator that the on-chain code reads through contracts-library-aiken
 // (../on-chain/aiken.toml). Bump the two together.
 //
-// The protocol's Settings instance, driven through @contracts-library/meshjs
-// (beta). It holds one value, `{ pause_protocol: Bool }`, that the gift card's
-// `redeem` validator reads. Changing it takes two transactions: `propose` writes
-// the new value as pending, and `apply` makes it current once `applyDelay` ms
-// have passed since the proposal's validity window closed. The library gives
-// each transaction as Mesh `TxBuilder` parts. This module builds them, the same
-// way ./contract.ts builds the gift-card transactions.
-//
-// Like ./contract.ts, this module has no Node-only dependencies.
+// The freeze flag, a Settings instance holding `{ pause_protocol: Bool }` that
+// invoice_mandate reads. Changing it takes two transactions: `propose` writes the
+// new value as pending, and `apply` makes it current once `applyDelay` ms have
+// passed since the proposal's validity window closed.
+// This module has no Node-only dependencies.
 
 /**
  * How long a propose transaction stays valid. It must outlast block production
@@ -49,33 +45,23 @@ import { findSettingsUtxo, type GiftCardProvider, type SettingsRef } from "./con
 export const PROPOSE_TTL_MS = 180_000;
 
 /**
- * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
- * from it never start ahead of the slot the node checks them against, as the
- * local clock can while the next block is pending.
- */
-export async function chainTime(fetcher: IFetcher): Promise<number> {
-  const block = await fetcher.get("blocks/latest");
-  return Number(block.time) * 1000;
-}
-
-/**
  * Everything needed to re-derive a Settings instance: its one-shot seed UTxO,
  * the key that may propose and apply changes, and the apply delay. Persist it
- * (see `saveDeployment` in ./node.ts). Gift cards are bound to it.
+ * (see `saveDeployment` in ./node.ts).
  */
-export type SettingsDeployment = {
+export interface SettingsDeployment {
   seedUtxo: { txHash: string; outputIndex: number };
   /** Payment key hash allowed to propose and apply changes. */
   authKeyHash: string;
   /** Minimum ms between a proposal's validity window and its apply. */
   applyDelay: number;
-};
+}
 
 /** The current value and any pending proposal. */
-export type SettingsState = {
+export interface SettingsState {
   paused: boolean;
   pending: { paused: boolean; applyAfter: number } | null;
-};
+}
 
 /** The contracts-library parameters of a deployment. */
 export function settingsParams(deployment: SettingsDeployment): SettingsParams {
@@ -97,7 +83,7 @@ export function settingsScriptFor(deployment: SettingsDeployment) {
   return settingsTypedScript(settingsParams(deployment));
 }
 
-/** The settings NFT and address the gift card's `redeem` validator reads. */
+/** The settings NFT and address invoice_mandate reads. */
 export function settingsRefFor(
   deployment: SettingsDeployment,
   networkId: number,
@@ -118,11 +104,11 @@ export function protocolSettingsData(paused: boolean): Data {
   return mConStr0([paused ? mConStr1([]) : mConStr0([])]);
 }
 
-type PlutusJson = {
+interface PlutusJson {
   constructor?: number | bigint;
   fields?: PlutusJson[];
   int?: number | bigint;
-};
+}
 
 /**
  * A Plutus constructor index, or null for any other value. Every JS object
@@ -177,12 +163,11 @@ function paymentKeyHash(address: string): string {
   return pubKeyHash;
 }
 
-export type SettingsInput = {
+export interface SettingsInput {
   /**
    * Reads chain state (UTxOs, protocol parameters, cost models) and submits.
-   * Give the wallet the same provider object (see `GiftCardProvider`).
-   */
-  provider: GiftCardProvider;
+     */
+  provider: Provider;
   /** The wallet that pays, signs, and holds the key that may change Settings. */
   wallet: TxWallet;
   /**
@@ -191,7 +176,7 @@ export type SettingsInput = {
    * validity ranges into slots, and the local evaluator runs the scripts on it.
    */
   network: NetworkInput;
-};
+}
 
 /**
  * Build the transaction that launches a new Settings instance owned by the
@@ -253,7 +238,7 @@ export class ProtocolSettings {
           "Launch it first (`just settings-init`).",
       );
     }
-    return { utxo, ...decodeSettings(utxo.output.plutusData!) };
+    return { utxo, ...decodeSettings(inlineDatum(utxo)) };
   }
 
   /** The current value and any pending proposal. */

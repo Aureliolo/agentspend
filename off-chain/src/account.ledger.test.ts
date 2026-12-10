@@ -1,0 +1,174 @@
+import { deserializeAddress, MeshWallet, resolveScriptHash } from "@meshsdk/core";
+import { describe, expect, it } from "vitest";
+
+import { AgentSpend } from "./account.js";
+import { hasBundledBlueprint } from "./blueprint.js";
+import { newSupplierKey, signInvoice } from "./invoice.js";
+import { TestLedger } from "./test-ledger.js";
+import type { Invoice } from "./types.js";
+
+// Builds every transaction type against an in-memory ledger that enforces the size limit and
+// each output's min-UTxO. It does not run the scripts: the devnet test does.
+
+const ADA = 1_000_000n;
+const POLICY = "ab".repeat(28);
+const LIMIT = 16_384;
+
+async function makeWallet(ledger: TestLedger) {
+  const wallet = new MeshWallet({
+    networkId: 0,
+    fetcher: ledger.asProvider(),
+    submitter: ledger.asProvider(),
+    key: { type: "mnemonic", words: MeshWallet.brew() as string[] },
+  });
+  await wallet.init();
+  return wallet;
+}
+
+(hasBundledBlueprint() ? describe : describe.skip)("AgentSpend transactions on an in-memory ledger", () => {
+  it("keeps every transaction under the size limit and every output above its min-UTxO", async () => {
+    const ledger = new TestLedger();
+    const [owner, agent, payee] = [await makeWallet(ledger), await makeWallet(ledger), await makeWallet(ledger)];
+    const [ownerAddress, agentAddress, payeeAddress] = [
+      await owner.getChangeAddress(),
+      await agent.getChangeAddress(),
+      await payee.getChangeAddress(),
+    ];
+    for (const address of [ownerAddress, agentAddress]) {
+      ledger.add(address, [{ unit: "lovelace", quantity: "10000000" }]);
+      ledger.add(address, [{ unit: "lovelace", quantity: "10000000000" }]);
+    }
+    ledger.add(ownerAddress, [
+      { unit: "lovelace", quantity: "5000000" },
+      { unit: POLICY + "41", quantity: "1000" },
+      { unit: POLICY + "42", quantity: "1000" },
+    ]);
+    const supplier = newSupplierKey();
+    const tokenSupplier = newSupplierKey();
+
+    const { ref } = await AgentSpend.open({
+      provider: ledger.asProvider(),
+      ownerWallet: owner,
+      network: "devnet",
+      agentKeyHash: deserializeAddress(agentAddress).pubKeyHash,
+      suppliers: [
+        { supplier: supplier.publicKey, maxPerInvoice: 20n * ADA, cosignAbove: 50n * ADA, maxPerPeriod: 60n * ADA },
+        {
+          supplier: tokenSupplier.publicKey,
+          policy: POLICY,
+          asset: "41",
+          maxPerInvoice: 100n,
+          cosignAbove: 100n,
+          maxPerPeriod: 500n,
+        },
+      ],
+      adaPerOutput: 2n * ADA,
+      periodMs: 3_153_600_000_000,
+      periodMaxLovelace: 100n * ADA,
+      feeCap: 5n * ADA,
+      allowedAssets: [POLICY + "41", POLICY + "42"],
+      initialFunds: [{ unit: "lovelace", quantity: 60n * ADA }],
+    });
+    for (const name of ["wallet", "mandate", "periodLimit", "feeCap", "assetAllow"] as const) {
+      expect(ref.refScripts[name]).toBeDefined();
+    }
+    const account = AgentSpend.load(ref, ledger.asProvider());
+    await account.fund(
+      [
+        { unit: POLICY + "41", quantity: 100n },
+        { unit: POLICY + "42", quantity: 100n },
+      ],
+      owner,
+    );
+
+    const invoice = (who: typeof supplier, nonce: bigint, amount: bigint, over: Partial<Invoice> = {}) =>
+      signInvoice(
+        {
+          account: ref.walletScriptHash + ref.walletTokenName,
+          supplier: who.publicKey,
+          nonce,
+          payee: payeeAddress,
+          policy: "",
+          asset: "",
+          amount,
+          due: Date.now() + 3_600_000,
+          reference: "",
+          ...over,
+        },
+        who.secretKey,
+      );
+
+    const ada = invoice(supplier, 1n, 5n * ADA);
+    expect((await account.check([ada])).ok).toBe(true);
+    await account.pay([ada], agent);
+
+    const token = invoice(tokenSupplier, 1n, 10n, { policy: POLICY, asset: "41" });
+    expect((await account.check([token])).ok).toBe(true);
+    await account.pay([token], agent);
+
+    await account.setSuppliers(
+      [{ supplier: supplier.publicKey, maxPerInvoice: 30n * ADA, cosignAbove: 50n * ADA, maxPerPeriod: 60n * ADA }],
+      2n * ADA,
+      owner,
+    );
+    const state = await account.state();
+    expect(state.suppliers.find((s) => s.supplier === supplier.publicKey)).toMatchObject({
+      maxPerInvoice: 30n * ADA,
+      lastNonce: 1n,
+      spentInPeriod: 5n * ADA,
+    });
+    expect(state.suppliers.find((s) => s.supplier === tokenSupplier.publicKey)).toMatchObject({
+      maxPerInvoice: 0n,
+      lastNonce: 1n,
+    });
+
+    const sizes = ledger.submitted.map((s) => s.size);
+    expect(sizes.length).toBeGreaterThan(8);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(LIMIT);
+    expect(resolveScriptHash(ref.scripts.mandate ?? "", "V3")).toBe(ref.mandateScriptHash);
+  }, 120_000);
+
+  it("refuses an invoice the chain would reject for min-UTxO or a zero amount", async () => {
+    const ledger = new TestLedger();
+    const owner = await makeWallet(ledger);
+    const ownerAddress = await owner.getChangeAddress();
+    ledger.add(ownerAddress, [{ unit: "lovelace", quantity: "10000000" }]);
+    ledger.add(ownerAddress, [{ unit: "lovelace", quantity: "10000000000" }]);
+    const supplier = newSupplierKey();
+    const { ref } = await AgentSpend.open({
+      provider: ledger.asProvider(),
+      ownerWallet: owner,
+      network: "devnet",
+      agentKeyHash: deserializeAddress(ownerAddress).pubKeyHash,
+      suppliers: [
+        { supplier: supplier.publicKey, maxPerInvoice: 20n * ADA, cosignAbove: 50n * ADA, maxPerPeriod: 60n * ADA },
+      ],
+      adaPerOutput: 2n * ADA,
+      periodMs: 3_153_600_000_000,
+      periodMaxLovelace: 100n * ADA,
+      feeCap: 5n * ADA,
+      allowedAssets: [],
+      initialFunds: [{ unit: "lovelace", quantity: 30n * ADA }],
+    });
+    const account = AgentSpend.load(ref, ledger.asProvider());
+    const make = (nonce: bigint, amount: bigint) =>
+      signInvoice(
+        {
+          account: ref.walletScriptHash + ref.walletTokenName,
+          supplier: supplier.publicKey,
+          nonce,
+          payee: ownerAddress,
+          policy: "",
+          asset: "",
+          amount,
+          due: Date.now() + 3_600_000,
+          reference: "",
+        },
+        supplier.secretKey,
+      );
+    const reasons = async (s: ReturnType<typeof make>) => (await account.check([s])).perInvoice[0]?.reasons;
+    expect(await reasons(make(1n, 500_000n))).toEqual(["below-min-utxo"]);
+    expect(await reasons(make(2n, 0n))).toContain("invalid-amount");
+    expect(await reasons(make(3n, 5n * ADA))).toEqual([]);
+  }, 120_000);
+});
