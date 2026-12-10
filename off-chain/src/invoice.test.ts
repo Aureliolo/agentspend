@@ -7,7 +7,7 @@ import type { Invoice } from "./types.js";
 
 interface Vector {
   name: string;
-  invoice: Record<string, string | number>;
+  invoice: Record<string, string | number | undefined>;
   cbor: string;
   signature: string;
   verifyOnly?: boolean;
@@ -20,14 +20,17 @@ const file = JSON.parse(readFileSync("../spec/invoice-vectors.json", "utf-8")) a
 const toInvoice = (v: Vector["invoice"]): Invoice => ({
   account: String(v.account),
   supplier: String(v.supplier),
-  nonce: BigInt(v.nonce!),
+  nonce: BigInt(v.nonce ?? 0),
   payee: String(v.payee),
   policy: String(v.policy),
   asset: String(v.asset),
-  amount: BigInt(v.amount!),
+  amount: BigInt(v.amount ?? 0),
   due: Number(v.due),
   reference: String(v.reference),
 });
+
+const firstVector = file.vectors[0];
+if (firstVector === undefined) throw new Error("no vectors");
 
 describe("invoice encoding", () => {
   for (const v of file.vectors) {
@@ -46,13 +49,13 @@ describe("invoice encoding", () => {
   }
 
   it("rejects a signature once any signed field changes", () => {
-    const signed = signInvoice(toInvoice(file.vectors[0]!.invoice), file.secretKey);
+    const signed = signInvoice(toInvoice(firstVector.invoice), file.secretKey);
     expect(verifyInvoice({ ...signed, invoice: { ...signed.invoice, amount: 1n } })).toBe(false);
-    expect(verifyInvoice({ ...signed, invoice: { ...signed.invoice, payee: file.vectors[0]!.invoice.payee + "x" } })).toBe(false);
+    expect(verifyInvoice({ ...signed, invoice: { ...signed.invoice, payee: String(firstVector.invoice.payee) + "x" } })).toBe(false);
   });
 
   it("rejects a signature by another key and malformed input", () => {
-    const signed = signInvoice(toInvoice(file.vectors[0]!.invoice), newSupplierKey().secretKey);
+    const signed = signInvoice(toInvoice(firstVector.invoice), newSupplierKey().secretKey);
     expect(verifyInvoice(signed)).toBe(false);
     expect(verifyInvoice({ ...signed, signature: "00" })).toBe(false);
   });

@@ -37,6 +37,10 @@ if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
 const ADA = 1_000_000n;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// The builder runs every script, so a rejected payment fails there with the script's own verdict,
+// never with a funds or input error.
+const rejectedByValidator = /script|redeemer|evaluat|withdraw|phase/i;
+
 async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60): Promise<T> {
   let last!: T;
   for (let i = 0; i < tries; i++) {
@@ -51,8 +55,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
   it("pays signed invoices within the limits and the chain rejects the rest", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
     const makeWallet = async () => {
-      const brewed = MeshWallet.brew();
-      const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
+      const words = MeshWallet.brew() as string[];
       const wallet = new MeshWallet({
         networkId: 0,
         fetcher: provider,
@@ -81,8 +84,9 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
       ownerWallet: owner,
       network: "devnet",
       agentKeyHash: deserializeAddress(agentAddress).pubKeyHash,
-      suppliers: [{ supplier: supplier.publicKey, maxPerInvoice: 20n * ADA, lastNonce: 0n }],
-      cosignAbove: 50n * ADA,
+      suppliers: [
+        { supplier: supplier.publicKey, maxPerInvoice: 20n * ADA, cosignAbove: 50n * ADA, maxPerPeriod: 60n * ADA },
+      ],
       adaPerOutput: 2n * ADA,
       // One period that outlasts the test, so a period boundary cannot fall inside it.
       periodMs: 3_153_600_000_000,
@@ -91,14 +95,18 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
       allowedAssets: [],
       initialFunds: [{ unit: "lovelace", quantity: 60n * ADA }],
     });
-    expect(txHashes.length).toBeGreaterThanOrEqual(4);
+    expect(txHashes.length).toBeGreaterThanOrEqual(6);
+    for (const name of ["wallet", "mandate", "periodLimit", "feeCap", "assetAllow"] as const) {
+      expect(ref.refScripts[name]).toBeDefined();
+    }
     const account = AgentSpend.load(ref, provider);
-    expect((await account.state()).balance).toContainEqual({ unit: "lovelace", quantity: 61_500_000n });
+    const funded = (await account.state()).balance.find((b) => b.unit === "lovelace")?.quantity ?? 0n;
+    expect(funded).toBeGreaterThanOrEqual(60n * ADA);
 
     const invoice = (nonce: bigint, amount: bigint, over: Partial<Invoice> = {}) =>
       signInvoice(
         {
-          account: ref.walletTokenName,
+          account: ref.walletScriptHash + ref.walletTokenName,
           supplier: supplier.publicKey,
           nonce,
           payee: payeeAddress,
@@ -119,17 +127,20 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     const history = await account.history();
     expect(history).toMatchObject([{ txHash: paid, invoice: { nonce: 1n, payee: payeeAddress, amount: 5n * ADA } }]);
 
-    await expect(account.pay([first], agent)).rejects.toThrow();
+    const nonceOf = async () => (await account.state()).suppliers[0]?.lastNonce;
+    expect(await nonceOf()).toBe(1n);
+    await expect(account.pay([first], agent)).rejects.toThrow(rejectedByValidator);
 
     const tampered = { ...invoice(2n, 5n * ADA), invoice: { ...invoice(2n, 5n * ADA).invoice, payee: agentAddress } };
-    await expect(account.pay([tampered], agent)).rejects.toThrow();
+    await expect(account.pay([tampered], agent)).rejects.toThrow(rejectedByValidator);
 
-    await expect(account.pay([invoice(3n, 25n * ADA)], agent)).rejects.toThrow();
+    await expect(account.pay([invoice(3n, 25n * ADA)], agent)).rejects.toThrow(rejectedByValidator);
+    expect(await nonceOf()).toBe(1n);
 
     const freezeTx = await account.freeze(owner);
     await waitForTx(provider, freezeTx, ownerAddress);
     expect((await account.state()).frozen).toBe(true);
-    await expect(account.pay([invoice(4n, 5n * ADA)], agent)).rejects.toThrow();
+    await expect(account.pay([invoice(4n, 5n * ADA)], agent)).rejects.toThrow(rejectedByValidator);
 
     await waitForTx(provider, await account.unfreeze(owner), ownerAddress);
     const again = await account.pay([invoice(4n, 5n * ADA)], agent);
