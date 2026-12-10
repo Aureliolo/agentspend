@@ -1,12 +1,18 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import type { CheckResult, SignedInvoice } from "agentspend-off-chain";
+import {
+  newSupplierKey,
+  signInvoice,
+  type CheckResult,
+  type SignedInvoice,
+} from "agentspend-off-chain";
 import { useState, type ChangeEvent, type SubmitEvent } from "react";
-import { DEMO_SUPPLIERS } from "./lib/fake";
+import { DEMO_PAYEE, DEMO_SUPPLIERS } from "./lib/fake";
 import {
   invoiceUnit,
-  parseAda,
+  parseAmount,
+  parseAsset,
   REASON_TEXT,
   shortHex,
   signedInvoiceJson,
@@ -51,8 +57,8 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     useSession();
   const { pair } = keys;
   const [f, setF] = useState(() => ({
-    account: ref?.walletTokenName ?? "",
-    payee: "",
+    account: ref ? ref.walletScriptHash + ref.walletTokenName : "",
+    payee: backend.mode === "demo" ? DEMO_PAYEE : "",
     asset: "",
     amount: "",
     nonce: "1",
@@ -62,6 +68,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
   const [signed, setSigned] = useState<SignedInvoice>();
   const [verdict, setVerdict] = useState<CheckResult>();
   const [error, setError] = useState<string>();
+  const [cosign, setCosign] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     setF({ ...f, [k]: e.target.value });
   };
@@ -83,13 +90,14 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
       setError("Generate a key first");
       return;
     }
-    const isAda = f.asset.trim() === "";
-    const amount = isAda
-      ? parseAda(f.amount)
-      : /^\d+$/.test(f.amount)
-        ? BigInt(f.amount)
-        : undefined;
-    const [policy = "", name = ""] = f.asset.trim().split(".");
+    const unit = parseAsset(f.asset);
+    if (unit === undefined) {
+      setError(
+        "Write the asset as policyId.assetNameHex, or leave it blank for ADA",
+      );
+      return;
+    }
+    const amount = parseAmount(f.amount, unit.policy === "");
     if (amount === undefined || amount === 0n) {
       setError("Enter an amount above zero");
       return;
@@ -113,24 +121,28 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     }
     setError(undefined);
     setVerdict(undefined);
-    setSigned(
-      backend.signInvoice(
-        {
-          account: f.account.trim(),
-          supplier: pair.publicKey,
-          nonce: BigInt(f.nonce),
-          payee: f.payee.trim(),
-          policy,
-          asset: name,
-          amount,
-          due,
-          reference: bytesToHex(
-            sha256(new TextEncoder().encode(f.description)),
-          ),
-        },
-        pair.secretKey,
-      ),
-    );
+    try {
+      setSigned(
+        signInvoice(
+          {
+            account: f.account.trim(),
+            supplier: pair.publicKey,
+            nonce: BigInt(f.nonce),
+            payee: f.payee.trim(),
+            policy: unit.policy,
+            asset: unit.asset,
+            amount,
+            due,
+            reference: bytesToHex(
+              sha256(new TextEncoder().encode(f.description)),
+            ),
+          },
+          pair.secretKey,
+        ),
+      );
+    } catch (err) {
+      setError(`This invoice cannot be signed: ${message(err)}`);
+    }
   };
 
   const test = async (): Promise<CheckResult | undefined> => {
@@ -206,7 +218,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             type="button"
             className="btn"
             onClick={() => {
-              replaceKey(() => backend.newSupplierKey(), false);
+              replaceKey(newSupplierKey, false);
             }}
           >
             {pair ? "Generate a new key" : "Generate a key"}
@@ -359,16 +371,31 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                 className="btn primary"
                 disabled={busy}
                 onClick={() => {
-                  void test().then((r) => {
-                    if (r?.ok)
-                      void actOn("Pay invoice", (wallet, acc) =>
-                        acc.pay([signed], wallet),
-                      );
-                  });
+                  const pay = () =>
+                    actOn("Pay invoice", (wallet, acc) =>
+                      acc.pay([signed], wallet, cosign ? wallet : undefined),
+                    );
+                  if (cosign) void pay();
+                  else
+                    void test().then((r) => {
+                      if (r?.ok) void pay();
+                    });
                 }}
               >
                 Submit as the agent
               </button>
+            ) : null}
+            {account && backend.mode === "demo" ? (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={cosign}
+                  onChange={(e) => {
+                    setCosign(e.target.checked);
+                  }}
+                />{" "}
+                Also sign as the owner
+              </label>
             ) : null}
           </div>
           {verdict ? (

@@ -1,37 +1,59 @@
-import type { SupplierTerms } from "agentspend-off-chain";
-import { formatAda, parseAda } from "./lib/format";
+import type { SupplierSetup, SupplierTerms } from "agentspend-off-chain";
+import { assetText, formatAda, parseAmount, parseAsset } from "./lib/format";
 
 export interface SupplierRow {
   supplier: string;
   name: string;
+  /** "policy.nameHex", empty for ADA. Every amount below is in this asset. */
+  asset: string;
   max: string;
-  lastNonce: bigint;
+  cosign: string;
+  period: string;
 }
+
+const show = (ada: boolean, v: bigint) =>
+  ada ? formatAda(v).replaceAll(",", "") : v.toString();
 
 export function rowsFrom(terms: SupplierTerms[]): SupplierRow[] {
-  return terms.map((t) => ({
-    supplier: t.supplier,
-    name: t.name ?? "",
-    max: formatAda(t.maxPerInvoice).replaceAll(",", ""),
-    lastNonce: t.lastNonce,
-  }));
+  return terms.map((t) => {
+    const ada = t.policy === "";
+    return {
+      supplier: t.supplier,
+      name: t.name ?? "",
+      asset: assetText(t),
+      max: show(ada, t.maxPerInvoice),
+      cosign: show(ada, t.cosignAbove),
+      period: show(ada, t.maxPerPeriod),
+    };
+  });
 }
 
-export function termsFrom(rows: SupplierRow[]): SupplierTerms[] | string {
-  const out: SupplierTerms[] = [];
+export function termsFrom(rows: SupplierRow[]): SupplierSetup[] | string {
+  const out: SupplierSetup[] = [];
   for (const [n, r] of rows.entries()) {
-    const max = parseAda(r.max);
+    const who = `Supplier ${(n + 1).toString()}`;
+    const asset = parseAsset(r.asset);
     if (!/^[0-9a-f]{64}$/.test(r.supplier))
-      return `Supplier ${(n + 1).toString()}: the key must be 64 hex characters`;
-    if (max === undefined || max === 0n)
-      return `Supplier ${(n + 1).toString()}: enter a cap in ADA`;
+      return `${who}: the key must be 64 hex characters`;
+    if (asset === undefined)
+      return `${who}: write the asset as policyId.assetNameHex, or leave it blank for ADA`;
+    const ada = asset.policy === "";
+    const [max, cosign, period] = [r.max, r.cosign, r.period].map((v) =>
+      parseAmount(v, ada),
+    );
+    if (max === undefined || cosign === undefined || period === undefined) {
+      return `Supplier ${(n + 1).toString()}: enter the three limits as ${ada ? "amounts in ADA" : "whole token amounts"}`;
+    }
     if (out.some((t) => t.supplier === r.supplier))
-      return `Supplier ${(n + 1).toString()}: key listed twice`;
+      return `${who}: key listed twice`;
     out.push({
       supplier: r.supplier,
       name: r.name,
+      policy: asset.policy,
+      asset: asset.asset,
       maxPerInvoice: max,
-      lastNonce: r.lastNonce,
+      cosignAbove: cosign,
+      maxPerPeriod: period,
     });
   }
   return out;
@@ -47,6 +69,27 @@ export function SupplierEditor({
   const edit = (i: number, patch: Partial<SupplierRow>) => {
     onChange(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
   };
+  const field = (
+    i: number,
+    r: SupplierRow,
+    key: "max" | "cosign" | "period",
+    label: string,
+    hint?: string,
+  ) => (
+    <label className="field">
+      <span className="field-label">
+        {label} ({r.asset.trim() === "" ? "ADA" : "token units"})
+      </span>
+      <input
+        inputMode="decimal"
+        value={r[key]}
+        onChange={(e) => {
+          edit(i, { [key]: e.target.value });
+        }}
+      />
+      {hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  );
   return (
     <div className="supplier-editor">
       {rows.map((r, i) => (
@@ -72,16 +115,30 @@ export function SupplierEditor({
               }}
             />
           </label>
-          <label className="field">
-            <span className="field-label">Max per invoice (ADA)</span>
+          <label className="field wide">
+            <span className="field-label">Asset</span>
             <input
-              inputMode="decimal"
-              value={r.max}
+              className="mono"
+              value={r.asset}
+              spellCheck={false}
               onChange={(e) => {
-                edit(i, { max: e.target.value });
+                edit(i, { asset: e.target.value.trim().toLowerCase() });
               }}
             />
+            <span className="field-hint">
+              The one asset this supplier invoices in. Blank is ADA, otherwise
+              policyId.assetNameHex.
+            </span>
           </label>
+          {field(i, r, "max", "Max per invoice")}
+          {field(
+            i,
+            r,
+            "cosign",
+            "Owner co-signs above",
+            "An invoice above this needs your signature too.",
+          )}
+          {field(i, r, "period", "Max per period")}
           <button
             type="button"
             className="btn quiet"
@@ -99,7 +156,14 @@ export function SupplierEditor({
         onClick={() => {
           onChange([
             ...rows,
-            { supplier: "", name: "", max: "", lastNonce: 0n },
+            {
+              supplier: "",
+              name: "",
+              asset: "",
+              max: "",
+              cosign: "",
+              period: "",
+            },
           ]);
         }}
       >

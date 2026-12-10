@@ -1,6 +1,10 @@
-import type { IWallet } from "@meshsdk/core";
 import { useWallet } from "@meshsdk/react";
-import type { AccountRef, AccountState, Payment } from "agentspend-off-chain";
+import type {
+  AccountRef,
+  AccountState,
+  Payment,
+  SupplierSetup,
+} from "agentspend-off-chain";
 import {
   createContext,
   useCallback,
@@ -11,7 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import { fetchAttempts, type Attempt } from "./lib/attempts";
-import type { Account, Backend } from "./lib/backend";
+import type { Account, Backend, Wallet } from "./lib/backend";
 
 const POLL_MS = 10_000;
 
@@ -33,15 +37,19 @@ export interface Session {
   adopt: (ref: AccountRef) => void;
   forget: () => void;
   recordRefusal: (a: Attempt) => void;
+  /** Supplier names are labels the chain does not hold, so they stay in this browser. */
+  rememberNames: (
+    suppliers: Pick<SupplierSetup, "supplier" | "name">[],
+  ) => void;
   /** Runs an owner action, then refreshes. Resolves true on success. */
   act: (
     label: string,
-    fn: (wallet: IWallet) => Promise<unknown>,
+    fn: (wallet: Wallet) => Promise<unknown>,
   ) => Promise<boolean>;
   /** Like act, for actions on the loaded account. */
   actOn: (
     label: string,
-    fn: (wallet: IWallet, account: Account) => Promise<unknown>,
+    fn: (wallet: Wallet, account: Account) => Promise<unknown>,
   ) => Promise<boolean>;
 }
 
@@ -51,6 +59,13 @@ export function useSession(): Session {
   const s = useContext(SessionContext);
   if (!s) throw new Error("useSession needs a SessionProvider");
   return s;
+}
+
+const NAMES_KEY = "agentspend.names";
+
+function readNames(): Record<string, string> {
+  const raw = localStorage.getItem(NAMES_KEY);
+  return raw ? (JSON.parse(raw) as Record<string, string>) : {};
 }
 
 function readRef(key: string): AccountRef | undefined {
@@ -78,6 +93,7 @@ export function SessionProvider({
   const [remote, setRemote] = useState<Attempt[]>([]);
   const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState(false);
+  const [names, setNames] = useState(readNames);
 
   const account = useMemo(() => {
     if (!ref) return undefined;
@@ -101,7 +117,13 @@ export function SessionProvider({
           attemptsUrl ? fetchAttempts(attemptsUrl) : Promise.resolve([]),
         ]);
         if (!live) return;
-        setState(s);
+        setState({
+          ...s,
+          suppliers: s.suppliers.map((t) => {
+            const name = names[t.supplier] ?? t.name;
+            return name === undefined ? t : { ...t, name };
+          }),
+        });
         setPayments(p);
         setRemote(r);
       } catch (e) {
@@ -118,7 +140,7 @@ export function SessionProvider({
       live = false;
       clearInterval(id);
     };
-  }, [account, attemptsUrl, tick, backend.mode]);
+  }, [account, attemptsUrl, tick, backend.mode, names]);
 
   const canSign = backend.mode === "demo" || connected;
 
@@ -127,7 +149,7 @@ export function SessionProvider({
       setBusy(true);
       setNotice(undefined);
       try {
-        await fn(wallet as unknown as IWallet);
+        await fn(wallet);
         setNotice({ kind: "ok", text: `${label}: done` });
         setTick((t) => t + 1);
         return true;
@@ -170,6 +192,17 @@ export function SessionProvider({
     [act, account],
   );
 
+  const rememberNames = useCallback<Session["rememberNames"]>((suppliers) => {
+    setNames((prev) => {
+      const next = { ...prev };
+      for (const s of suppliers) {
+        if (s.name !== undefined && s.name !== "") next[s.supplier] = s.name;
+      }
+      localStorage.setItem(NAMES_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
   const attempts = useMemo(() => [...logged, ...remote], [logged, remote]);
 
   const value: Session = {
@@ -185,6 +218,7 @@ export function SessionProvider({
     adopt,
     forget,
     recordRefusal,
+    rememberNames,
     act,
     actOn,
   };

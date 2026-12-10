@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { formatAda, parseAda } from "./lib/format";
 import {
   rowsFrom,
   SupplierEditor,
@@ -7,7 +6,7 @@ import {
   type SupplierRow,
 } from "./SupplierEditor";
 import { useSession } from "./session";
-import { Card, Field } from "./ui";
+import { Card } from "./ui";
 
 export function Suppliers() {
   const { state, backend } = useSession();
@@ -29,54 +28,36 @@ export function Suppliers() {
 }
 
 function SuppliersForm() {
-  const { state, actOn, busy, canSign } = useSession();
+  const { state, actOn, busy, canSign, rememberNames } = useSession();
   const [rows, setRows] = useState<SupplierRow[]>(() =>
     rowsFrom(state?.suppliers ?? []),
-  );
-  const [cosign, setCosign] = useState(() =>
-    formatAda(state?.cosignAbove ?? 0n).replaceAll(",", ""),
   );
   const [error, setError] = useState<string>();
 
   const save = () => {
     const terms = termsFrom(rows);
-    const above = parseAda(cosign);
     if (typeof terms === "string") {
       setError(terms);
       return;
     }
-    if (above === undefined) {
-      setError("The co-sign threshold must be an amount in ADA");
-      return;
-    }
     setError(undefined);
     void actOn("Update suppliers", (wallet, account) =>
-      account.setSuppliers(terms, above, state?.adaPerOutput ?? 0n, wallet),
-    );
+      account.setSuppliers(terms, state?.adaPerOutput ?? 0n, wallet),
+    ).then((ok) => {
+      if (ok) rememberNames(terms);
+    });
   };
 
   return (
     <div className="stack">
       <Card title="Approved suppliers">
         <p className="muted">
-          Only invoices signed by these keys can be paid. Removing a supplier
-          takes effect on the next transaction.
+          Only invoices signed by these keys can be paid, each in its own asset
+          and within its own limits. A supplier cannot be deleted from the
+          account. Removing one sets its limits to zero, which stops its
+          invoices.
         </p>
         <SupplierEditor rows={rows} onChange={setRows} />
-      </Card>
-      <Card title="Co-signing">
-        <Field
-          label="Owner co-signs above (ADA)"
-          hint="An invoice above this needs your signature as well as the agent's."
-        >
-          <input
-            inputMode="decimal"
-            value={cosign}
-            onChange={(e) => {
-              setCosign(e.target.value);
-            }}
-          />
-        </Field>
       </Card>
       {error ? (
         <p role="alert" className="error">

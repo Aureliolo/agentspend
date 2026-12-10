@@ -29,8 +29,11 @@ export function shortHex(hex: string, keep = 8): string {
     : `${hex.slice(0, keep)}…${hex.slice(-keep)}`;
 }
 
+/** ADA is "lovelace" or the empty unit, which is how the library records an ADA payment. */
+const isAda = (unit: string): boolean => unit === "" || unit === "lovelace";
+
 export function formatAmount(unit: string, quantity: bigint): string {
-  return unit === "lovelace"
+  return isAda(unit)
     ? `${formatAda(quantity)} ADA`
     : `${quantity.toString()} ${shortHex(unit, 6)}`;
 }
@@ -38,6 +41,25 @@ export function formatAmount(unit: string, quantity: bigint): string {
 export function invoiceUnit(i: Pick<Invoice, "policy" | "asset">): string {
   return i.policy + i.asset || "lovelace";
 }
+
+/** An amount in the asset's own units: ADA with decimals, or a whole number of tokens. */
+export function parseAmount(text: string, ada: boolean): bigint | undefined {
+  if (ada) return parseAda(text);
+  return /^\d+$/.test(text.trim()) ? BigInt(text.trim()) : undefined;
+}
+
+/** "policy.nameHex" (or a bare policy id) to the library's policy and name, "" for ADA. */
+export function parseAsset(
+  text: string,
+): { policy: string; asset: string } | undefined {
+  const t = text.trim();
+  if (t === "") return { policy: "", asset: "" };
+  const m = /^([0-9a-f]{56})(?:\.((?:[0-9a-f]{2}){0,32}))?$/.exec(t);
+  return m ? { policy: m[1] ?? "", asset: m[2] ?? "" } : undefined;
+}
+
+export const assetText = (t: { policy: string; asset: string }): string =>
+  t.policy === "" ? "" : `${t.policy}.${t.asset}`;
 
 export function explorerTx(hash: string): string {
   return `https://preprod.cardanoscan.io/transaction/${hash}`;
@@ -59,6 +81,12 @@ export const REASON_TEXT: Record<CheckReason, string> = {
   expired: "Invoice is past its due time",
   "over-invoice-cap": "Above the supplier cap per invoice",
   "needs-owner-cosign": "Above the co-sign threshold, the owner must sign",
+  "invalid-amount": "The amount must be above zero",
+  "wrong-asset": "Not the asset this supplier is approved for",
+  "over-supplier-period-cap": "Would exceed this supplier's cap for the period",
+  "below-min-utxo":
+    "Too little ADA travels with this payment to be a valid output",
+  "wallet-below-min-utxo": "The account would be left with too little ADA",
   "over-period-cap": "Would exceed the spending cap for this period",
   "asset-not-allowed": "Asset is not on the allowed list",
   frozen: "Account is frozen",

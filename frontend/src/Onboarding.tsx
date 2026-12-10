@@ -1,6 +1,7 @@
-import type { AccountRef } from "agentspend-off-chain";
 import { useState, type SubmitEvent } from "react";
+import { LIVE_NETWORK } from "./lib/backend";
 import { parseAda } from "./lib/format";
+import { parseAccountRef } from "./lib/ref";
 import { SupplierEditor, termsFrom, type SupplierRow } from "./SupplierEditor";
 import { message, useSession } from "./session";
 import { Card, Field } from "./ui";
@@ -8,18 +9,17 @@ import { Card, Field } from "./ui";
 const DAY_MS = 86_400_000;
 
 export function Onboarding() {
-  const { backend, adopt, canSign, act, busy } = useSession();
+  const { backend, adopt, canSign, act, busy, rememberNames } = useSession();
   const [error, setError] = useState<string>();
   const [pasted, setPasted] = useState("");
   const [rows, setRows] = useState<SupplierRow[]>([]);
   const [f, setF] = useState({
     agent: "",
-    cosign: "400",
     ada: "1.2",
     days: "1",
     period: "1000",
     fee: "2",
-    assets: "lovelace",
+    assets: "",
     funds: "0",
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
@@ -29,8 +29,7 @@ export function Onboarding() {
   const open = async (e: SubmitEvent) => {
     e.preventDefault();
     const suppliers = termsFrom(rows);
-    const [cosign, perOutput, period, fee, funds] = [
-      f.cosign,
+    const [perOutput, period, fee, funds] = [
       f.ada,
       f.period,
       f.fee,
@@ -50,7 +49,6 @@ export function Onboarding() {
       return;
     }
     if (
-      cosign === undefined ||
       perOutput === undefined ||
       period === undefined ||
       fee === undefined ||
@@ -71,7 +69,6 @@ export function Onboarding() {
         {
           agentKeyHash: f.agent,
           suppliers,
-          cosignAbove: cosign,
           adaPerOutput: perOutput,
           periodMs: Math.round(days * DAY_MS),
           periodMaxLovelace: period,
@@ -79,19 +76,26 @@ export function Onboarding() {
           allowedAssets: f.assets
             .split(",")
             .map((a) => a.trim())
-            .filter(Boolean),
+            .filter((a) => a !== "" && a !== "lovelace"),
           initialFunds:
             funds > 0n ? [{ unit: "lovelace", quantity: funds }] : [],
         },
         owner,
       );
+      rememberNames(suppliers);
       adopt(ref);
     });
   };
 
   const load = () => {
     try {
-      adopt(JSON.parse(pasted) as AccountRef);
+      const ref = parseAccountRef(pasted);
+      if (backend.mode === "live" && ref.network !== LIVE_NETWORK) {
+        throw new Error(
+          `this dashboard is on ${LIVE_NETWORK}, the account is on ${ref.network}`,
+        );
+      }
+      adopt(ref);
       setError(undefined);
     } catch (e) {
       setError(`That is not an account file: ${message(e)}`);
@@ -106,7 +110,7 @@ export function Onboarding() {
           rules below allow.{" "}
           {backend.mode === "demo"
             ? "In demo mode the rules are only simulated."
-            : "The chain checks every rule."}
+            : "The chain checks every rule. Opening takes several transactions, and your wallet asks you to sign each one."}
         </p>
         <form className="form" onSubmit={(e) => void open(e)}>
           <Field
@@ -124,13 +128,6 @@ export function Onboarding() {
           <SupplierEditor rows={rows} onChange={setRows} />
           <h3>Limits</h3>
           <div className="grid">
-            <Field label="Owner co-signs above (ADA)">
-              <input
-                inputMode="decimal"
-                value={f.cosign}
-                onChange={set("cosign")}
-              />
-            </Field>
             <Field label="Spending cap per period (ADA)">
               <input
                 inputMode="decimal"
@@ -152,8 +149,8 @@ export function Onboarding() {
               <input inputMode="decimal" value={f.ada} onChange={set("ada")} />
             </Field>
             <Field
-              label="Allowed assets"
-              hint="Comma separated. lovelace is ADA."
+              label="Other allowed assets"
+              hint="Comma separated, each as policy id plus asset name hex. ADA needs no entry."
             >
               <input value={f.assets} onChange={set("assets")} />
             </Field>

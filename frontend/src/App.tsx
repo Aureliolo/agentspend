@@ -72,8 +72,9 @@ function Shell() {
       </header>
       {backend.mode === "demo" ? (
         <p role="note" className="demo-banner">
-          Demo mode. Everything here is simulated in your browser. No account,
-          payment or receipt is real.
+          Demo mode. Only the blockchain is simulated, in your browser. Invoices
+          are signed and checked with the real library, but no account, payment
+          or receipt exists on any chain.
         </p>
       ) : null}
       <nav className="tabs" aria-label="Sections">

@@ -1,10 +1,12 @@
-import { useState, type SubmitEvent } from "react";
+import { Fragment, useState, type SubmitEvent } from "react";
+import { missingScripts, SCRIPT_NAMES } from "./lib/ref";
 import { formatAda, formatAmount, parseAda, shortHex } from "./lib/format";
 import { useSession } from "./session";
 import { Card, Field } from "./ui";
 
 export function Overview() {
-  const { state, ref, actOn, busy, canSign, forget, backend } = useSession();
+  const { state, ref, act, actOn, busy, canSign, forget, backend, adopt } =
+    useSession();
   const demo = backend.mode === "demo";
   const [amount, setAmount] = useState("");
   if (!state || !ref)
@@ -17,6 +19,7 @@ export function Overview() {
     );
 
   const { periodCap: cap } = state;
+  const missing = missingScripts(ref);
   const pct =
     cap.maxLovelace === 0n
       ? 0
@@ -100,15 +103,13 @@ export function Overview() {
         </Card>
         <Card title="Rules">
           <dl className="facts">
-            <dt>Owner co-signs above</dt>
-            <dd>{formatAda(state.cosignAbove)} ADA</dd>
             <dt>Fee cap</dt>
             <dd>{formatAda(state.feeCap)} ADA</dd>
             <dt>Allowed assets</dt>
             <dd>
-              {state.allowedAssets
-                .map((a) => (a === "lovelace" ? "ADA" : shortHex(a, 6)))
-                .join(", ")}
+              {["ADA", ...state.allowedAssets.map((a) => shortHex(a, 6))].join(
+                ", ",
+              )}
             </dd>
             <dt>Agent key</dt>
             <dd className="mono">{shortHex(ref.agent, 6)}</dd>
@@ -136,6 +137,45 @@ export function Overview() {
           </button>
         </form>
         <p className="muted mono">Address {ref.walletAddress}</p>
+      </Card>
+
+      <Card title="Reference scripts">
+        <p className="muted">
+          The account's scripts are too big for one transaction, so each sits
+          once in an output of its own that every transaction refers to.
+          {demo ? " Demo mode only pretends to place them." : ""}
+        </p>
+        <dl className="facts">
+          {SCRIPT_NAMES.map((n) => {
+            const at = ref.refScripts[n];
+            return (
+              <Fragment key={n}>
+                <dt>{n}</dt>
+                <dd className="mono">
+                  {at
+                    ? `${shortHex(at.txHash, 6)}#${at.outputIndex.toString()}`
+                    : "not deployed"}
+                </dd>
+              </Fragment>
+            );
+          })}
+        </dl>
+        {missing.length > 0 ? (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || !canSign}
+            onClick={() => {
+              void act("Deploy reference scripts", async (wallet) => {
+                const done = await backend.deploy(ref, wallet);
+                adopt(done.ref);
+              });
+            }}
+          >
+            Deploy the {missing.length.toString()} missing{" "}
+            {missing.length === 1 ? "script" : "scripts"}
+          </button>
+        ) : null}
       </Card>
 
       <p className="row">

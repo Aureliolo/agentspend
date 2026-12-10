@@ -38,6 +38,8 @@ describe("owner dashboard in demo mode", () => {
       "b".repeat(64),
     );
     await user.type(screen.getByLabelText("Max per invoice (ADA)"), "250");
+    await user.type(screen.getByLabelText(/^Owner co-signs above/), "100");
+    await user.type(screen.getByLabelText("Max per period (ADA)"), "500");
     await user.type(screen.getByLabelText("Fund it now (ADA)"), "100");
     await user.click(screen.getByRole("button", { name: "Open account" }));
 
@@ -61,10 +63,6 @@ describe("supplier tool and the activity feed", () => {
     await user.click(screen.getByRole("button", { name: "Supplier tool" }));
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
-    );
-    await user.type(
-      screen.getByLabelText("Pay to (address)"),
-      "addr_test1qpayee",
     );
     await user.type(screen.getByLabelText(/^Amount/), amount);
     await user.type(screen.getByLabelText(/^What it is for/), "Hosting");

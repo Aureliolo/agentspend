@@ -123,7 +123,6 @@ describe("demo mode is unmistakable", () => {
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
     );
-    await user.type(screen.getByLabelText("Pay to (address)"), "addr_test1q");
     await user.type(screen.getByLabelText(/^Amount/), "5");
     await user.click(screen.getByRole("button", { name: "Sign invoice" }));
     expect(

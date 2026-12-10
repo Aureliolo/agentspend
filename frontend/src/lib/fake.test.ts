@@ -1,5 +1,17 @@
-import type { CheckReason, Invoice } from "agentspend-off-chain";
-import { createFakeBackend, DEMO_SUPPLIERS, type FakeAccount } from "./fake";
+import {
+  checkInvoices,
+  newSupplierKey,
+  signInvoice,
+  verifyInvoice,
+  type CheckReason,
+  type Invoice,
+} from "agentspend-off-chain";
+import {
+  createFakeBackend,
+  DEMO_PAYEE,
+  DEMO_SUPPLIERS,
+  type FakeAccount,
+} from "./fake";
 
 const ADA = 1_000_000n;
 
@@ -11,10 +23,10 @@ function setup() {
   const [northwind] = DEMO_SUPPLIERS;
   if (!northwind) throw new Error("no demo supplier");
   const invoice = (patch: Partial<Invoice> = {}): Invoice => ({
-    account: seed.walletTokenName,
+    account: seed.walletScriptHash + seed.walletTokenName,
     supplier: northwind.publicKey,
     nonce: 10n,
-    payee: "addr_test1payee",
+    payee: DEMO_PAYEE,
     policy: "",
     asset: "",
     amount: 100n * ADA,
@@ -23,9 +35,40 @@ function setup() {
     ...patch,
   });
   const sign = (patch?: Partial<Invoice>) =>
-    backend.signInvoice(invoice(patch), northwind.secretKey);
+    signInvoice(invoice(patch), northwind.secretKey);
   return { account, sign, backend, northwind, invoice };
 }
+
+describe("the demo account uses the library's own signing and checking", () => {
+  it("signs invoices the library verifies and checks them as the library does", async () => {
+    const { account, sign } = setup();
+    const batch = [
+      sign(),
+      sign({ nonce: 10n, amount: 900n * ADA }),
+      sign({ due: 1 }),
+    ];
+    expect(batch.every(verifyInvoice)).toBe(true);
+    const now = Date.now();
+    expect(await account.check(batch, now)).toEqual(
+      checkInvoices(await account.state(), batch, now),
+    );
+  });
+
+  it("applies the per-supplier period cap and asset", async () => {
+    const { account, sign } = setup();
+    const reasons = async (patch: Partial<Invoice>) =>
+      (await account.check([sign(patch)])).perInvoice[0]?.reasons;
+    expect(await reasons({ policy: "aa".repeat(28), asset: "" })).toContain(
+      "wrong-asset",
+    );
+    const big = sign({ amount: 300n * ADA, nonce: 11n });
+    await account.pay([big], undefined);
+    await account.pay([sign({ amount: 300n * ADA, nonce: 12n })], undefined);
+    expect(await reasons({ amount: 300n * ADA, nonce: 13n })).toContain(
+      "over-period-cap",
+    );
+  });
+});
 
 describe("the demo account applies the same rules as the chain", () => {
   it("accepts a good invoice and then refuses it as a replay", async () => {
@@ -49,7 +92,7 @@ describe("the demo account applies the same rules as the chain", () => {
     ["for another account", { account: "ff" }, "wrong-account"],
     [
       "in an asset that is not allowed",
-      { policy: "aa", asset: "bb" },
+      { policy: "aa".repeat(28), asset: "bb" },
       "asset-not-allowed",
     ],
   ])("refuses an invoice that is %s", async (_name, patch, reason) => {
@@ -60,13 +103,13 @@ describe("the demo account applies the same rules as the chain", () => {
   });
 
   it("refuses a forged signature and an unknown supplier", async () => {
-    const { account, sign, backend, invoice } = setup();
+    const { account, sign, invoice } = setup();
     const forged = { ...sign(), invoice: invoice({ amount: 1n }) };
     expect((await account.check([forged])).perInvoice[0]?.reasons).toContain(
       "bad-signature",
     );
-    const stranger = backend.newSupplierKey();
-    const unknown = backend.signInvoice(
+    const stranger = newSupplierKey();
+    const unknown = signInvoice(
       invoice({ supplier: stranger.publicKey }),
       stranger.secretKey,
     );
