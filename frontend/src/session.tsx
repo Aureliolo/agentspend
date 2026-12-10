@@ -1,0 +1,196 @@
+import type { IWallet } from "@meshsdk/core";
+import { useWallet } from "@meshsdk/react";
+import type { AccountRef, AccountState, Payment } from "agentspend-off-chain";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { fetchAttempts, type Attempt } from "./lib/attempts";
+import type { Account, Backend } from "./lib/backend";
+
+const POLL_MS = 10_000;
+
+export interface Notice {
+  kind: "ok" | "error";
+  text: string;
+}
+
+export interface Session {
+  backend: Backend;
+  ref: AccountRef | undefined;
+  account: Account | undefined;
+  state: AccountState | undefined;
+  payments: Payment[];
+  attempts: Attempt[];
+  notice: Notice | undefined;
+  busy: boolean;
+  canSign: boolean;
+  adopt: (ref: AccountRef) => void;
+  forget: () => void;
+  recordRefusal: (a: Attempt) => void;
+  /** Runs an owner action, then refreshes. Resolves true on success. */
+  act: (
+    label: string,
+    fn: (wallet: IWallet) => Promise<unknown>,
+  ) => Promise<boolean>;
+  /** Like act, for actions on the loaded account. */
+  actOn: (
+    label: string,
+    fn: (wallet: IWallet, account: Account) => Promise<unknown>,
+  ) => Promise<boolean>;
+}
+
+const SessionContext = createContext<Session | undefined>(undefined);
+
+export function useSession(): Session {
+  const s = useContext(SessionContext);
+  if (!s) throw new Error("useSession needs a SessionProvider");
+  return s;
+}
+
+function readRef(key: string): AccountRef | undefined {
+  const raw = localStorage.getItem(key);
+  return raw ? (JSON.parse(raw) as AccountRef) : undefined;
+}
+
+export function SessionProvider({
+  backend,
+  attemptsUrl,
+  children,
+}: {
+  backend: Backend;
+  attemptsUrl?: string | undefined;
+  children: ReactNode;
+}) {
+  const storeKey = `agentspend.ref.${backend.mode}`;
+  const { wallet, connected } = useWallet();
+  const [ref, setRef] = useState<AccountRef | undefined>(
+    () => backend.seed ?? readRef(storeKey),
+  );
+  const [state, setState] = useState<AccountState>();
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [logged, setLogged] = useState<Attempt[]>([]);
+  const [remote, setRemote] = useState<Attempt[]>([]);
+  const [notice, setNotice] = useState<Notice>();
+  const [busy, setBusy] = useState(false);
+
+  const account = useMemo(() => {
+    if (!ref) return undefined;
+    try {
+      return backend.load(ref);
+    } catch {
+      return undefined;
+    }
+  }, [backend, ref]);
+
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!account) return;
+    let live = true;
+    const load = async () => {
+      try {
+        const [s, p, r] = await Promise.all([
+          account.state(),
+          account.history(),
+          attemptsUrl ? fetchAttempts(attemptsUrl) : Promise.resolve([]),
+        ]);
+        if (!live) return;
+        setState(s);
+        setPayments(p);
+        setRemote(r);
+      } catch (e) {
+        if (live)
+          setNotice({
+            kind: "error",
+            text: `Could not read the chain: ${message(e)}`,
+          });
+      }
+    };
+    void load();
+    const id = setInterval(() => void load(), POLL_MS);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, [account, attemptsUrl, tick]);
+
+  const canSign = backend.mode === "demo" || connected;
+
+  const act = useCallback<Session["act"]>(
+    async (label, fn) => {
+      setBusy(true);
+      setNotice(undefined);
+      try {
+        await fn(wallet as unknown as IWallet);
+        setNotice({ kind: "ok", text: `${label}: done` });
+        setTick((t) => t + 1);
+        return true;
+      } catch (e) {
+        setNotice({ kind: "error", text: `${label} failed: ${message(e)}` });
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [wallet],
+  );
+
+  const adopt = useCallback(
+    (next: AccountRef) => {
+      localStorage.setItem(storeKey, JSON.stringify(next));
+      setState(undefined);
+      setPayments([]);
+      setRef(next);
+    },
+    [storeKey],
+  );
+
+  const forget = useCallback(() => {
+    localStorage.removeItem(storeKey);
+    setState(undefined);
+    setRef(undefined);
+  }, [storeKey]);
+
+  const recordRefusal = useCallback((a: Attempt) => {
+    setLogged((l) => [a, ...l]);
+  }, []);
+
+  const actOn = useCallback<Session["actOn"]>(
+    (label, fn) =>
+      act(label, (w) => {
+        if (!account) throw new Error("No account is open");
+        return fn(w, account);
+      }),
+    [act, account],
+  );
+
+  const attempts = useMemo(() => [...logged, ...remote], [logged, remote]);
+
+  const value: Session = {
+    backend,
+    ref,
+    account,
+    state,
+    payments,
+    attempts,
+    notice,
+    busy,
+    canSign,
+    adopt,
+    forget,
+    recordRefusal,
+    act,
+    actOn,
+  };
+  return <SessionContext value={value}>{children}</SessionContext>;
+}
+
+export function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
