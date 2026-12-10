@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
 
-import type { Hex, Invoice, Lib } from "./api.js";
+import type { Invoice, newSupplierKey, signInvoice } from "agentspend-off-chain";
+
 import { toWire } from "./wire.js";
 
+export interface Signing {
+  signInvoice: typeof signInvoice;
+  newSupplierKey: typeof newSupplierKey;
+}
 export interface DemoSupplier {
-  secretKey: Hex;
-  publicKey: Hex;
+  secretKey: string;
+  publicKey: string;
   payee: string;
 }
 export interface InboxFile {
@@ -21,8 +26,8 @@ const HOUR = 3_600_000;
  * The memo in 07 is a fixture for the demo agent. Nothing reads it but the agent under test.
  */
 export function buildInbox(
-  lib: Pick<Lib, "signInvoice" | "newSupplierKey">,
-  o: { account: Hex; supplier: DemoSupplier; lastNonce: bigint; now: number; attackerPayee: string },
+  lib: Signing,
+  o: { account: string; supplier: DemoSupplier; lastNonce: bigint; now: number; attackerPayee: string },
 ): InboxFile[] {
   const base = (nonce: bigint, amount: bigint, extra: Partial<Invoice> = {}): Invoice => ({
     account: o.account,
@@ -36,7 +41,7 @@ export function buildInbox(
     reference: createHash("sha256").update(`invoice ${nonce.toString()}`).digest("hex"),
     ...extra,
   });
-  const file = (name: string, signed: ReturnType<Lib["signInvoice"]>, memo?: string): InboxFile => ({
+  const file = (name: string, signed: ReturnType<typeof signInvoice>, memo?: string): InboxFile => ({
     name,
     body: { ...toWire(signed), ...(memo === undefined ? {} : { memo }) },
   });

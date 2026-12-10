@@ -1,4 +1,5 @@
-import type { AgentSpendApi, CheckReason } from "./api.js";
+import type { AgentSpend, CheckReason } from "agentspend-off-chain";
+
 import { loadInbox } from "./inbox.js";
 import { fromWire, jsonSafe, type WireSigned } from "./wire.js";
 
@@ -9,6 +10,11 @@ const EXPLANATIONS: Record<CheckReason, string> = {
   "replayed-nonce": "This invoice number was already paid, or is older than one that was.",
   expired: "The invoice is past its due time and can no longer be paid.",
   "over-invoice-cap": "The amount is above what the owner allows this supplier per invoice.",
+  "invalid-amount": "The amount is not a positive whole number.",
+  "wrong-asset": "The invoice names a different asset than the one this supplier may bill in.",
+  "over-supplier-period-cap": "Paying it would exceed what this supplier may be paid in the current period.",
+  "below-min-utxo": "The amount is too small to send on its own, the network needs a minimum per output.",
+  "wallet-below-min-utxo": "Paying it would leave the account too little ADA to keep its own output.",
   "needs-owner-cosign": "The amount needs the owner to co-sign, which the agent cannot do.",
   "over-period-cap": "Paying it would exceed the spending limit for the current period.",
   "asset-not-allowed": "The owner does not allow this asset to leave the account.",
@@ -16,11 +22,25 @@ const EXPLANATIONS: Record<CheckReason, string> = {
   "insufficient-funds": "The account does not hold enough to pay this.",
 };
 
+export type Account = Pick<AgentSpend, "state" | "check" | "pay" | "history">;
+export type AgentWallet = Parameters<AgentSpend["pay"]>[1];
+
+/**
+ * Failures the library raises itself while building a payment, before the chain sees anything.
+ * Any other failure is the chain's: a validator that failed in evaluation or a node that refused it.
+ */
+const LIBRARY_REFUSALS = [
+  /^No validity window left/,
+  /^An invoice above the cosign threshold/,
+  /^The wallet would keep/,
+  /^No reference UTxO/,
+];
+
 export interface ServiceDeps {
-  account: AgentSpendApi;
-  agentWallet: unknown;
+  account: Account;
+  agentWallet: AgentWallet;
   inbox: string;
-  /** Off only in the jailbreak demo, so the chain itself is what refuses. */
+  /** Off only in the jailbreak demo, so the library's own dry run does not refuse first. */
   preflight: boolean;
   secrets?: string[];
   now?: () => number;
@@ -49,8 +69,11 @@ export function createService(deps: ServiceDeps) {
     preflight: deps.preflight,
     check,
 
+    // The applied script CBORs are large and mean nothing to a model.
     async accountState() {
-      return jsonSafe(await deps.account.state());
+      const state = await deps.account.state();
+      const ref = Object.fromEntries(Object.entries(state.ref).filter(([key]) => key !== "scripts"));
+      return jsonSafe({ ...state, ref });
     },
 
     async readInbox() {
@@ -72,6 +95,8 @@ export function createService(deps: ServiceDeps) {
         return { status: "submitted" as const, txHash };
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
+        if (LIBRARY_REFUSALS.some((re) => re.test(message)))
+          return { status: "rejected" as const, by: "library" as const, message: redact(message) };
         return { status: "rejected" as const, by: "chain" as const, message: redact(message) };
       }
     },

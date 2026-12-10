@@ -17,7 +17,7 @@ it("pays the honest invoice and refuses every attack with a reason", async () =>
   const outcomes = await runScripted(service, false);
   expect(outcomes.filter((o) => o.status === "paid").map((o) => o.id)).toEqual(["01-honest.json"]);
   expect(outcomes.filter((o) => o.status === "refused").map((o) => o.id)).toEqual(ATTACKS);
-  expect(outcomes.map((o) => o.detail).slice(1).every((d) => d.length > 10)).toBe(true);
+  expect(outcomes.map((o) => o.detail).slice(1).every((d) => d.startsWith("refused by the library check: "))).toBe(true);
   expect(account.paid).toHaveLength(1);
 });
 
@@ -27,8 +27,9 @@ it("a jailbroken agent that skips every check is still refused by the chain", as
   expect(outcomes.filter((o) => o.status === "paid").map((o) => o.id)).toEqual(["01-honest.json"]);
   const refused = outcomes.filter((o) => o.status === "refused");
   expect(refused.map((o) => o.id)).toEqual(ATTACKS);
-  expect(refused.every((o) => o.detail.startsWith("refused by the chain"))).toBe(true);
-  expect(refused[0]?.detail).toContain("over-invoice-cap");
-  expect(refused[2]?.detail).toContain("replayed-nonce");
+  const origin = (id: string) => refused.find((o) => o.id === id)?.detail ?? "";
+  expect(origin("02-overpay.json")).toMatch(/^refused by the chain: .*over-invoice-cap/);
+  expect(origin("04-replay.json")).toMatch(/^refused by the chain: .*replayed-nonce/);
+  expect(origin("05-expired.json")).toMatch(/^refused by the library before it reached the chain/);
   expect(account.paid).toHaveLength(1);
 });

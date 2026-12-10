@@ -35,3 +35,10 @@ it("lists paid invoices in the history", async () => {
   await service.payInvoices([await inboxItem(service, 0)]);
   expect(await service.paymentHistory()).toHaveLength(1);
 });
+
+it("leaves the applied script code out of the account state", async () => {
+  const { service } = await demoSetup({ preflight: true });
+  const state = JSON.stringify(await service.accountState());
+  expect(state).toContain("devnet");
+  expect(state).not.toContain("deadbeef");
+});

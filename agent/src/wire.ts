@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { SignedInvoice } from "./api.js";
+import type { SignedInvoice } from "agentspend-off-chain";
 
 const hex = z.string().regex(/^([0-9a-fA-F]{2})*$/, "must be hex");
 

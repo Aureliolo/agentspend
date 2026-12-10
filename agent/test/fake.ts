@@ -2,15 +2,15 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } 
 
 import type {
   AccountState,
-  AgentSpendApi,
   CheckReason,
   CheckResult,
-  Hex,
   Invoice,
-  Lib,
   Payment,
   SignedInvoice,
-} from "../src/api.js";
+} from "agentspend-off-chain";
+
+import type { Signing } from "../src/attacks.js";
+import type { Account } from "../src/service.js";
 
 const PKCS8 = Buffer.from("302e020100300506032b657004220420", "hex");
 const SPKI = Buffer.from("302a300506032b6570032100", "hex");
@@ -18,7 +18,7 @@ const SPKI = Buffer.from("302a300506032b6570032100", "hex");
 const bytes = (i: Invoice): Buffer =>
   Buffer.from(JSON.stringify(i, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)));
 
-export const fakeSigning: Pick<Lib, "signInvoice" | "verifyInvoice" | "newSupplierKey"> = {
+export const fakeSigning: Signing & { verifyInvoice(s: SignedInvoice): boolean } = {
   newSupplierKey() {
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
     return {
@@ -37,20 +37,23 @@ export const fakeSigning: Pick<Lib, "signInvoice" | "verifyInvoice" | "newSuppli
 };
 
 /** The on-chain rules the demo exercises, enforced the way the validators would. */
-export class FakeAccount implements AgentSpendApi {
+export class FakeAccount implements Account {
   readonly paid: Payment[] = [];
-  private readonly nonces = new Map<Hex, bigint>();
+  private readonly nonces = new Map<string, bigint>();
 
   constructor(
-    readonly account: Hex,
-    suppliers: Hex[],
+    readonly account: string,
+    suppliers: string[],
     private readonly maxPerInvoice = 50_000_000n,
   ) {
     for (const s of suppliers) this.nonces.set(s, 0n);
   }
 
   state(): Promise<AccountState> {
-    return Promise.resolve({ frozen: false, cosignAbove: 40_000_000n } as unknown as AccountState);
+    return Promise.resolve({
+      ref: { network: "devnet", scripts: { wallet: "5901deadbeef" }, walletTokenName: this.account },
+      frozen: false,
+    } as unknown as AccountState);
   }
 
   check(invoices: SignedInvoice[], at = Date.now()): Promise<CheckResult> {
@@ -71,7 +74,9 @@ export class FakeAccount implements AgentSpendApi {
     return Promise.resolve({ ok: perInvoice.every((p) => p.ok), perInvoice });
   }
 
-  async pay(invoices: SignedInvoice[]): Promise<Hex> {
+  async pay(invoices: SignedInvoice[]): Promise<string> {
+    // The library cannot build a transaction for a due date that has passed, so the chain never sees it.
+    if (invoices.some((s) => s.invoice.due < Date.now())) throw new Error("No validity window left in this period or before the due dates");
     const result = await this.check(invoices);
     const bad = result.perInvoice.flatMap((p) => p.reasons);
     if (bad.length > 0) throw new Error(`script evaluation failed: ${bad.join(", ")}`);

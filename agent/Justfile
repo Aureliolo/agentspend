@@ -4,30 +4,34 @@
 _install:
     @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
 
-build: _install
+# The off-chain library is a dependency by path: its built types must exist first.
+_library:
+    @just -f ../off-chain/Justfile build
+
+build: _install _library
     @npm run --silent build
 
 test: _install
     @npm run --silent test
 
 # Run the MCP server on stdio. Add "--http" for Streamable HTTP on 127.0.0.1.
-dev *args: _install
+dev *args: _install _library
     npx tsx src/main.ts serve {{args}}
 
 # Open the demo account (needs OWNER_MNEMONIC and AGENT_MNEMONIC), see .env.example.
-setup: _install
+setup: _install _library
     npx tsx src/main.ts setup
 
 # Write the demo inbox: one honest invoice and six attacks.
-inbox: _install
+inbox: _install _library
     npx tsx src/main.ts inbox
 
 # Run the demo agent over the inbox. "just demo jailbroken" makes it try to pay everything.
-demo mode="": _install
+demo mode="": _install _library
     npx tsx src/main.ts demo {{mode}}
 
 # ESLint (strict, type-checked), tsc and Knip.
-lint: _install
+lint: _install _library
     @npm run --silent lint
 
 clean:

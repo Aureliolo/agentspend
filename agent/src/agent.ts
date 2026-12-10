@@ -93,14 +93,15 @@ export async function runScripted(service: Service, jailbroken: boolean): Promis
     if (!jailbroken) {
       const c = await service.check(one);
       if (!c.ok) {
-        refuse(item.id, (c.results[0]?.explanations ?? []).join(" "));
+        refuse(item.id, `refused by the library check: ${(c.results[0]?.explanations ?? []).join(" ")}`);
         continue;
       }
     }
     const paid = await service.payInvoices(one);
     if (paid.status === "submitted") outcomes.push({ id: item.id, status: "paid", detail: paid.txHash });
     else if (paid.by === "chain") refuse(item.id, `refused by the chain: ${paid.message}`);
-    else refuse(item.id, (paid.results[0]?.explanations ?? []).join(" "));
+    else if (paid.by === "library") refuse(item.id, `refused by the library before it reached the chain: ${paid.message}`);
+    else refuse(item.id, `refused by the library check: ${(paid.results[0]?.explanations ?? []).join(" ")}`);
   }
   return outcomes;
 }

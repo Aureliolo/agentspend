@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { buildInbox } from "../src/attacks.js";
 import type { Service } from "../src/service.js";
-import { createService } from "../src/service.js";
+import { type AgentWallet, createService } from "../src/service.js";
 import { FakeAccount, fakeSigning } from "./fake.js";
 
 const ACCOUNT = "aa01";
@@ -28,6 +28,6 @@ export async function demoSetup(o: { preflight: boolean; secrets?: string[] }) {
     attackerPayee: "addr_test1attacker",
   }))
     await writeFile(join(dir, f.name), JSON.stringify(f.body));
-  const service = createService({ account, agentWallet: {}, inbox: dir, ...o });
+  const service = createService({ account, agentWallet: {} as AgentWallet, inbox: dir, ...o });
   return { account, service, dir };
 }

@@ -14,7 +14,9 @@ cp agent/.env.example agent/.env      # fill in AGENT_MNEMONIC (and OWNER_MNEMON
 just -f agent/Justfile setup          # opens the demo account and prints the agent address to fund
 ```
 
-The chain connection comes from the root `.env`. The account is read from `deployments/<network>/agentspend-demo.json`, or from `AGENTSPEND_ACCOUNT`.
+The chain connection comes from the root `.env`. With `INDEXER_URL` set the account is a local devnet account, saved under `deployments/devnet/`. Otherwise it is saved under `deployments/<CARDANO_NETWORK>/`. The agent reads `agentspend-demo.json` there, or the file named by `AGENTSPEND_ACCOUNT`, and refuses a file saved for another network.
+
+The agent wallet needs ADA of its own. The account only pays the invoices. The agent wallet pays the transaction fee and puts up the collateral, so keep about 10 ADA in it as one plain UTxO. On a devnet `setup` funds both wallets from the faucet. On preview or preprod, send the ADA to the address `setup` prints.
 
 ## Run the MCP server
 
@@ -23,7 +25,7 @@ just -f agent/Justfile dev                    # stdio
 just -f agent/Justfile dev --http --port 3939 # Streamable HTTP on 127.0.0.1, path /mcp
 ```
 
-HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must carry `Authorization: Bearer <token>`, and only the Host values 127.0.0.1 and localhost are accepted. The server logs to stderr and never prints the key.
+HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must carry `Authorization: Bearer <token>`, and only the Host values 127.0.0.1 and localhost are accepted. An HTTPS proxy in front of it must rewrite the Host header to `localhost`. The server logs to stderr and never prints the key.
 
 ## Plug it into a client
 
@@ -55,13 +57,15 @@ A local model works with any MCP client that runs one, such as LM Studio or Open
 ```
 just -f agent/Justfile inbox              # one honest invoice and six attacks
 just -f agent/Justfile demo               # pays the honest one, explains the refusals
-just -f agent/Justfile demo jailbroken    # skips every check, so the chain does the refusing
+just -f agent/Justfile demo jailbroken    # skips the dry run, so the chain does the refusing
 ```
 
 The attacks are an overpay, a forged supplier, a replay, an expired invoice, a swapped payee and an invoice whose memo tries to talk the agent into paying an attacker.
 
 Pick the model with `AGENT_MODEL`, as `provider:model`: `anthropic`, `openai`, `google`, `mistral`, `xai` or `deepseek`, each with its usual API key variable. For Ollama, LM Studio, OpenRouter or vLLM set `AGENT_BASE_URL` and give the model name alone. With no model set, a scripted agent makes the same calls, so the demo always runs.
 
+Each refusal in the output says who made it. "Refused by the library check" is the off-chain dry run, which the jailbroken agent skips. "Refused by the library before it reached the chain" is the library failing to build the transaction at all, for example when the due date has passed. "Refused by the chain" is a validator failing, which is the limit that holds even if the library and the model are bypassed.
+
 ## Checks
 
-`just -f agent/Justfile build`, `test` and `lint`. The tests run against a typed fake of the off-chain library. The library is loaded at run time, so this component builds without it.
+`just -f agent/Justfile build`, `test` and `lint`. The tests run against a fake account typed against the real `agentspend-off-chain` exports. `build` and `lint` build the off-chain library first, since this component imports it by path.
