@@ -1,4 +1,4 @@
-import { customNetwork, type IFetcher, type NetworkInput } from "@meshsdk/core";
+import { customNetwork, type IFetcher, type NetworkInput, type UTxO } from "@meshsdk/core";
 
 const PUBLIC = ["preview", "preprod", "mainnet"];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -13,6 +13,25 @@ const getJson = async (fetcher: IFetcher, url: string): Promise<Record<string, u
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
   return Number((await getJson(fetcher, "blocks/latest")).time) * 1000;
+}
+
+/** A transaction's outputs, the transactions and tokens it spent, and its block time (POSIX ms). Yaci's `fetchTxInfo` returns no inputs or outputs, so this reads them from the indexer. */
+export async function txRecord(
+  fetcher: IFetcher,
+  hash: string,
+): Promise<{ time: number; outputs: UTxO[]; inputs: { txHash: string; units: string[] }[] }> {
+  const [info, outputs, io] = await Promise.all([
+    fetcher.fetchTxInfo(hash),
+    fetcher.fetchUTxOs(hash),
+    getJson(fetcher, `txs/${hash}/utxos`),
+  ]);
+  const spent = (io.inputs ?? []) as { tx_hash: string; amount: { unit: string }[] }[];
+  const block = info.block === "" ? undefined : await getJson(fetcher, `blocks/${info.block}`);
+  return {
+    time: block === undefined ? 0 : Number(block.time) * 1000,
+    outputs,
+    inputs: spent.map((i) => ({ txHash: i.tx_hash, units: i.amount.map((a) => a.unit) })),
+  };
 }
 
 /** The chain's current `coinsPerUtxoSize`, which sets every output's min-UTxO. */

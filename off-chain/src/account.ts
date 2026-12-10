@@ -45,7 +45,7 @@ import {
 
 import { findSettingsUtxo, inlineDatum, withoutDatumHash, type Provider } from "./blueprint.js";
 import { checkInvoices } from "./check.js";
-import { chainTime, coinsPerUtxoSize as fetchCoinsPerUtxoSize, resolveNetwork, waitForTx, waitUntil } from "./chain.js";
+import { chainTime, coinsPerUtxoSize as fetchCoinsPerUtxoSize, resolveNetwork, txRecord, waitForTx, waitUntil } from "./chain.js";
 import { receiptData } from "./invoice.js";
 import {
   decodeMandate,
@@ -808,15 +808,15 @@ export class AgentSpend {
     const payments: Payment[] = [];
     let hash: string | undefined = (await this.readWallet()).utxo.input.txHash;
     while (hash !== undefined) {
-      const tx = await this.provider.fetchTxInfo(hash);
+      const tx = await txRecord(this.provider, hash);
       for (const out of tx.outputs) {
         if (out.output.plutusData === undefined || out.output.address === this.ref.walletAddress) continue;
         const f = deserializeDatum<Json>(out.output.plutusData).fields ?? [];
         if (f.length !== 3 || f[0]?.bytes !== this.ref.walletTokenName) continue;
         const asset = out.output.amount.find((a) => a.unit !== "lovelace") ?? out.output.amount[0];
         payments.push({
-          txHash: tx.hash,
-          time: (tx.blockTime ?? 0) * 1000,
+          txHash: hash,
+          time: tx.time,
           invoice: {
             supplier: f[1]?.bytes ?? "",
             nonce: intOf(f[2]),
@@ -826,7 +826,7 @@ export class AgentSpend {
           },
         });
       }
-      hash = tx.inputs.find((i) => i.output.amount.some((a) => a.unit === nft))?.input.txHash;
+      hash = tx.inputs.find((i) => i.units.includes(nft))?.txHash;
     }
     return payments.reverse();
   }
