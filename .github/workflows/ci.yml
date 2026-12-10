@@ -35,13 +35,11 @@ jobs:
       - name: Install Yaci DevKit
         run: npm install -g @bloxbean/yaci-devkit
 
-      - run: just build
-
       - name: Install the browser for the frontend smoke test
         run: npx playwright install --with-deps chromium
         working-directory: frontend
 
-      # A hard failure instead of a skip when the devnet does not come up.
-      - run: just test
+      # Build, test, lint and the clone check. The devnet tests fail instead of skipping.
+      - run: just gate
         env:
           CARDANO_INIT_REQUIRE_DEVNET: "1"

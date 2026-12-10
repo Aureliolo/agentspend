@@ -45,6 +45,7 @@ Everything is driven by [`just`](https://just.systems). Run these from the root:
 just build    # Build all components (on-chain / protocol first, so the blueprint exists)
 just test     # Build the blueprint, then run each component's tests in role order
 just clean    # Remove build artifacts (and blueprint/plutus.json)
+just gate     # What CI runs: build, test, lint for every component, then the exact-clone check
 ```
 `build`, `test`, and `clean` are the only **aggregated** targets, they terminate and compose. Long-running or interactive modes live per component and are **not** aggregated. Discover and run them directly:
 
