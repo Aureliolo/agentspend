@@ -6,17 +6,19 @@
 _install:
     @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
 
-# The library is consumed from its build output.
+# The library is consumed from its build output, which bundles the blueprint.
+# Rebuild it when its sources are newer, and the blueprint first when it is missing.
 _library:
-    @if [ ! -d ../off-chain/dist ]; then just -f ../off-chain/Justfile build; fi
+    @if [ ! -f ../blueprint/plutus.json ]; then just -f ../on-chain/Justfile build; fi
+    @if [ ! -f ../off-chain/dist/index.js ] || [ -n "$(find ../off-chain/src ../blueprint -type f -newer ../off-chain/dist/index.js | head -n 1)" ]; then just -f ../off-chain/Justfile build; fi
 
 build: _install _library
     @npm run --silent build
 
-test: _install
+test: _install _library
     @npm run --silent test
 
-lint: _install
+lint: _install _library
     @npm run --silent lint
     @npx knip
 
