@@ -812,7 +812,7 @@ export class AgentSpend {
       for (const out of tx.outputs) {
         if (out.output.plutusData === undefined || out.output.address === this.ref.walletAddress) continue;
         const f = deserializeDatum<Json>(out.output.plutusData).fields ?? [];
-        if (f.length !== 3 || f[0]?.bytes !== this.ref.walletTokenName) continue;
+        if (f.length !== 3 || f[0]?.bytes !== nft) continue;
         const asset = out.output.amount.find((a) => a.unit !== "lovelace") ?? out.output.amount[0];
         payments.push({
           txHash: hash,
