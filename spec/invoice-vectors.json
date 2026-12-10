@@ -1,0 +1,55 @@
+{
+  "description": "Golden vectors for the invoice encoding. cbor is what the supplier signs. Vectors marked verifyOnly come from the validator tests, whose signing key is not kept here.",
+  "secretKey": "0101010101010101010101010101010101010101010101010101010101010101",
+  "vectors": [
+    {
+      "name": "ada",
+      "invoice": {
+        "account": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "supplier": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "nonce": "7",
+        "payee": "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp",
+        "policy": "",
+        "asset": "",
+        "amount": "2500000",
+        "due": 1800000000000,
+        "reference": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      },
+      "cbor": "d8799f5820aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa58208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c07d8799fd8799f581c9493315cd92eb5d8c4304e67b7e16ae36d61d34502694657811a2c8effd8799fd8799fd8799f581c32c728d3861e164cab28cb8f006448139c8f1740ffb8e7aa9e5232dcffffffff40401a002625a01b000001a3185c50005820cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdff",
+      "signature": "35fb103bf531baa179fb9b5cac3307934ad1568dc402f7f22fa6b820629f179506a8b58f58fe278dfea96dcc38803a5cf80443d9631346c7a525ec591461190c"
+    },
+    {
+      "name": "token",
+      "invoice": {
+        "account": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "supplier": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "nonce": "7",
+        "payee": "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp",
+        "policy": "abababababababababababababababababababababababababababab",
+        "asset": "544f4b",
+        "amount": "12",
+        "due": 1800000000000,
+        "reference": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      },
+      "cbor": "d8799f5820aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa58208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c07d8799fd8799f581c9493315cd92eb5d8c4304e67b7e16ae36d61d34502694657811a2c8effd8799fd8799fd8799f581c32c728d3861e164cab28cb8f006448139c8f1740ffb8e7aa9e5232dcffffffff581cabababababababababababababababababababababababababababab43544f4b0c1b000001a3185c50005820cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdff",
+      "signature": "fb772871b433afc6b911504de576889d695a5770f0f987194ddd3e87b05a909a2c75ce2e62052c2abea3e3af91da2623bb4fec8f168cbb5b1f87f2a55bd7560c"
+    },
+    {
+      "name": "on-chain-test",
+      "verifyOnly": true,
+      "invoice": {
+        "account": "61636374",
+        "supplier": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+        "nonce": "11",
+        "payee": "addr_test1vrhwamhwamhwamhwamhwamhwamhwamhwamhwamhwamhwams8feqqp",
+        "policy": "",
+        "asset": "",
+        "amount": "1000000",
+        "due": 1000000,
+        "reference": "726566"
+      },
+      "cbor": "d8799f44616363745820ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c0bd8799fd8799f581ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffd87a80ff40401a000f42401a000f424043726566ff",
+      "signature": "b3a568b320b6dd4c43655cab744f70b22d0901d8199a43b870806f512ca7a11131a9dfa7541186e89ce77ec8bddc0a3597a617dfd7fe89c7d546fdd76cf2e605"
+    }
+  ]
+}
