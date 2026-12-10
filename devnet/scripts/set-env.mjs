@@ -6,20 +6,20 @@
 //   node scripts/set-env.mjs --clear    # blank them out again (used by `clean`)
 //
 // The write is idempotent: existing keys are replaced in place (no duplicate
-// lines accumulate across repeated `just dev` runs); every other line in the
-// .env — CARDANO_NETWORK, comments, blanks — is preserved untouched.
+// lines accumulate across repeated `just dev` runs). Every other line in the
+// .env, CARDANO_NETWORK, comments, blanks, is preserved untouched.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// This script lives at test/scripts/; the project root is two levels up.
+// This script lives at test/scripts/. The project root is two levels up.
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const envPath = resolve(projectRoot, ".env");
 
 const clear = process.argv.includes("--clear");
 
 // Standard local Yaci DevKit endpoints (see ./README.md and the devkit docs).
-// INDEXER_URL / INDEXER_PORT are the contract's connection keys; YACI_ADMIN_URL
+// INDEXER_URL / INDEXER_PORT are the contract's connection keys. YACI_ADMIN_URL
 // is an extra key Yaci adds for its faucet/topup admin API.
 const SET = {
   INDEXER_URL: "http://localhost:8080/api/v1/",
@@ -27,7 +27,7 @@ const SET = {
   YACI_ADMIN_URL: "http://localhost:10000",
 };
 
-// On clear: blank the contract keys; drop the Yaci-specific admin key entirely.
+// On clear: blank the contract keys. Drop the Yaci-specific admin key entirely.
 const updates = clear
   ? { INDEXER_URL: "", INDEXER_PORT: "" }
   : SET;

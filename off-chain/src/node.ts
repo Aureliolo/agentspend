@@ -14,7 +14,7 @@ import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings
 
 // Node-only helpers: reading configuration from the environment, persisting the
 // Settings deployment, and wiring up a provider + wallet. Importing this in a
-// browser bundle would pull in `node:fs` (via dotenv); frontends import the
+// browser bundle would pull in `node:fs` (via dotenv). Frontends import the
 // package root ("." → ./contract + ./settings), which already carries the
 // bundled blueprint, and build their own BrowserWallet.
 
@@ -27,10 +27,10 @@ const demeterUrl = (network: Network, apiKey: string) =>
 
 // How this project reaches the chain. The choice is driven entirely by the
 // shared ../.env, which is the cardano-init interface contract's connection
-// seam — this code never names the tool that wrote it:
+// seam, this code never names the tool that wrote it:
 //
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
-//     YaciProvider against its Blockfrost-compatible API; no API key is
+//     YaciProvider against its Blockfrost-compatible API. No API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
 //   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
 //     DEMETER_API_KEY.
@@ -59,7 +59,7 @@ export type EnvResult =
  *
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
  * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
- * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
+ * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet,
  * default preview).
  */
 export function loadEnv(
@@ -159,7 +159,7 @@ export async function resolveNetwork(
 
 /**
  * Where the Settings deployment is persisted. It names public chain data (a
- * seed UTxO and a key hash), so committing it is safe; it is per network, and
+ * seed UTxO and a key hash), so committing it is safe. It is per network, and
  * a reset devnet needs a fresh `just settings-init`.
  */
 export const DEPLOYMENT_FILE = "settings.json";
@@ -201,7 +201,7 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
 
 /**
  * Wire up the provider, the wallet, the Settings instance in `deployment`, and
- * a GiftCardContract gated by it. Backend convenience; a frontend constructs
+ * a GiftCardContract gated by it. Backend convenience. A frontend constructs
  * ProtocolSettings / GiftCardContract directly with its own wallet.
  */
 export async function createGiftCardContractFromEnv(options: {

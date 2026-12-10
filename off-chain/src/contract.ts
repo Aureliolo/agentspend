@@ -30,7 +30,7 @@ import { bundledBlueprint } from "./blueprint.generated.js";
 // dependencies (no `fs`), so it is safe to import in a browser frontend as well
 // as a backend. The on-chain blueprint is bundled in at build time from
 // ../blueprint/plutus.json (see scripts/bundle-blueprint.mjs), so the contract
-// always knows its validators — consumers never supply them.
+// always knows its validators, consumers never supply them.
 //
 // The `redeem` validator reads the Settings UTxO (a reference input) and
 // refuses to release a gift card while `pause_protocol` is true. Which Settings
@@ -41,7 +41,7 @@ export const LANGUAGE_VERSION = "V3" as const;
 
 /**
  * Shape of the CIP-57 blueprint produced by the on-chain `aiken build`. Only
- * the fields this library reads are named; the index signatures tolerate the
+ * the fields this library reads are named. The index signatures tolerate the
  * many other fields a real plutus.json carries (preamble, redeemer, datum, …).
  */
 export type Blueprint = {
@@ -121,7 +121,7 @@ export function hasBundledBlueprint(): boolean {
 }
 
 /**
- * The GiftCard validators bundled at build time. Throws if none was bundled —
+ * The GiftCard validators bundled at build time. Throws if none was bundled , 
  * build the on-chain component and run the off-chain `just build`.
  */
 export function getBundledValidators(): GiftCardValidators {
@@ -157,7 +157,7 @@ export async function findSettingsUtxo(
 
 /**
  * The lovelace and assets to lock in a gift card, by unit (policy id + hex
- * asset name); amounts are bigint, e.g. `{ lovelace: 5_000_000n }`.
+ * asset name). Amounts are bigint, e.g. `{ lovelace: 5_000_000n }`.
  */
 export type GiftValue = { lovelace?: bigint } & Record<string, bigint>;
 
@@ -251,7 +251,7 @@ export class GiftCardContract {
   /**
    * Build a transaction that mints a unique gift-card token and locks
    * `giftValue` at the redeem script address. Creating works while the
-   * protocol is paused; only redeeming is gated. Returns the built, UNSIGNED
+   * protocol is paused. Only redeeming is gated. Returns the built, UNSIGNED
    * transaction: `await built.sign()` then `await built.submit()` (the wallet
    * signs), or hand `built.tx` to your own signer.
    */
@@ -292,8 +292,8 @@ export class GiftCardContract {
 
   /**
    * Build a transaction that burns a gift-card token and releases the locked
-   * assets to the wallet. The Settings UTxO is attached as a reference input;
-   * the build fails script evaluation while the protocol is paused.
+   * assets to the wallet. The Settings UTxO is attached as a reference input.
+   * The build fails script evaluation while the protocol is paused.
    * `giftCardUtxo` is the UTxO sitting at the redeem script address (see
    * `getGiftCardUtxo`). Returns the built, UNSIGNED transaction, as
    * `createGiftCard` does.

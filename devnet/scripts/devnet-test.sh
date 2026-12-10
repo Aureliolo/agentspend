@@ -1,7 +1,7 @@
 # Ephemeral Yaci devnet lifecycle for `just test`.
 #
 # Starts a throwaway devnet, waits until its Blockfrost-compatible API is
-# serving, runs the integration test against it, then ALWAYS tears it down —
+# serving, runs the integration test against it, then ALWAYS tears it down , 
 # the whole round-trip from a single `just test`, with no `just dev` first.
 #
 # Degrades gracefully when yaci-devkit is not installed, so CI without it (and
@@ -10,15 +10,15 @@
 #
 # Set CARDANO_INIT_REQUIRE_DEVNET=1 to turn every graceful skip into a hard
 # failure. The end-to-end CI smoke test uses this so a green run proves the
-# devnet actually came up and the seam ran — never a vacuous skip.
+# devnet actually came up and the seam ran, never a vacuous skip.
 #
-# Invoked via `sh scripts/devnet-test.sh` (no exec bit; see the interface
+# Invoked via `sh scripts/devnet-test.sh` (no exec bit. See the interface
 # contract). Yaci DevKit supports Linux x64 and macOS arm64 (not Windows).
 set -eu
 
 API_URL="http://localhost:8080/api/v1/"
 LOG=".yaci-devnet.log"
-# Written by the npm `yaci-devkit` wrapper; a later `yaci-devkit` run kills the
+# Written by the npm `yaci-devkit` wrapper. A later `yaci-devkit` run kills the
 # PID it names.
 YACI_PIDFILE="$HOME/.yaci-cli/yaci-cli.pid"
 
@@ -28,7 +28,7 @@ if ! command -v yaci-devkit >/dev/null 2>&1; then
     echo "  Install it: npm install -g @bloxbean/yaci-devkit"
     exit 1
   fi
-  echo "• yaci-devkit not installed — running the test without a devnet (it will skip)."
+  echo "• yaci-devkit not installed, running the test without a devnet (it will skip)."
   echo "  Install it for the full integration test:"
   echo "  npm install -g @bloxbean/yaci-devkit"
   exec node integration.test.mjs
@@ -110,7 +110,7 @@ trap 'teardown 143' TERM
 
 echo "Starting ephemeral Yaci devnet (logs: $LOG) ..."
 # Start the devnet in its own process group (its PGID is its PID), so
-# stop_devnet can stop all of it at once. `setsid` does this on Linux; job
+# stop_devnet can stop all of it at once. `setsid` does this on Linux. Job
 # control does it elsewhere (macOS), but dash turns job control off when
 # there is no terminal, as in CI.
 if command -v setsid >/dev/null 2>&1; then

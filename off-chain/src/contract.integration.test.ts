@@ -15,9 +15,9 @@ import { launchSettings, ProtocolSettings } from "./settings.js";
 // is then rejected), unpause it, and redeem. It is gated so it runs ONLY when a
 // devnet is available and the on-chain blueprint has been built:
 //
-//   • INDEXER_URL — written to ../.env by `just -f devnet/Justfile dev`, or
+//   • INDEXER_URL, written to ../.env by `just -f devnet/Justfile dev`, or
 //     exported by the devnet component's ephemeral `just test`.
-//   • a bundled blueprint — produced by the on-chain `just build`.
+//   • a bundled blueprint, produced by the on-chain `just build`.
 //
 // Otherwise it skips, so `just test` stays green with no devnet. This file ends
 // in `.test.ts`, so it is excluded from the library build (tsconfig) and never
@@ -31,7 +31,7 @@ const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
 const canRun = indexerUrl !== "" && hasBundledBlueprint();
 
-// When set (by the end-to-end CI smoke test), a skip is a failure — but only
+// When set (by the end-to-end CI smoke test), a skip is a failure, but only
 // once a devnet is actually live (INDEXER_URL set). See the plain MeshJS
 // template's integration test for the reasoning.
 const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
@@ -40,7 +40,7 @@ if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
   describe("GiftCard + Settings on a Yaci devnet", () => {
     it("must run under CARDANO_INIT_REQUIRE_DEVNET (devnet is live)", () => {
       throw new Error(
-        "Devnet is live but no bundled blueprint — build the on-chain component first.",
+        "Devnet is live but no bundled blueprint, build the on-chain component first.",
       );
     });
   });
@@ -75,8 +75,8 @@ async function poll<T>(
   it("redeems only while the protocol is not paused", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
-    // A fresh throwaway wallet — no seed phrase needed, the devnet faucet funds
-    // it. (brew() returns the mnemonic words; tolerate string or string[].)
+    // A fresh throwaway wallet, no seed phrase needed, the devnet faucet funds
+    // it. (brew() returns the mnemonic words. Tolerate string or string[].)
     const brewed = MeshWallet.brew();
     const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
     const wallet = new MeshWallet({

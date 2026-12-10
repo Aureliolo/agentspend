@@ -10,11 +10,11 @@ import { settingsRefFor } from "./settings.js";
 
 // The blueprint is bundled before tests run (the npm "pretest" hook calls
 // scripts/bundle-blueprint.mjs), so these run only once the on-chain component
-// has been built. They need no wallet or network — script parameterisation and
+// has been built. They need no wallet or network, script parameterisation and
 // address derivation are pure.
 const bundled = hasBundledBlueprint();
 
-// A throwaway seed UTxO — script derivation is pure, so any well-formed
+// A throwaway seed UTxO, script derivation is pure, so any well-formed
 // reference works for an offline test.
 const SEED_UTXO = {
   txHash: "0000000000000000000000000000000000000000000000000000000000000000",
@@ -34,7 +34,7 @@ function settingsRef(outputIndex: number): SettingsRef {
 
 function offlineContract(settings: SettingsRef): GiftCardContract {
   return new GiftCardContract({
-    // Pure derivation does not touch these; cast for the offline test.
+    // Pure derivation does not touch these. Cast for the offline test.
     provider: undefined as never,
     wallet: undefined as never,
     network: "preview",

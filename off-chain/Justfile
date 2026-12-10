@@ -1,17 +1,17 @@
-# Off-chain component (MeshJS + contracts-library, beta) — GiftCard gated by
+# Off-chain component (MeshJS + contracts-library, beta): GiftCard gated by
 # the Settings protocol's pause flag
 # Part of comp-cardano-devx
 #
 # @meshsdk/core is pinned exactly in package.json, within the Mesh 2 peer
 # range of @contracts-library/meshjs, whose Settings parts src/settings.ts
 # builds with a Mesh TxBuilder. Since 1.9.2, MeshWallet caches the wallet's
-# UTxOs for 10 s; a submit clears that cache as long as the wallet and the
+# UTxOs for 10 s. A submit clears that cache as long as the wallet and the
 # contracts share one provider object (see src/node.ts). Otherwise a
 # transaction built right after another one spends UTxOs that one already
 # spent ("Unknown transaction input"). Re-run the devnet integration test
 # before bumping either package.
 
-# Install dependencies only when needed — node_modules is missing, or
+# Install dependencies only when needed, node_modules is missing, or
 # package.json changed since the last install. Keeps repeat runs fast and quiet
 # (no npm output at all when deps are already up to date).
 #`--no-fund --no-audit --loglevel=error` trims npm's noise when it does run.
@@ -46,7 +46,7 @@ unpause: _install
 
 # Create a gift card: mint a token and lock <lovelace> at the script address.
 # Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
+# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way, see
 # .env.example.
 create token lovelace: _install
     npx tsx src/cli.ts create {{token}} {{lovelace}}

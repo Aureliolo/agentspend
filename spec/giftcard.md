@@ -14,7 +14,7 @@ token. They do not restrict *who* redeems it.
 An **admin** can **pause** the protocol through a Settings instance of the
 [contracts-library](https://github.com/input-output-hk/contracts-library)
 (beta). It holds one value, `pause_protocol: Bool`. While it is `True`, no gift
-card can be redeemed; creating gift cards is unaffected.
+card can be redeemed. Creating gift cards is unaffected.
 
 ## Actors
 
@@ -72,12 +72,12 @@ and `pause_protocol` must be `False`.
 
 ### Settings (contracts-library)
 
-The Settings validator comes from the contracts-library (`settings_typed`); it
+The Settings validator comes from the contracts-library (`settings_typed`). It
 is not part of this project's blueprint. It is parameterised by a one-shot seed
 UTxO, the credentials allowed to propose and apply changes (both the admin's
 key here), an `apply_delay` in ms, and the token name `settings`.
 
-- Its datum is `SettingsDatum { current, next, next_apply }`; `current` is
+- Its datum is `SettingsDatum { current, next, next_apply }`. `current` is
   `ProtocolSettings { pause_protocol: Bool }` (`Constr 0 [Bool]`).
 - **Propose** writes a new value to `next`, with `next_apply` at least
   `apply_delay` after the transaction's validity range.
