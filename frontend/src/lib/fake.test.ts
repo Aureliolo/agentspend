@@ -1,0 +1,110 @@
+import type { CheckReason, Invoice } from "agentspend-off-chain";
+import { createFakeBackend, DEMO_SUPPLIERS, type FakeAccount } from "./fake";
+
+const ADA = 1_000_000n;
+
+function setup() {
+  const backend = createFakeBackend();
+  const seed = backend.seed;
+  if (!seed) throw new Error("no seed");
+  const account = backend.load(seed) as FakeAccount;
+  const [northwind] = DEMO_SUPPLIERS;
+  if (!northwind) throw new Error("no demo supplier");
+  const invoice = (patch: Partial<Invoice> = {}): Invoice => ({
+    account: seed.walletTokenName,
+    supplier: northwind.publicKey,
+    nonce: 10n,
+    payee: "addr_test1payee",
+    policy: "",
+    asset: "",
+    amount: 100n * ADA,
+    due: Date.now() + 60_000,
+    reference: "",
+    ...patch,
+  });
+  const sign = (patch?: Partial<Invoice>) =>
+    backend.signInvoice(invoice(patch), northwind.secretKey);
+  return { account, sign, backend, northwind, invoice };
+}
+
+describe("the demo account applies the same rules as the chain", () => {
+  it("accepts a good invoice and then refuses it as a replay", async () => {
+    const { account, sign } = setup();
+    const signed = sign();
+    expect((await account.check([signed])).ok).toBe(true);
+    await account.pay([signed], undefined);
+    const again = await account.check([signed]);
+    expect(again.perInvoice[0]?.reasons).toEqual(["replayed-nonce"]);
+    expect((await account.state()).periodCap.spentThisPeriod).toBe(310n * ADA);
+  });
+
+  it.each<[string, Partial<Invoice>, CheckReason]>([
+    ["expired", { due: Date.now() - 1 }, "expired"],
+    ["too big for the supplier", { amount: 700n * ADA }, "over-invoice-cap"],
+    [
+      "above the co-sign threshold",
+      { amount: 500n * ADA },
+      "needs-owner-cosign",
+    ],
+    ["for another account", { account: "ff" }, "wrong-account"],
+    [
+      "in an asset that is not allowed",
+      { policy: "aa", asset: "bb" },
+      "asset-not-allowed",
+    ],
+  ])("refuses an invoice that is %s", async (_name, patch, reason) => {
+    const { account, sign } = setup();
+    expect(
+      (await account.check([sign(patch)])).perInvoice[0]?.reasons,
+    ).toContain(reason);
+  });
+
+  it("refuses a forged signature and an unknown supplier", async () => {
+    const { account, sign, backend, invoice } = setup();
+    const forged = { ...sign(), invoice: invoice({ amount: 1n }) };
+    expect((await account.check([forged])).perInvoice[0]?.reasons).toContain(
+      "bad-signature",
+    );
+    const stranger = backend.newSupplierKey();
+    const unknown = backend.signInvoice(
+      invoice({ supplier: stranger.publicKey }),
+      stranger.secretKey,
+    );
+    expect((await account.check([unknown])).perInvoice[0]?.reasons).toContain(
+      "unknown-supplier",
+    );
+  });
+
+  it("refuses everything while frozen, and lets the owner above the threshold co-sign", async () => {
+    const { account, sign } = setup();
+    await account.freeze();
+    expect((await account.check([sign()])).perInvoice[0]?.reasons).toContain(
+      "frozen",
+    );
+    await account.unfreeze();
+    await expect(
+      account.pay([sign({ amount: 500n * ADA })], undefined),
+    ).rejects.toThrow("needs-owner-cosign");
+    await expect(
+      account.pay([sign({ amount: 500n * ADA })], undefined, {}),
+    ).resolves.toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("refuses a payment that would pass the period cap", async () => {
+    const { account, sign } = setup();
+    await account.pay(
+      [sign({ amount: 400n * ADA, nonce: 10n })],
+      undefined,
+      {},
+    );
+    await account.pay(
+      [sign({ amount: 300n * ADA, nonce: 11n })],
+      undefined,
+      {},
+    );
+    const over = await account.check([
+      sign({ amount: 200n * ADA, nonce: 12n }),
+    ]);
+    expect(over.perInvoice[0]?.reasons).toEqual(["over-period-cap"]);
+  });
+});
