@@ -21,14 +21,13 @@ export async function txRecord(
   hash: string,
 ): Promise<{ time: number; outputs: UTxO[]; inputs: { txHash: string; units: string[] }[] }> {
   const [info, outputs, io] = await Promise.all([
-    fetcher.fetchTxInfo(hash),
+    getJson(fetcher, `txs/${hash}`),
     fetcher.fetchUTxOs(hash),
     getJson(fetcher, `txs/${hash}/utxos`),
   ]);
   const spent = (io.inputs ?? []) as { tx_hash: string; amount: { unit: string }[] }[];
-  const block = info.block === "" ? undefined : await getJson(fetcher, `blocks/${info.block}`);
   return {
-    time: block === undefined ? 0 : Number(block.time) * 1000,
+    time: Number(info.block_time ?? 0) * 1000,
     outputs,
     inputs: spent.map((i) => ({ txHash: i.tx_hash, units: i.amount.map((a) => a.unit) })),
   };
