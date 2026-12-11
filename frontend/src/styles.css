@@ -128,16 +128,6 @@ a {
   padding: 0 clamp(1rem, 4vw, 3rem);
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
-  /* Edge shadows that show only on the side with more tabs to scroll to. */
-  background:
-    linear-gradient(to right, var(--bg) 30%, transparent) left / 2rem 100%
-      no-repeat local,
-    linear-gradient(to left, var(--bg) 30%, transparent) right / 2rem 100%
-      no-repeat local,
-    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.25), transparent)
-      left / 0.6rem 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.25), transparent)
-      right / 0.6rem 100% no-repeat scroll;
 }
 .tabs button {
   background: none;
@@ -404,9 +394,6 @@ input[type="checkbox"] {
 .error ul {
   margin: 0;
   padding-left: 1.2rem;
-}
-.notice-slot {
-  min-height: 3.7rem;
 }
 .notice {
   margin: 0 0 1rem;

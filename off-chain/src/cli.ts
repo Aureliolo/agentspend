@@ -21,7 +21,8 @@ import type { SignedInvoice } from "./types.js";
 // Command line for an AgentSpend account. The owner is the wallet of MNEMONIC, the
 // agent the wallet of AGENT_MNEMONIC. Accounts are saved under ../deployments.
 //
-//   npx tsx src/cli.ts [status]
+//   npx tsx src/cli.ts [status]         (the blueprint and the environment, nothing on the chain)
+//   npx tsx src/cli.ts --help
 //   npx tsx src/cli.ts deploy <name>     (only needed if a reference script is gone: `open` already deploys them)
 //   npx tsx src/cli.ts fund <name> <quantity> [unit]
 //   npx tsx src/cli.ts supplier-key
@@ -31,11 +32,15 @@ import type { SignedInvoice } from "./types.js";
 //   npx tsx src/cli.ts pay <name> <invoice.json>...
 //   npx tsx src/cli.ts state|history|freeze|unfreeze <name>
 
-const bigintToString = (_key: string, value: unknown) => (typeof value === "bigint" ? value.toString() : value);
+const bigintToString = (_key: string, value: unknown) =>
+  typeof value === "bigint" ? value.toString() : value;
 const stringify = (value: unknown) => JSON.stringify(value, bigintToString, 2);
 
 function readInvoice(path: string): SignedInvoice {
-  const raw = JSON.parse(readFileSync(path, "utf-8")) as { invoice: Record<string, string | number | undefined>; signature: string };
+  const raw = JSON.parse(readFileSync(path, "utf-8")) as {
+    invoice: Record<string, string | number | undefined>;
+    signature: string;
+  };
   const i = raw.invoice;
   return {
     signature: raw.signature,
@@ -53,20 +58,46 @@ function readInvoice(path: string): SignedInvoice {
   };
 }
 
+function readOnly(name: string) {
+  const env = loadEnv(undefined, false);
+  if (!env.ok)
+    throw new Error(
+      `Missing configuration: ${env.missing.join(", ")}. See .env.example.`,
+    );
+  return {
+    env: env.env,
+    provider: createProvider(env.env.provider),
+    path: refPath(networkName(env.env), name),
+  };
+}
+
 async function connect(name: string) {
   const env = loadEnv();
-  if (!env.ok) throw new Error(`Missing configuration: ${env.missing.join(", ")}. See .env.example.`);
+  if (!env.ok)
+    throw new Error(
+      `Missing configuration: ${env.missing.join(", ")}. See .env.example.`,
+    );
   const { wallet: owner, provider } = await createWalletFromEnv(env.env);
   if (await topupOnDevnet(provider, await owner.getChangeAddress(), "10000")) {
     console.log("Funded the owner from the devnet faucet.");
   }
-  return { env: env.env, owner, provider, name, path: refPath(networkName(env.env), name) };
+  return {
+    env: env.env,
+    owner,
+    provider,
+    name,
+    path: refPath(networkName(env.env), name),
+  };
 }
 
-async function agentWallet(provider: ReturnType<typeof createProvider>, networkId: 0 | 1) {
+async function agentWallet(
+  provider: ReturnType<typeof createProvider>,
+  networkId: 0 | 1,
+) {
   const { MeshWallet } = await import("@meshsdk/core");
   const words = (process.env.AGENT_MNEMONIC ?? "").trim().split(/\s+/);
-  if (words.length < 12) throw new Error("AGENT_MNEMONIC is not set (see .env.example)");
+  if (words.length < 12)
+    throw new Error("AGENT_MNEMONIC is not set (see .env.example)");
   const wallet = new MeshWallet({
     networkId,
     fetcher: provider,
@@ -80,6 +111,7 @@ async function agentWallet(provider: ReturnType<typeof createProvider>, networkI
 const USAGE = [
   "usage:",
   "  [status]",
+  "  --help",
   "  supplier-key",
   "  open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>] [--per-output <lovelace>] [--period-ms <ms>] [--period-max <lovelace>] [--fee-cap <lovelace>] [--allow <unit>]...",
   "  deploy <name>",
@@ -106,12 +138,27 @@ async function main(): Promise<void> {
       due: { type: "string" },
       reference: { type: "string", default: "" },
       "key-file": { type: "string" },
+      help: { type: "boolean", default: false },
     },
   });
   const [command, name, ...rest] = positionals;
 
-  if (command === undefined || command === "status") {
-    console.log(hasBundledBlueprint() ? "Blueprint bundled." : "No blueprint bundled: run the on-chain build first.");
+  if (values.help || command === undefined) {
+    console.log(USAGE);
+    return;
+  }
+  if (command === "status") {
+    console.log(
+      hasBundledBlueprint()
+        ? "Blueprint bundled."
+        : "No blueprint bundled: run the on-chain build first.",
+    );
+    const env = loadEnv();
+    console.log(
+      env.ok
+        ? "Environment ready."
+        : `Environment incomplete, missing: ${env.missing.join(", ")}.`,
+    );
     return;
   }
   if (command === "supplier-key") {
@@ -119,25 +166,62 @@ async function main(): Promise<void> {
     return;
   }
   // The words each command needs after its name, checked before anything connects.
-  const wordsNeeded: Record<string, number> = { open: 1, fund: 1, pay: 1, invoice: 3 };
-  if (name === undefined || rest.length < (wordsNeeded[command] ?? 0)) throw new Error(USAGE);
+  const wordsNeeded: Record<string, number> = {
+    open: 1,
+    fund: 1,
+    pay: 1,
+    invoice: 3,
+  };
+  if (name === undefined || rest.length < (wordsNeeded[command] ?? 0))
+    throw new Error(USAGE);
+
+  // Arguments are checked before anything connects, so a typo never reads as a missing key.
+  const suppliers =
+    command !== "open"
+      ? []
+      : rest.map((s) => {
+          const [supplier, max, cosign, period, unit = ""] = s.split(":");
+          if (!supplier || !max || !cosign || !period) {
+            throw new Error(
+              "suppliers are <verificationKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]",
+            );
+          }
+          return {
+            supplier,
+            maxPerInvoice: BigInt(max),
+            cosignAbove: BigInt(cosign),
+            maxPerPeriod: BigInt(period),
+            policy: unit.slice(0, 56),
+            asset: unit.slice(56),
+          };
+        });
+  const secretKey =
+    command !== "invoice"
+      ? ""
+      : (
+          (values["key-file"] === undefined
+            ? process.env.SUPPLIER_SECRET_KEY
+            : readFileSync(values["key-file"], "utf-8")) ?? ""
+        ).trim();
+  if (command === "invoice" && !secretKey) {
+    throw new Error(
+      `${USAGE}\n\ninvoice needs the supplier secret key in --key-file or SUPPLIER_SECRET_KEY`,
+    );
+  }
+
+  if (command === "state" || command === "history") {
+    const r = readOnly(name);
+    const account = AgentSpend.load(loadRef(r.path), r.provider);
+    console.log(
+      stringify(
+        command === "state" ? await account.state() : await account.history(),
+      ),
+    );
+    return;
+  }
 
   const c = await connect(name);
   if (command === "open") {
-    const suppliers = rest.map((s) => {
-      const [supplier, max, cosign, period, unit = ""] = s.split(":");
-      if (!supplier || !max || !cosign || !period) {
-        throw new Error("suppliers are <verificationKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]");
-      }
-      return {
-        supplier,
-        maxPerInvoice: BigInt(max),
-        cosignAbove: BigInt(cosign),
-        maxPerPeriod: BigInt(period),
-        policy: unit.slice(0, 56),
-        asset: unit.slice(56),
-      };
-    });
     const agent = await agentWallet(c.provider, c.env.networkId);
     const { pubKeyHash } = deserializeAddress(await agent.getChangeAddress());
     const { txHashes, ref } = await AgentSpend.open({
@@ -151,10 +235,14 @@ async function main(): Promise<void> {
       periodMaxLovelace: BigInt(values["period-max"]),
       feeCap: BigInt(values["fee-cap"]),
       allowedAssets: values.allow,
-      initialFunds: values.fund ? [{ unit: "lovelace", quantity: BigInt(values.fund) }] : undefined,
+      initialFunds: values.fund
+        ? [{ unit: "lovelace", quantity: BigInt(values.fund) }]
+        : undefined,
     });
     saveRef(c.path, ref);
-    console.log(`Opened ${name} (${c.path}). Transactions: ${txHashes.join(" ")}`);
+    console.log(
+      `Opened ${name} (${c.path}). Transactions: ${txHashes.join(" ")}`,
+    );
     return;
   }
 
@@ -162,26 +250,32 @@ async function main(): Promise<void> {
   switch (command) {
     case "fund": {
       const [quantity, unit = "lovelace"] = rest;
-      console.log(await account.fund([{ unit, quantity: BigInt(quantity ?? "0") }], c.owner));
+      console.log(
+        await account.fund(
+          [{ unit, quantity: BigInt(quantity ?? "0") }],
+          c.owner,
+        ),
+      );
       break;
     }
     case "deploy": {
       const result = await AgentSpend.deploy(account.ref, c.provider, c.owner);
       saveRef(c.path, result.ref);
-      console.log(result.txHashes.length === 0 ? "Scripts are already deployed." : result.txHashes.join(" "));
+      console.log(
+        result.txHashes.length === 0
+          ? "Scripts are already deployed."
+          : result.txHashes.join(" "),
+      );
       break;
     }
     case "invoice": {
       const [payee, amount, nonce] = rest;
-      const secretKey = (values["key-file"] === undefined ? process.env.SUPPLIER_SECRET_KEY : readFileSync(values["key-file"], "utf-8")) ?? "";
-      if (!secretKey.trim() || !payee || !amount || !nonce) {
-        throw new Error(`${USAGE}\n\ninvoice needs the supplier secret key in --key-file or SUPPLIER_SECRET_KEY`);
-      }
+      if (!payee || !amount || !nonce) throw new Error(USAGE);
       const unit = values.unit;
       const signed = signInvoice(
         {
           account: account.ref.walletScriptHash + account.ref.walletTokenName,
-          supplier: publicKeyOf(secretKey.trim()),
+          supplier: publicKeyOf(secretKey),
           nonce: BigInt(nonce),
           payee,
           policy: unit.slice(0, 56),
@@ -190,7 +284,7 @@ async function main(): Promise<void> {
           due: Number(values.due ?? Date.now() + 86_400_000),
           reference: values.reference,
         },
-        secretKey.trim(),
+        secretKey,
       );
       console.log(stringify(signed));
       break;
@@ -199,21 +293,23 @@ async function main(): Promise<void> {
       const invoices = rest.map(readInvoice);
       const result = await account.check(invoices);
       for (const p of result.perInvoice) {
-        if (!p.ok) console.log(`invoice ${p.invoice.nonce.toString()}: ${p.reasons.join(", ")}`);
+        if (!p.ok)
+          console.log(
+            `invoice ${p.invoice.nonce.toString()}: ${p.reasons.join(", ")}`,
+          );
       }
-      if (!result.ok && !result.perInvoice.every((p) => p.reasons.every((r) => r === "needs-owner-cosign"))) {
+      if (
+        !result.ok &&
+        !result.perInvoice.every((p) =>
+          p.reasons.every((r) => r === "needs-owner-cosign"),
+        )
+      ) {
         throw new Error("The account would reject these invoices.");
       }
       const agent = await agentWallet(c.provider, c.env.networkId);
       console.log(await account.pay(invoices, agent, c.owner));
       break;
     }
-    case "state":
-      console.log(stringify(await account.state()));
-      break;
-    case "history":
-      console.log(stringify(await account.history()));
-      break;
     case "freeze":
       console.log(await account.freeze(c.owner));
       break;

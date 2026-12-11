@@ -32,7 +32,7 @@ export async function openSimulated(o: { preflight: boolean }) {
   const { ref } = await AgentSpend.open({
     provider: ledger.asProvider(),
     ownerWallet: owner,
-    network: "devnet",
+    network: "simulated",
     agentKeyHash: deserializeAddress(agentAddress).pubKeyHash,
     suppliers: [{ supplier: key.publicKey, name: "Acme Hosting", ...DEMO_TERMS.supplier }],
     ...DEMO_TERMS.account,

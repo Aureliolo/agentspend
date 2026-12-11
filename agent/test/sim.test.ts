@@ -23,6 +23,7 @@ it("the simulated demo pays the honest invoice and each attack is refused by its
   expect(honest.slice(1).every((o) => o.status === "refused" && o.detail.startsWith("refused by the library check: "))).toBe(true);
 
   const sim = await open(false);
+  expect(JSON.stringify(await sim.service.accountState())).toContain("simulated");
   const jailbroken = await runScripted(sim.service, true);
   expect(jailbroken.filter((o) => o.status === "paid").map((o) => o.id)).toEqual(["01-honest.json"]);
   const expected: Record<string, RegExp> = {

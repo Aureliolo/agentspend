@@ -6,8 +6,7 @@ machine: a local node plus the **Yaci Store** indexer, which exposes a
 exercise your contracts against it end-to-end, no public testnet, no real
 funds. A built-in faucet tops up test wallets on demand.
 
-It is a development/testing tool, never deployed, which is why it fills the
-**devnet** role rather than infrastructure.
+It is a development and testing tool and is never deployed.
 
 ## Tasks
 

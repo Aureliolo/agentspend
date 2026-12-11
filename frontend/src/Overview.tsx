@@ -8,7 +8,7 @@ import {
   shortHex,
 } from "./lib/format";
 import { useSession } from "./session";
-import { AMOUNT_ERROR, Card, Field } from "./ui";
+import { Card, Field } from "./ui";
 
 export function Overview() {
   const { state, ref, act, actOn, busy, canSign, forget, backend, adopt } =
@@ -35,7 +35,7 @@ export function Overview() {
     amount.trim() === ""
       ? undefined
       : lovelace === undefined
-        ? AMOUNT_ERROR
+        ? "Enter a number in ADA, such as 25 or 2.5"
         : lovelace === 0n
           ? "Enter an amount above zero"
           : undefined;

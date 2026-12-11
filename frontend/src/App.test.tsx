@@ -43,8 +43,8 @@ describe("owner dashboard in demo mode", () => {
     await user.click(screen.getByRole("button", { name: "Open account" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("56 hex");
-    expect(alert).toHaveTextContent("Supplier 1: Enter a number in ADA");
-    expect(screen.getAllByText(/Enter a number in ADA/)).toHaveLength(4);
+    expect(alert).toHaveTextContent("Supplier 1: Enter an amount in ADA");
+    expect(screen.getAllByText(/Enter a number in ADA/)).toHaveLength(2);
   });
 
   it("keeps the form when you visit another tab", async () => {
@@ -224,43 +224,8 @@ describe("supplier tool and the activity feed", () => {
       await screen.findByRole("button", { name: "Submit as the agent" }),
     );
     expect(await screen.findAllByText(/Account is frozen/)).toHaveLength(1);
-    await user.click(
-      screen.getByRole("button", { name: "Submit as the agent" }),
-    );
 
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(await screen.findAllByText("Refused")).toHaveLength(1);
-  });
-
-  it("keeps each account's refusals with that account", async () => {
-    const user = userEvent.setup();
-    render(<App backend={createFakeBackend()} />);
-    await user.click(
-      await screen.findByRole("button", { name: "Freeze account" }),
-    );
-    await screen.findByText("Frozen");
-    await signDemoInvoice(user, "50");
-    await user.click(
-      await screen.findByRole("button", { name: "Check against the account" }),
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Submit as the agent" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Account" }));
-    await user.click(screen.getByRole("button", { name: "Switch account" }));
-    await user.click(screen.getByRole("button", { name: "Open account" }));
-    await screen.findByText("Active");
-    await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(screen.queryByText("Refused")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Account" }));
-    await user.click(screen.getByRole("button", { name: "Switch account" }));
-    await user.click(
-      screen.getByRole("button", { name: "Go back to the demo account" }),
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Agent activity" }),
-    );
     expect(await screen.findAllByText("Refused")).toHaveLength(1);
   });
 

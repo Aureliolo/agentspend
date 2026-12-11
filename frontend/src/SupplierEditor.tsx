@@ -1,6 +1,6 @@
 import type { SupplierSetup, SupplierTerms } from "agentspend-off-chain";
 import { assetText, formatAda, parseAmount, parseAsset } from "./lib/format";
-import { AMOUNT_ERROR, Field } from "./ui";
+import { Field } from "./ui";
 
 export interface SupplierRow {
   supplier: string;
@@ -60,7 +60,7 @@ export function checkRows(rows: SupplierRow[]): RowErrors[] {
     const ada = asset?.policy === "";
     for (const k of ["max", "cosign", "period"] as const) {
       if (asset !== undefined && parseAmount(r[k], ada) === undefined)
-        errors[k] = ada ? AMOUNT_ERROR : "Enter a whole number";
+        errors[k] = ada ? "Enter an amount in ADA" : "Enter a whole number";
     }
     return errors;
   });

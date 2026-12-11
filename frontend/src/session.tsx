@@ -93,8 +93,7 @@ export function SessionProvider({
   );
   const [state, setState] = useState<AccountState>();
   const [payments, setPayments] = useState<Payment[]>([]);
-  // Refusals are kept per account, so switching away and back loses none and shows none from another.
-  const [loggedBy, setLoggedBy] = useState<Record<string, Attempt[]>>({});
+  const [logged, setLogged] = useState<Attempt[]>([]);
   const [remote, setRemote] = useState<Attempt[]>([]);
   const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState(false);
@@ -174,6 +173,7 @@ export function SessionProvider({
       localStorage.setItem(storeKey, JSON.stringify(next));
       setState(undefined);
       setPayments([]);
+      setLogged([]);
       setRef(next);
     },
     [storeKey],
@@ -185,29 +185,9 @@ export function SessionProvider({
     setRef(undefined);
   }, [storeKey]);
 
-  const accountKey = ref ? ref.walletScriptHash + ref.walletTokenName : "";
-  const logged = useMemo(
-    () => loggedBy[accountKey] ?? [],
-    [loggedBy, accountKey],
-  );
-
-  // Submitting the same refused invoice again adds no second row.
-  const recordRefusal = useCallback(
-    (a: Attempt) => {
-      setLoggedBy((all) => {
-        const l = all[accountKey] ?? [];
-        const [last] = l;
-        const same =
-          last?.supplier === a.supplier &&
-          last.nonce === a.nonce &&
-          last.amount === a.amount &&
-          last.unit === a.unit &&
-          last.reasons.join() === a.reasons.join();
-        return same ? all : { ...all, [accountKey]: [a, ...l] };
-      });
-    },
-    [accountKey],
-  );
+  const recordRefusal = useCallback((a: Attempt) => {
+    setLogged((l) => [a, ...l]);
+  }, []);
 
   const clearNotice = useCallback(() => {
     setNotice(undefined);

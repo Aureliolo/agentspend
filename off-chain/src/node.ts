@@ -72,10 +72,11 @@ export type EnvResult =
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
  * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
  * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet,
- * default preprod).
+ * default preprod). A read-only caller passes `needMnemonic = false`.
  */
 export function loadEnv(
   envFiles = ["../.env", ".env.local", ".env"],
+  needMnemonic = true,
 ): EnvResult {
   for (const path of envFiles) {
     if (existsSync(path)) loadDotenv({ path, override: false });
@@ -104,7 +105,7 @@ export function loadEnv(
   }
 
   // A signing wallet is needed in both modes.
-  if (!mnemonicRaw.trim()) missing.push("MNEMONIC");
+  if (needMnemonic && !mnemonicRaw.trim()) missing.push("MNEMONIC");
   if (missing.length > 0) return { ok: false, missing };
 
   return {
@@ -113,7 +114,7 @@ export function loadEnv(
       network,
       networkId: NETWORK_IDS[network],
       provider,
-      mnemonic: mnemonicRaw.trim().split(/\s+/),
+      mnemonic: mnemonicRaw.trim() === "" ? [] : mnemonicRaw.trim().split(/\s+/),
     },
   };
 }

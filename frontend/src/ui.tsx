@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 
-export const AMOUNT_ERROR = "Enter a number in ADA, such as 2.5";
-
 export function Field({
   label,
   hint,

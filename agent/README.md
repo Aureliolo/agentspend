@@ -38,14 +38,14 @@ HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must
 
 ## Plug it into a client
 
-Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings (`claude_desktop_config.json`, `.cursor/mcp.json`, `~/.gemini/settings.json`). Use the absolute path to this folder. For the keyless simulated chain, use `"serve", "--sim"` as the last two arguments.
+Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings (`claude_desktop_config.json`, `.cursor/mcp.json`, `~/.gemini/settings.json`). Use absolute paths. Run `just -f agent/Justfile mcp-sim` once first, so the agent's own tsx is installed. The entry below needs no keys and does not fetch anything at launch. Drop `"--sim"` to use a real account. The server answers its first request after about five seconds, the time it takes to compile and open the in-memory chain.
 
 ```json
 {
   "mcpServers": {
     "agentspend": {
-      "command": "npx",
-      "args": ["tsx", "/path/to/agent/src/main.ts", "serve"]
+      "command": "node",
+      "args": ["/path/to/agent/node_modules/tsx/dist/cli.mjs", "/path/to/agent/src/main.ts", "serve", "--sim"]
     }
   }
 }
@@ -54,7 +54,7 @@ Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings 
 Claude Code:
 
 ```
-claude mcp add agentspend -- npx tsx /path/to/agent/src/main.ts serve
+claude mcp add agentspend -- node /path/to/agent/node_modules/tsx/dist/cli.mjs /path/to/agent/src/main.ts serve --sim
 ```
 
 ChatGPT connects to remote servers only. Run the HTTP transport behind an HTTPS address you control, set `AGENT_MCP_TOKEN`, and add it as a custom connector.
