@@ -46,4 +46,6 @@ export interface Backend {
     ownerWallet: Wallet,
   ) => Promise<{ txHashes: Hex[]; ref: AccountRef }>;
   load: (ref: AccountRef) => Account;
+  /** Live mode only: true when the provider turns the key away, which Mesh reports as an empty read. */
+  keyRefused?: () => Promise<boolean>;
 }

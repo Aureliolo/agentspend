@@ -12,12 +12,29 @@ import { useSession } from "./session";
 import { Card, Field } from "./ui";
 
 export function Overview() {
-  const { state, ref, act, actOn, busy, canSign, forget, backend, adopt } =
-    useSession();
+  const {
+    state,
+    ref,
+    act,
+    actOn,
+    busy,
+    canSign,
+    signHint,
+    loadFailed,
+    forget,
+    backend,
+    adopt,
+  } = useSession();
   const demo = backend.mode === "demo";
   const [amount, setAmount] = useState("");
   if (!state || !ref)
-    return (
+    return loadFailed ? (
+      <p>
+        <button type="button" className="btn quiet" onClick={forget}>
+          Switch account
+        </button>
+      </p>
+    ) : (
       <p role="status">
         {demo
           ? "Loading the demo account…"
@@ -70,6 +87,7 @@ export function Overview() {
           type="button"
           className={state.frozen ? "btn big" : "btn big danger"}
           disabled={busy || !canSign}
+          title={signHint}
           onClick={() => {
             void actOn(
               state.frozen ? "Unfreeze" : "Freeze",
@@ -148,6 +166,7 @@ export function Overview() {
             disabled={
               busy || !canSign || lovelace === undefined || lovelace === 0n
             }
+            title={signHint}
           >
             Fund account
           </button>
@@ -181,6 +200,7 @@ export function Overview() {
             type="button"
             className="btn"
             disabled={busy || !canSign}
+            title={signHint}
             onClick={() => {
               void act("Deploy reference scripts", async (wallet) => {
                 const done = await backend.deploy(ref, wallet);

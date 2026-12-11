@@ -75,7 +75,7 @@ An MCP server and a demo agent that operate an account through the off-chain pac
 
 ### Frontend, dashboard (`frontend/`, TypeScript)
 
-A Vite and React dashboard over the off-chain package. Without `VITE_BLOCKFROST_KEY` it runs in demo mode on a simulated chain. Start it with `just frontend`.
+A Vite and React dashboard over the off-chain package. Without `VITE_BLOCKFROST_KEY` or `VITE_DEMETER_API_KEY` it runs in demo mode on a simulated chain. Start it with `just frontend`.
 
 ### Devnet, Yaci DevKit (`devnet/`, TypeScript)
 

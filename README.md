@@ -110,7 +110,7 @@ The network is set by `CARDANO_NETWORK` in the root `.env`. It is `preprod`. The
 |---|---|
 | `off-chain/.env.local` | For the off-chain command line: an optional `DEMETER_API_KEY` (blank uses the public Koios API, with lower rate limits), `MNEMONIC` (the owner wallet), `AGENT_MNEMONIC` (the agent wallet). Copy it from `off-chain/.env.example`. |
 | `agent/.env` | An optional `DEMETER_API_KEY` (blank uses the public Koios API, with lower rate limits), `AGENT_MNEMONIC`, `OWNER_MNEMONIC`, the optional model settings and `AGENT_MCP_TOKEN`. Copy it from `agent/.env.example`. |
-| `frontend/.env` | `VITE_BLOCKFROST_KEY`, a Blockfrost preprod project id. Leave it blank for demo mode. Live mode also needs a CIP-30 browser wallet extension on preprod, such as Lace or Eternl. Copy it from `frontend/.env.example`. |
+| `frontend/.env` | `VITE_BLOCKFROST_KEY`, a Blockfrost preprod project id, or `VITE_DEMETER_API_KEY`, a Demeter preprod key. Leave both blank for demo mode. With a key the dashboard opens the deployed preprod account read-only, with no wallet. Actions such as funding or freezing need a CIP-30 browser wallet extension on preprod, such as Lace or Eternl. Copy it from `frontend/.env.example`. |
 
 Use throwaway wallets funded from the preprod faucet. Run `just build` once first, since the commands read the built blueprint. They run from the repository root:
 

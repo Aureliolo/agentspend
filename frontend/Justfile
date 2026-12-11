@@ -1,6 +1,6 @@
 # Frontend (Vite + React + MeshJS): the AgentSpend dashboard.
 # Reads the off-chain library only through its package. Without a
-# VITE_BLOCKFROST_KEY in .env it runs in demo mode, with no chain.
+# VITE_BLOCKFROST_KEY or VITE_DEMETER_API_KEY in .env it runs in demo mode, with no chain.
 
 # Install when node_modules is missing or package.json changed.
 _install:
