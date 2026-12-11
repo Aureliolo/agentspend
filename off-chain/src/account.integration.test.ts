@@ -8,6 +8,7 @@ import { AgentSpend } from "./account.js";
 import { hasBundledBlueprint } from "./blueprint.js";
 import { waitForTx } from "./chain.js";
 import { newSupplierKey, signInvoice } from "./invoice.js";
+import { topupOnDevnet } from "./node.js";
 import type { Invoice } from "./types.js";
 
 // End-to-end against a local Yaci devnet: open an account, fund it, pay one valid
@@ -70,8 +71,8 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     const payeeAddress = await payee.getChangeAddress();
     const ownerAddress = await owner.getChangeAddress();
     for (const address of [ownerAddress, agentAddress]) {
-      await provider.addressTopup(address, "10"); // collateral
-      await provider.addressTopup(address, "10000");
+      await topupOnDevnet(provider, address, "10"); // collateral
+      await topupOnDevnet(provider, address, "10000");
     }
     for (const address of [ownerAddress, agentAddress]) {
       await poll(() => provider.fetchAddressUTxOs(address), (u) => u.length >= 2);
@@ -146,5 +147,5 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     const again = await account.pay([invoice(4n, 5n * ADA)], agent);
     await waitForTx(provider, again, agentAddress);
     expect(again).toMatch(/^[0-9a-f]{64}$/);
-  }, 900_000);
+  }, 600_000);
 });

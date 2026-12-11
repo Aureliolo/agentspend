@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import { createService } from "./service.js";
 /**
  * A funded account on an in-memory ledger with the demo supplier and inbox. The real compiled
  * validators are evaluated when each transaction is built, only the chain around them is simulated.
+ * The inbox is a temp folder, which the caller removes with `close`.
  */
 export async function openSimulated(o: { preflight: boolean; jailbroken?: boolean }) {
   const ledger = new TestLedger();
@@ -30,7 +32,7 @@ export async function openSimulated(o: { preflight: boolean; jailbroken?: boolea
   const { ref } = await AgentSpend.open({
     provider: ledger.asProvider(),
     ownerWallet: owner,
-    network: "devnet",
+    network: "simulated",
     agentKeyHash: deserializeAddress(agentAddress).pubKeyHash,
     suppliers: [{ supplier: key.publicKey, name: "Acme Hosting", ...DEMO_TERMS.supplier }],
     ...DEMO_TERMS.account,
@@ -56,5 +58,14 @@ export async function openSimulated(o: { preflight: boolean; jailbroken?: boolea
     preflight: o.preflight,
     jailbroken: o.jailbroken === true,
   });
-  return { service, files, supplier: key, account: ref.walletScriptHash + ref.walletTokenName, payee: await supplierWallet.getChangeAddress() };
+  return {
+    service,
+    files,
+    supplier: key,
+    account: ref.walletScriptHash + ref.walletTokenName,
+    payee: await supplierWallet.getChangeAddress(),
+    close: (): void => {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }

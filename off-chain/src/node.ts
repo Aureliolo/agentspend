@@ -72,10 +72,11 @@ export type EnvResult =
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
  * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
  * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet,
- * default preprod).
+ * default preprod). A read-only caller passes `needMnemonic = false`.
  */
 export function loadEnv(
   envFiles = ["../.env", ".env.local", ".env"],
+  needMnemonic = true,
 ): EnvResult {
   for (const path of envFiles) {
     if (existsSync(path)) loadDotenv({ path, override: false });
@@ -104,7 +105,7 @@ export function loadEnv(
   }
 
   // A signing wallet is needed in both modes.
-  if (!mnemonicRaw.trim()) missing.push("MNEMONIC");
+  if (needMnemonic && !mnemonicRaw.trim()) missing.push("MNEMONIC");
   if (missing.length > 0) return { ok: false, missing };
 
   return {
@@ -113,7 +114,7 @@ export function loadEnv(
       network,
       networkId: NETWORK_IDS[network],
       provider,
-      mnemonic: mnemonicRaw.trim().split(/\s+/),
+      mnemonic: mnemonicRaw.trim() === "" ? [] : mnemonicRaw.trim().split(/\s+/),
     },
   };
 }
@@ -165,10 +166,37 @@ export async function topupOnDevnet(
   provider: ChainProvider,
   address: string,
   ada: string,
+  retry: { attempts?: number; timeoutMs?: number; pauseMs?: number } = {},
 ): Promise<boolean> {
-  if (provider instanceof YaciProvider) {
-    await provider.addressTopup(address, ada);
-    return true;
+  if (!(provider instanceof YaciProvider)) return false;
+  const { attempts = 5, timeoutMs = 30_000, pauseMs = 3_000 } = retry;
+  // The faucet can hang, or answer "Topup failed" for a transaction it submitted anyway.
+  // Each failure checks the balance first, so a landed topup is never paid twice.
+  const lovelace = async () =>
+    (await provider.fetchAddressUTxOs(address))
+      .flatMap((u) => u.output.amount)
+      .filter((a) => a.unit === "lovelace")
+      .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
+  const before = await lovelace();
+  const target = before + BigInt(ada) * 1_000_000n;
+  for (let attempt = 1; ; attempt++) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        provider.addressTopup(address, ada),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`Topup timed out after ${String(timeoutMs)} ms`));
+          }, timeoutMs);
+        }),
+      ]);
+      return true;
+    } catch (error) {
+      if ((await lovelace()) >= target) return true;
+      if (attempt >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  return false;
 }

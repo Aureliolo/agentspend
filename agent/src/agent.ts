@@ -2,6 +2,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText, stepCountIs, tool, type LanguageModel, type ToolSet } from "ai";
 import { z } from "zod";
 
+import { ConfigError } from "./config.js";
 import type { Service } from "./service.js";
 import { TOOLS } from "./tools.js";
 import { jsonSafe, type WireSigned } from "./wire.js";
@@ -34,7 +35,11 @@ export async function resolveModel(env: Env): Promise<LanguageModel | undefined>
     return compat.chatModel(provider in PROVIDERS ? model : spec);
   }
   const p = PROVIDERS[provider];
-  if (!p) throw new Error(`AGENT_MODEL "${spec}": use provider:model with one of ${Object.keys(PROVIDERS).join(", ")}`);
+  if (!p)
+    throw new ConfigError(`AGENT_MODEL "${spec}" is not usable: use provider:model with one of ${Object.keys(PROVIDERS).join(", ")}`, {
+      env: true,
+      sim: false,
+    });
   if (!env[p.key]) return undefined;
   return p.make(model);
 }

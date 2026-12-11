@@ -15,6 +15,7 @@
 //   • Devnet reachable and healthy
 //        → assert protocol parameters look sane, report the bundled blueprint
 //          (if on-chain has been built), and PASS.
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,9 @@ function fail(msg) {
 const fileEnv = readEnv(envPath);
 const indexerUrl = (process.env.INDEXER_URL ?? fileEnv.INDEXER_URL ?? "").trim();
 
+// A hint to start a devnet is shown only where Yaci DevKit can run.
+const yaciUsable = spawnSync("sh", [resolve(projectRoot, "devnet", "scripts", "yaci-usable.sh")]).status === 0;
+
 // When set, a devnet is mandatory: every graceful skip below becomes a hard
 // failure. The end-to-end CI smoke test sets this so a pass proves the seam
 // actually ran (see scripts/devnet-test.sh).
@@ -64,7 +68,7 @@ if (!indexerUrl) {
     fail("No INDEXER_URL, but CARDANO_INIT_REQUIRE_DEVNET is set, a live devnet was required.");
   }
   skip("No INDEXER_URL in ../.env, no local devnet configured.");
-  console.log("  Start one with:  just -f devnet/Justfile dev   (writes INDEXER_URL into ../.env)");
+  if (yaciUsable) console.log("  Start one with:  just -f devnet/Justfile dev   (writes INDEXER_URL into ../.env)");
   console.log("  Skipping the devnet integration test.");
   process.exit(0);
 }
@@ -93,7 +97,7 @@ async function getJson(path) {
     fail(`Devnet required (CARDANO_INIT_REQUIRE_DEVNET) but ${path} is unreachable (${lastErr?.code ?? lastErr?.name ?? "error"}).`);
   }
   skip(`Devnet path ${path} is not reachable (${lastErr?.code ?? lastErr?.name ?? "error"}).`);
-  console.log("  `just test` starts a devnet automatically; or run one with `just -f devnet/Justfile dev`.");
+  if (yaciUsable) console.log("  `just test` starts a devnet automatically. You can also run one with `just -f devnet/Justfile dev`.");
   console.log("  Skipping the devnet integration test.");
   process.exit(0);
 }

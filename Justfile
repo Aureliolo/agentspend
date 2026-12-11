@@ -52,8 +52,8 @@ test-frontend-smoke:
     @echo '{{BOLD + CYAN}}▶ frontend · browser smoke test · Playwright{{NORMAL}}'
     @just -f frontend/Justfile smoke
 
-# The one command that runs the dashboard (demo mode without a key in frontend/.env).
-# For hot reload while editing it, run: just -f frontend/Justfile dev
+# For hot reload while editing, run: just -f frontend/Justfile dev
+# Build and serve the dashboard, in demo mode without a key in frontend/.env.
 frontend:
     @just -f frontend/Justfile serve
 
@@ -71,7 +71,7 @@ test-agent:
 
 # --- Devnet (Yaci DevKit) ---
 
-# Run the devnet end-to-end test (needs Yaci DevKit, skips without it).
+# Run the devnet end-to-end test. It skips when Yaci DevKit is missing or the platform is unsupported.
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
@@ -82,9 +82,9 @@ test-integration:
 build: build-on-chain build-off-chain build-agent build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
-# Run every component's tests, the browser smoke test and the devnet test where Yaci DevKit exists.
+# Run every component's tests, the browser smoke test and the devnet test where Yaci DevKit runs.
 test: build-on-chain test-on-chain test-off-chain test-agent test-frontend test-frontend-smoke test-integration
-    @if sh devnet/scripts/yaci-usable.sh >/dev/null; then echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'; else echo '{{BOLD + BLACK + BG_YELLOW}}  !  Tests passed, but the devnet end-to-end test was SKIPPED: Yaci DevKit is not usable here  {{NORMAL}}'; sh devnet/scripts/yaci-usable.sh; echo 'Yaci DevKit supports Linux x64 and macOS arm64. CI runs the test on Linux on every push: https://github.com/Aureliolo/agentspend/actions/workflows/ci.yml'; fi
+    @if sh devnet/scripts/yaci-usable.sh >/dev/null; then echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'; else echo '{{BOLD + BLACK + BG_YELLOW}}  !  Tests passed, but the devnet end-to-end test was SKIPPED: Yaci DevKit is not usable here  {{NORMAL}}'; echo 'CI runs the test on Linux on every push: https://github.com/Aureliolo/agentspend/actions/workflows/ci.yml'; fi
 
 # Lint every component that has a linter.
 lint:

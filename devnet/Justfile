@@ -9,8 +9,9 @@
 #
 #   just test   SELF-CONTAINED: starts a throwaway devnet, runs the integration
 #               test against it, then tears it down, all in one command, no
-#               `just dev` needed first. If yaci-devkit isn't installed it skips
-#               and passes, so CI without it stays green.
+#               `just dev` needed first. If yaci-devkit is missing or the platform
+#               is unsupported (it runs on Linux x64 and macOS arm64) it skips and
+#               passes, so CI without it stays green.
 #   just dev    start a PERSISTENT devnet (for iterating with off-chain
 #               open/pay) and write its connection details into ../.env
 #               (INDEXER_URL / INDEXER_PORT / YACI_ADMIN_URL). Off-chain
@@ -19,7 +20,7 @@
 # Explain that there is nothing to build.
 build:
     @echo "Nothing to build, Yaci DevKit is a runtime devnet."
-    @echo "Run 'just test' for an integration test or 'just dev' for a persistent devnet."
+    @echo "From the project root, 'just test-integration' runs the integration test. 'just -f devnet/Justfile dev' starts a persistent devnet."
 
 # The lifecycle lives in a script so teardown is guaranteed even on failure.
 # The assertions live in integration.test.mjs (standalone, Node built-in fetch,
