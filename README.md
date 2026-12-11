@@ -27,11 +27,12 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 ## Prerequisites
 
-- [Aiken](https://aiken-lang.org) v1.1.24 (set in `on-chain/aiken.toml`)
-- [just](https://just.systems) 1.59.0
-- Node.js 24.15 or newer on the 24 line, 22.22.2 or newer on the 22 line, or 26 and later (CI runs 24), with npm.
-- A POSIX shell for the Justfile recipes. On Windows, use Git Bash.
+- [Aiken](https://aiken-lang.org) v1.1.24 (set in `on-chain/aiken.toml`). Install `aikup`, then run `aikup install v1.1.24`. On Linux and macOS, install `aikup` with `curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org | sh`. On Windows, use `powershell -c "irm https://windows.aiken-lang.org | iex"`.
+- [just](https://just.systems) 1.59.0. On Linux and macOS, run `curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --tag 1.59.0 --to ~/.local/bin`, then put `~/.local/bin` on your `PATH`. On Windows, run `winget install --id Casey.Just --exact --version 1.59.0`.
+- Node.js 24.15 or newer on the 24 line, 22.22.2 or newer on the 22 line, or 26 and later (CI runs 24), with npm. For example, `nvm install 24` on Linux and macOS, or on Windows `winget install Schniz.fnm`, add `eval "$(fnm env --use-on-cd --shell bash)"` to `~/.bashrc`, open a new Git Bash, then run `fnm install 24`.
+- A POSIX shell for the Justfile recipes. On Windows, use Git Bash, and open a new terminal after the installs so PATH changes apply.
 - On Linux, Chromium's system libraries for the browser smoke test: `npx playwright install --with-deps chromium`
+- The browser smoke test downloads Chromium on its first run, on every platform.
 - Yaci DevKit (`npm install -g @bloxbean/yaci-devkit`) for the devnet test and the devnet agent demo. It runs on Linux x64 and macOS arm64 only.
 
 ## Quick start
@@ -103,7 +104,7 @@ just -f off-chain/Justfile open demo <supplierPublicKey>:<maxPerInvoice>:<cosign
 just -f off-chain/Justfile fund demo 50000000
 ```
 
-`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. A supplier makes an invoice with `just -f off-chain/Justfile invoice <name> <payee> <amount> <nonce> --key-file supplier.json`, which signs it with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints the signed invoice as JSON. Save that to a file and `pay` takes it. The remaining commands are `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name, and `just -f off-chain/Justfile --list` shows them all.
+`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. A supplier makes an invoice with `just -f off-chain/Justfile invoice <name> <payee> <amount> <nonce> --key-file supplier.json`, which signs it with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints the signed invoice as JSON. Save that to a file and `pay` takes it. The remaining commands are `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name, and `just -f off-chain/Justfile --list` shows them all. `state` and `history` need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. The live preprod account's file is not in this repository. To check that account, use the two `curl` calls under Preprod deployment.
 
 ### Preprod deployment
 
