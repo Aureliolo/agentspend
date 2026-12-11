@@ -127,7 +127,7 @@ export function Onboarding() {
     try {
       ref = parseAccountRef(pasted);
     } catch (e) {
-      setProblems([`That is not an account file: ${message(e)}`]);
+      setProblems([`Cannot read that account file: ${message(e)}`]);
       return;
     }
     if (backend.mode === "live" && ref.network === DEMO_NETWORK) {

@@ -152,7 +152,7 @@ describe("the demo account applies the same rules as the chain", () => {
       {},
     );
     const over = await account.check([
-      sign({ amount: 200n * ADA, nonce: 12n }),
+      sign({ amount: 100n * ADA, nonce: 12n }),
     ]);
     expect(over.perInvoice[0]?.reasons).toEqual(["over-period-cap"]);
   });

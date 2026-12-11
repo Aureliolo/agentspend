@@ -157,6 +157,22 @@ describe("a demo account file", () => {
     expect(await screen.findByText(/demo account file/)).toHaveTextContent(
       "This is a demo account file, it only works in demo mode.",
     );
+    expect(document.body.textContent).not.toMatch(/Cannot read/);
+  });
+
+  it("names the field that is wrong in a file that cannot be read", async () => {
+    const user = userEvent.setup();
+    const demo = createFakeBackend();
+    const seed = demo.seed;
+    if (!seed) throw new Error("no seed");
+    render(<App backend={createFakeBackend({ seed: false })} />);
+    fireEvent.change(screen.getByLabelText(/Account file/), {
+      target: { value: JSON.stringify({ ...seed, owner: "nope" }) },
+    });
+    await user.click(screen.getByRole("button", { name: "Load account" }));
+    expect(await screen.findByText(/Cannot read/)).toHaveTextContent(
+      "Cannot read that account file: owner is missing or malformed",
+    );
     expect(document.body.textContent).not.toMatch(/not an account file/);
   });
 });

@@ -113,6 +113,52 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
   expect(problems).toEqual([]);
 });
 
+const freshDemo = async (): Promise<Page> => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  const fresh = await browser.newPage();
+  await fresh.goto(url, { waitUntil: "load" });
+  await fresh.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
+  await fresh.getByRole("button", { name: "Supplier tool" }).click();
+  await fresh
+    .getByRole("button", { name: /Use demo supplier Northwind/ })
+    .click();
+  return fresh;
+};
+
+const signAndSubmit = async (p: Page, amount: string) => {
+  await p.getByLabel("Amount").first().fill(amount);
+  await p.getByRole("button", { name: "Sign invoice" }).click();
+  await p.getByLabel("Signed invoice JSON").waitFor();
+  await p.getByRole("button", { name: "Submit as the agent" }).click();
+};
+
+it("shows one refusal, in the verdict and once in the feed", async () => {
+  const p = await freshDemo();
+  await signAndSubmit(p, "700");
+  const reasons = p.locator(".verdict.no li");
+  await reasons.first().waitFor();
+  expect(await reasons.allInnerTexts()).toEqual([
+    "Above the supplier cap per invoice",
+  ]);
+  await p.getByRole("button", { name: "Agent activity" }).click();
+  expect(await p.locator(".feed-item.refused").count()).toBe(1);
+  await p.close();
+});
+
+it("asks for the owner's co-signature above the co-sign limit", async () => {
+  const p = await freshDemo();
+  await signAndSubmit(p, "150");
+  const reasons = p.locator(".verdict.no li");
+  await reasons.first().waitFor();
+  expect(await reasons.count()).toBe(1);
+  expect(await reasons.first().innerText()).toMatch(/co-sign/i);
+  await p.getByLabel(/Also sign as the owner/).check();
+  await p.getByRole("button", { name: "Submit as the agent" }).click();
+  await p.getByText(/Paid 150 ADA to Northwind Cloud/).waitFor();
+  await p.close();
+});
+
 it("fits a 390 px screen on every tab", async () => {
   await page.setViewportSize({ width: 390, height: 800 });
   for (const tab of [
