@@ -16,6 +16,7 @@ import { config as loadDotenv } from "dotenv";
 
 import { resolveModel, runLlmAgent, runScripted } from "./agent.js";
 import { buildInbox, DEMO_TERMS, type DemoSupplier } from "./attacks.js";
+import { ConfigError } from "./config.js";
 import { createMcpServer, startHttp } from "./server.js";
 import { openSimulated } from "./sim.js";
 import { createService } from "./service.js";
@@ -26,10 +27,9 @@ const root = resolve(agentDir, "..");
 for (const path of [join(agentDir, ".env"), join(root, ".env")]) loadDotenv({ path, quiet: true });
 
 const env = process.env;
-class ConfigError extends Error {}
 const need = (key: string): string => {
   const v = env[key]?.trim();
-  if (!v) throw new ConfigError(`${key} is not set`);
+  if (!v) throw new ConfigError(`${key} is not set`, { env: true, sim: true });
   return v;
 };
 const opt = (key: string): string | undefined => {
@@ -37,12 +37,17 @@ const opt = (key: string): string | undefined => {
   return v === "" ? undefined : v;
 };
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
-const requested = opt("CARDANO_NETWORK") ?? "preprod";
-if (!(requested in NETWORK_IDS)) throw new ConfigError("CARDANO_NETWORK must be preview, preprod or mainnet");
-const network = requested as Network;
-const networkId = NETWORK_IDS[network];
+// Read on first use, since the simulation never needs it.
+function chain(): { network: Network; networkId: 0 | 1 } {
+  const requested = opt("CARDANO_NETWORK") ?? "preprod";
+  if (!Object.hasOwn(NETWORK_IDS, requested))
+    throw new ConfigError("CARDANO_NETWORK must be preview, preprod or mainnet", { env: true, sim: true });
+  const network = requested as Network;
+  return { network, networkId: NETWORK_IDS[network] };
+}
 
 function chainEnv(mnemonic: string): AgentEnv {
+  const { network, networkId } = chain();
   const indexer = env.INDEXER_URL?.trim();
   const admin = env.YACI_ADMIN_URL?.trim();
   const provider: AgentEnv["provider"] = indexer
@@ -67,14 +72,26 @@ const paths = () => {
 const inboxDir = opt("AGENT_INBOX") ?? join(agentDir, "inbox");
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
 const out = (line: string): void => void process.stdout.write(`${line}\n`);
-const randomPayee = (): string => core.serializeAddress({ pubKeyHash: randomBytes(28).toString("hex") }, networkId);
+const randomPayee = (): string =>
+  core.serializeAddress({ pubKeyHash: randomBytes(28).toString("hex") }, chain().networkId);
+
+async function readAccount(path: string): Promise<AccountRef> {
+  try {
+    return JSON.parse(await readFile(path, "utf8")) as AccountRef;
+  } catch (e) {
+    if (e instanceof Error && "code" in e && e.code === "ENOENT")
+      throw new ConfigError(`The account file ${path} does not exist. Run setup to open an account`, { env: false, sim: true });
+    throw e;
+  }
+}
 
 async function connect(jailbroken = false) {
   const { label, accountPath } = paths();
+  const ref = await readAccount(accountPath);
+  if (ref.network !== label)
+    throw new ConfigError(`${accountPath} is an account on ${ref.network}, but this run is on ${label}`, { env: false, sim: true });
   const mnemonic = need("AGENT_MNEMONIC");
   const { wallet, provider } = await createWalletFromEnv(chainEnv(mnemonic));
-  const ref = JSON.parse(await readFile(accountPath, "utf8")) as AccountRef;
-  if (ref.network !== label) throw new Error(`${accountPath} is an account on ${ref.network}, but this run is on ${label}`);
   const account = AgentSpend.load(ref, provider);
   const token = env.AGENT_MCP_TOKEN?.trim();
   const service = createService({
@@ -90,7 +107,8 @@ async function connect(jailbroken = false) {
 
 async function setup(): Promise<void> {
   const { label, accountPath, supplierPath } = paths();
-  if (existsSync(accountPath)) throw new Error(`${accountPath} exists. Delete it to open a new account.`);
+  if (existsSync(accountPath))
+    throw new ConfigError(`${accountPath} exists. Delete it to open a new account`, { env: false, sim: false });
   const agent = await createWalletFromEnv(chainEnv(need("AGENT_MNEMONIC")));
   const owner = await createWalletFromEnv(chainEnv(need("OWNER_MNEMONIC")));
   const agentAddress = await agent.wallet.getChangeAddress();
@@ -130,7 +148,7 @@ async function inbox(): Promise<void> {
   const { account, ref } = await connect();
   const supplier = JSON.parse(await readFile(supplierPath, "utf8")) as DemoSupplier;
   const terms = (await account.state()).suppliers.find((s) => s.supplier === supplier.publicKey);
-  if (!terms) throw new Error("the demo supplier is not on the account, run setup first");
+  if (!terms) throw new ConfigError("The demo supplier is not on the account. Run setup first", { env: false, sim: false });
   const files = buildInbox({ signInvoice, newSupplierKey }, {
     account: ref.walletScriptHash + ref.walletTokenName,
     supplier,
@@ -147,7 +165,7 @@ async function inbox(): Promise<void> {
 async function demo(jailbroken: boolean, sim: boolean): Promise<void> {
   const model = await resolveModel(env);
   const run = async (jb: boolean): Promise<void> => {
-    const { service } = sim ? await openSimulated({ preflight: !jb, jailbroken: jb }) : await connect(jb);
+    const { service } = sim ? await openSim({ preflight: !jb, jailbroken: jb }) : await connect(jb);
     out(`${model ? "model agent" : "scripted agent"}${jb ? ", jailbroken: no checks, tries to pay everything" : ""}`);
     if (jb) out("each refusal says whether the library or the validator made it");
     if (model) {
@@ -159,9 +177,20 @@ async function demo(jailbroken: boolean, sim: boolean): Promise<void> {
   if (!sim) return run(jailbroken);
   out(DEMO_SIM_NOTICE);
   // Each run gets a fresh account, so the jailbroken run starts with the honest invoice unpaid.
-  await run(false);
-  out("");
+  if (!jailbroken) {
+    await run(false);
+    out("");
+  }
   await run(true);
+}
+
+// The temp inbox goes at exit, including a Ctrl-C or a kill of the stdio server.
+async function openSim(o: { preflight: boolean; jailbroken?: boolean }) {
+  const sim = await openSimulated(o);
+  process.once("exit", sim.close);
+  process.once("SIGINT", () => process.exit(130));
+  process.once("SIGTERM", () => process.exit(143));
+  return sim;
 }
 
 const SIM_BASE = "Simulated chain: the ledger lives in memory and no chain is contacted. The scripts are the real compiled validators. ";
@@ -179,9 +208,9 @@ const MCP_SIM_PREFLIGHT_NOTICE = SIM_BASE + "The library check is on, so the lib
 async function serve(args: string[], sim: boolean): Promise<void> {
   const useHttp = args.includes("--http");
   const token = env.AGENT_MCP_TOKEN?.trim() ?? "";
-  if (useHttp && token === "") throw new ConfigError("The HTTP transport needs AGENT_MCP_TOKEN, even with --sim");
+  if (useHttp && token === "") throw new ConfigError("The HTTP transport needs AGENT_MCP_TOKEN", { env: true, sim: false });
   // The simulation leaves the library check off, so a client sees the validators refuse. --preflight turns it on.
-  const { service } = sim ? await openSimulated({ preflight: args.includes("--preflight") }) : await connect();
+  const { service } = sim ? await openSim({ preflight: args.includes("--preflight") }) : await connect();
   if (sim) log(args.includes("--preflight") ? MCP_SIM_PREFLIGHT_NOTICE : MCP_SIM_NOTICE);
   if (!useHttp) {
     const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
@@ -206,10 +235,11 @@ try {
   else log("usage: main.ts serve [--sim [--preflight]] [--http [--port N]] | setup | inbox | demo [--sim] [jailbroken]");
 } catch (e) {
   if (!(e instanceof ConfigError)) throw e;
-  log(
-    e.message.includes("HTTP")
-      ? `${e.message}. Set it in agent/.env (copy agent/.env.example) or in the environment.`
-      : `${e.message}. Set it in agent/.env (copy agent/.env.example), or add --sim to run on a simulated in-memory chain with no keys.`,
-  );
+  const canSim = !sim && (cmd === "serve" || cmd === "demo");
+  const way = [
+    e.fix.env ? "set it in agent/.env (copy agent/.env.example) or in the environment" : "",
+    e.fix.sim && canSim ? "add --sim to run on a simulated in-memory chain with no keys" : "",
+  ].filter(Boolean).join(", or ");
+  log(way ? `${e.message}. ${way[0]?.toUpperCase() ?? ""}${way.slice(1)}.` : `${e.message}.`);
   process.exitCode = 1;
 }

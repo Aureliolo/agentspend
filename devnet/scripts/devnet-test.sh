@@ -4,7 +4,7 @@
 # serving, runs the integration test against it, then ALWAYS tears it down , 
 # the whole round-trip from a single `just test`, with no `just dev` first.
 #
-# Degrades gracefully when yaci-devkit is not installed, so CI without it (and
+# Degrades gracefully when yaci-devkit is missing or does not run on this platform, so CI without it (and
 # the per-tool build/test smoke gate) stays green: the integration test then
 # runs with no devnet and skips itself.
 #
@@ -121,7 +121,8 @@ else
 fi
 DEVNET_PID=$!
 
-echo "Waiting for the devnet node, indexer and faucet (up to 150s) ..."
+echo "The first start downloads about 720 MB of Yaci components, so a cold machine can take several minutes."
+echo "Waiting for the devnet node, indexer and faucet (up to 900s) ..."
 node -e "
 const url = '${API_URL}blocks/latest';
 const adminUrl = 'http://localhost:10000/local-cluster/api/admin/devnet/tip';
@@ -129,7 +130,7 @@ const faucetUrl = 'http://localhost:10000/local-cluster/api/addresses/topup';
 // An enterprise address with an all-zero key hash. Nobody can spend from it,
 // so the probe's ADA never shows up in a test wallet.
 const probeAddress = 'addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t';
-const deadline = Date.now() + 150000;
+const deadline = Date.now() + 900000;
 let firstHeight;
 let chainReady = false;
 let lastFaucet = 'no response';

@@ -32,7 +32,7 @@ The account is a [contracts-library](https://github.com/input-output-hk/contract
 - **Wallet NFT**: identifies the account (smart wallet one-shot mint).
 - **Funds**: lovelace and any allowed native token (for example a stablecoin).
 - **Settings NFT**: identifies the Settings instance that holds the freeze
-  flag (`pause_protocol`), the same instance type the scaffold used.
+  flag (`pause_protocol`).
 
 ## Invoice
 

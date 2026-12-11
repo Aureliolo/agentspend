@@ -1,0 +1,41 @@
+import { YaciProvider } from "@meshsdk/core";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { topupOnDevnet } from "./node.js";
+
+afterEach(() => vi.restoreAllMocks());
+
+const fast = { pauseMs: 1, timeoutMs: 50 };
+const funds = (lovelace: string) => [{ output: { amount: [{ unit: "lovelace", quantity: lovelace }] } }] as never;
+
+function devnet(balances: string[]) {
+  const provider = new YaciProvider("http://indexer.invalid/", "http://admin.invalid");
+  const fetch = vi.spyOn(provider, "fetchAddressUTxOs");
+  for (const b of balances) fetch.mockResolvedValueOnce(funds(b));
+  fetch.mockResolvedValue(funds(balances[balances.length - 1] ?? "0"));
+  return provider;
+}
+
+it("retries a failed topup until it succeeds", async () => {
+  const provider = devnet(["0"]);
+  const topup = vi
+    .spyOn(provider, "addressTopup")
+    .mockRejectedValueOnce(new Error("Topup failed"))
+    .mockResolvedValueOnce(undefined);
+  expect(await topupOnDevnet(provider, "addr", "10", fast)).toBe(true);
+  expect(topup).toHaveBeenCalledTimes(2);
+});
+
+it("does not topup twice when a failed call had landed", async () => {
+  const provider = devnet(["0", "10000000"]);
+  const topup = vi.spyOn(provider, "addressTopup").mockRejectedValue(new Error("Topup failed"));
+  expect(await topupOnDevnet(provider, "addr", "10", fast)).toBe(true);
+  expect(topup).toHaveBeenCalledTimes(1);
+});
+
+it("gives up on a faucet that hangs, after the attempts", async () => {
+  const provider = devnet(["0"]);
+  const topup = vi.spyOn(provider, "addressTopup").mockReturnValue(new Promise(() => undefined));
+  await expect(topupOnDevnet(provider, "addr", "10", { ...fast, attempts: 3 })).rejects.toThrow(/timed out/);
+  expect(topup).toHaveBeenCalledTimes(3);
+});
