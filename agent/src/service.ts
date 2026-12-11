@@ -22,8 +22,10 @@ export interface ServiceDeps {
   account: Account;
   agentWallet: AgentWallet;
   inbox: string;
-  /** Off only in the jailbreak demo, so the library's own dry run does not refuse first. */
+  /** Off for a server that lets the validators refuse first. */
   preflight: boolean;
+  /** Only the jailbreak demo: builds payments as a malicious agent would, without the library's guards. */
+  jailbroken?: boolean;
   secrets?: string[];
   now?: () => number;
 }
@@ -83,10 +85,10 @@ export function createService(deps: ServiceDeps) {
       if (invoices.length === 0) throw new Error("no invoices given");
       if (deps.preflight) {
         const c = await check(invoices);
-        if (!c.ok) return { status: "rejected" as const, by: "preflight" as const, results: c.results };
+        if (!c.ok) return { status: "rejected" as const, by: "preflight" as const, results: c.results, batch: c.batch };
       }
       try {
-        const txHash = await deps.account.pay(invoices.map(fromWire), deps.agentWallet, undefined, { unguarded: !deps.preflight });
+        const txHash = await deps.account.pay(invoices.map(fromWire), deps.agentWallet, undefined, { unguarded: deps.jailbroken === true });
         return { status: "submitted" as const, txHash };
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);

@@ -5,7 +5,7 @@ import { DEMO_TERMS } from "../src/attacks.js";
 import { openSimulated } from "../src/sim.js";
 
 it("the real validators refuse the overpay, the replay, the expired and the uncosigned invoice of a jailbroken agent", async () => {
-  const { service, files } = await openSimulated({ preflight: false });
+  const { service, files } = await openSimulated({ preflight: false, jailbroken: true });
 
   const outcomes = await runScripted(service, true);
   const detail = (id: string) => outcomes.find((o) => o.id === id)?.detail ?? "";

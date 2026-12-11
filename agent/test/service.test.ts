@@ -20,7 +20,7 @@ it("explains each refusal reason in plain words", async () => {
 });
 
 it("keeps secrets out of validator refusals", async () => {
-  const { service } = await demoSetup({ preflight: false, secrets: ["per invoice"] });
+  const { service } = await demoSetup({ preflight: false, jailbroken: true, secrets: ["per invoice"] });
   const result = await service.payInvoices([await inboxItem(service, 1)]);
   expect(result).toMatchObject({ status: "rejected", by: "validator" });
   expect(JSON.stringify(result)).toContain("[redacted]");
@@ -28,7 +28,7 @@ it("keeps secrets out of validator refusals", async () => {
 });
 
 it("labels an unrecognised failure as an error, not a refusal", async () => {
-  const { service, account } = await demoSetup({ preflight: false });
+  const { service, account } = await demoSetup({ preflight: false, jailbroken: true });
   account.pay = () => Promise.reject(new Error("no UTxOs are given for the payer"));
   expect(await service.payInvoices([await inboxItem(service, 0)])).toMatchObject({ status: "error", by: "error" });
   const outcomes = await runScripted(service, true);
@@ -50,6 +50,16 @@ it("pays by inbox id through the tools", async () => {
   const tool = TOOLS.find((t) => t.name === "pay_invoices");
   expect(await tool?.run(service, { invoices: ["01-honest.json"] })).toMatchObject({ status: "submitted" });
   expect(account.paid).toHaveLength(1);
+});
+
+it("names the batch reason when the check refuses invoices only together", async () => {
+  const { service, account } = await demoSetup({ preflight: true });
+  const batch = ["over-period-cap" as const];
+  const real = account.check.bind(account);
+  account.check = async (...a) => ({ ...(await real(...a)), ok: false, batch });
+  const paid = await service.payInvoices([await inboxItem(service, 0)]);
+  expect(paid).toMatchObject({ status: "rejected", by: "preflight", batch: { reasons: batch } });
+  expect(account.paid).toHaveLength(0);
 });
 
 it("refuses an empty payment", async () => {

@@ -23,7 +23,7 @@ it("pays the honest invoice and refuses every attack with a reason", async () =>
 });
 
 it("a jailbroken agent that skips every check is refused by the validator on all seven attacks", async () => {
-  const { account, service } = await demoSetup({ preflight: false });
+  const { account, service } = await demoSetup({ preflight: false, jailbroken: true });
   const outcomes = await runScripted(service, true);
   expect(outcomes.filter((o) => o.status === "paid").map((o) => o.id)).toEqual(["01-honest.json"]);
   const refused = outcomes.filter((o) => o.status === "refused");

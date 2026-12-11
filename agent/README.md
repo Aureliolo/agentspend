@@ -14,7 +14,7 @@ just -f agent/Justfile demo-sim    # honest and jailbroken runs on a simulated c
 just -f agent/Justfile mcp-sim     # the MCP server on the same simulated chain (add --http --port N for HTTP, which needs AGENT_MCP_TOKEN even here, or --preflight to turn the library check on)
 ```
 
-The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before any script runs. The second run is jailbroken. There the transactions are built as a malicious agent would build them, with no owner signer and a validity range past the due time, so the validator scripts refuse all seven attacks. `mcp-sim` leaves the library check off by default, so a client sees the same split. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. Any other missing setting is reported as one line naming it.
+The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before any script runs. The second run is jailbroken. There the transactions are built as a malicious agent would build them, with no owner signer and a validity range that is not cut to the due date, so the validator scripts refuse all seven attacks. `mcp-sim` leaves the library check off by default but builds payments as normal. A client sees the library's builder refuse 05 and 08 and the validators refuse the other five. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. Any other missing setting is reported as one line naming it.
 
 ## Setup for a real chain
 
