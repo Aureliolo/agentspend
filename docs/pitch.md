@@ -49,14 +49,14 @@ Sources: press reports of each incident, vendor documentation, FBI IC3 2025 Inte
 - The account has been live on preprod since 11 December 2026, read back from the chain
 - The owner funded it with 200 ADA. Terms: one supplier, up to 50 ADA per invoice, owner co-signature above 30 ADA, 100 ADA per supplier and per 24 hours
 - The agent paid the honest invoice: 10 ADA to the supplier's payee, in transaction c4fcd2e38e
-- The account holds 192.07 ADA, 10 ADA is spent in the current period, the supplier's last nonce is 1 and the account is not frozen
+- The account holds 192.07 ADA, 10 ADA is spent in the 24-hour period that began on 11 December 2026 (UTC), the supplier's last nonce is 1 and the account is not frozen
 
 ---
 
 # The preprod node refuses an overpay
 - In the jailbroken run, the package checked eight invoices locally before submitting: the seven attacks and the honest invoice again as a replay. All failed and nothing was sent
-- Then the overpay (60 ADA against a 50 ADA cap) was built with those checks off, signed with the agent key and sent to the preprod node through Koios. The node refused it
-- The failing script is `invoice_mandate`. The node prints no reason, so the broken rule is known from the invoice
+- Then the overpay (60 ADA, over the 50 ADA cap and over the 30 ADA co-sign threshold) was built with those checks off, signed with the agent key and sent to the preprod node through Koios. The node refused it
+- The failing script is `invoice_mandate`. The node prints no reason, so the broken rules are known from the invoice
 - A transaction marked valid must pass its scripts, so the node rejects it before a block and takes no collateral. It was never on chain
 
 ---
