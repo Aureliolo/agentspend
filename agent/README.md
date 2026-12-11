@@ -7,7 +7,16 @@ This component lets an AI model operate an AgentSpend account. It has two parts.
 
 The server holds the agent key. The validators enforce every limit, so a jailbroken model or a leaked agent key cannot overspend. A refusal comes back as a list of reasons with a plain explanation each, so the model can tell the user what went wrong.
 
-## Setup
+## Try it without keys
+
+```
+just -f agent/Justfile demo-sim    # honest and jailbroken runs on a simulated chain
+just -f agent/Justfile mcp-sim     # the MCP server on the same simulated chain (add --http --port N for HTTP, which needs AGENT_MCP_TOKEN even here, or --preflight to turn the library check on)
+```
+
+The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before any script runs. The second run is jailbroken. There the library's transaction builder refuses 05-expired and 08-needs-cosign, and the validator scripts refuse 02, 03, 04, 06 and 07. `mcp-sim` leaves the library check off by default, so a client sees the same split. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. Any other missing setting is reported as one line naming it.
+
+## Setup for a real chain
 
 ```
 cp agent/.env.example agent/.env      # fill in AGENT_MNEMONIC (and OWNER_MNEMONIC for the demo)
@@ -16,7 +25,7 @@ just -f agent/Justfile setup          # opens the demo account and prints the ag
 
 The chain connection comes from the root `.env`. With `INDEXER_URL` set the account is a local devnet account, saved under `deployments/devnet/`. Otherwise it is saved under `deployments/<CARDANO_NETWORK>/`. The agent reads `agentspend-demo.json` there, or the file named by `AGENTSPEND_ACCOUNT`, and refuses a file saved for another network.
 
-The agent wallet needs ADA of its own. The account only pays the invoices. The agent wallet pays the transaction fee and puts up the collateral, so keep about 10 ADA in it as one plain UTxO. On a devnet `setup` funds both wallets from the faucet. On preview or preprod, send the ADA to the address `setup` prints.
+The agent wallet needs ADA of its own. The account only pays the invoices. The agent wallet pays the transaction fee and puts up the collateral, so keep about 10 ADA in it as one plain UTxO. On a devnet `setup` funds both wallets from the faucet. On preprod, send the ADA to the address `setup` prints.
 
 ## Run the MCP server
 
