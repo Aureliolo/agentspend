@@ -1,11 +1,11 @@
 //// The bytes the off-chain code writes, from spec/invoice-vectors.json, against what the
 //// validator decodes and signs over.
 
-use aiken/builtin.{serialise_data}
-use aiken/crypto.{verify_ed25519_signature}
 use agentspend/types.{
   Invoice, Manage, MandateState, Pay, Receipt, SignedInvoice, SupplierTerms,
 }
+use aiken/builtin.{serialise_data}
+use aiken/crypto.{verify_ed25519_signature}
 use cardano/address.{Address, Inline, VerificationKey}
 
 const account =
@@ -43,39 +43,38 @@ fn invoice() -> Invoice {
 }
 
 test mandate_state_matches_vector() {
-  let state =
-    MandateState {
-      suppliers: [
-        Pair(
-          supplier,
-          SupplierTerms {
-            policy: #"",
-            asset: #"",
-            max_per_invoice: 20000000,
-            cosign_above: 10000000,
-            max_per_period: 40000000,
-            period: 5,
-            spent_in_period: 7,
-            last_nonce: 3,
-          },
-        ),
-        Pair(
-          #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          SupplierTerms {
-            policy: #"abababababababababababababababababababababababababababab",
-            asset: #"544f4b",
-            max_per_invoice: 5,
-            cosign_above: 4,
-            max_per_period: 9,
-            period: 0,
-            spent_in_period: 0,
-            last_nonce: 0,
-          },
-        ),
-      ],
-      ada_per_output: 2000000,
-      period_ms: 86400000,
-    }
+  let state = MandateState {
+    suppliers: [
+      Pair(
+        supplier,
+        SupplierTerms {
+          policy: #"",
+          asset: #"",
+          max_per_invoice: 20000000,
+          cosign_above: 10000000,
+          max_per_period: 40000000,
+          period: 5,
+          spent_in_period: 7,
+          last_nonce: 3,
+        },
+      ),
+      Pair(
+        #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        SupplierTerms {
+          policy: #"abababababababababababababababababababababababababababab",
+          asset: #"544f4b",
+          max_per_invoice: 5,
+          cosign_above: 4,
+          max_per_period: 9,
+          period: 0,
+          spent_in_period: 0,
+          last_nonce: 0,
+        },
+      ),
+    ],
+    ada_per_output: 2000000,
+    period_ms: 86400000,
+  }
   serialise_data(state) == #"d8799fa258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5cd8799f40401a01312d001a009896801a02625a00050703ff5820bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbd8799f581cabababababababababababababababababababababababababababab43544f4b050409000000ff1a001e84801a05265c00ff"
 }
 

@@ -4,6 +4,7 @@ import {
   DEFAULT_V1_COST_MODEL_LIST,
   DEFAULT_V2_COST_MODEL_LIST,
   DEFAULT_V3_COST_MODEL_LIST,
+  MeshWallet,
   type Protocol,
   resolveTxHash,
   type UTxO,
@@ -48,6 +49,14 @@ export class TestLedger {
     };
     this.utxos.set(`${utxo.input.txHash}#0`, utxo);
     return utxo;
+  }
+
+  /** A wallet on this ledger, built with the same Mesh copy the library uses. */
+  async newWallet(): Promise<MeshWallet> {
+    const provider = this.asProvider();
+    const wallet = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words: MeshWallet.brew() as string[] } });
+    await wallet.init();
+    return wallet;
   }
 
   asProvider(): Provider {
