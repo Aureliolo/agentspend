@@ -2,6 +2,7 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"
+sh_bin="$(command -v sh)"
 trap 'rm -rf "$tmp"' EXIT
 printf '#!/bin/sh\nexit 0\n' >"$tmp/yaci-devkit"
 chmod +x "$tmp/yaci-devkit"
@@ -13,7 +14,7 @@ stub_uname() {
 
 expect() {
   want="$1"
-  PATH="$tmp:$PATH" sh "$here/yaci-usable.sh" >/dev/null && got=0 || got=$?
+  PATH="$tmp" "$sh_bin" "$here/yaci-usable.sh" >/dev/null && got=0 || got=$?
   [ "$got" -eq "$want" ] || { echo "FAIL: $2 (exit $got, wanted $want)"; exit 1; }
 }
 
