@@ -129,16 +129,21 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     const nonceOf = async () => (await account.state()).suppliers[0]?.lastNonce;
     expect(await nonceOf()).toBe(1n);
 
+    const agentUtxos = () => provider.fetchAddressUTxOs(agentAddress);
     const agentLovelace = async () =>
-      (await provider.fetchAddressUTxOs(agentAddress))
+      (await agentUtxos())
         .flatMap((u) => u.output.amount)
         .reduce((sum, a) => (a.unit === "lovelace" ? sum + BigInt(a.quantity) : sum), 0n);
     // The tx is on chain as a failed-script tx: its collateral is gone, the account UTxO is untouched.
     const refusedOnChain = async (signed: SignedInvoice[], rule: CheckReason) => {
       const before = { agent: await agentLovelace(), account: await account.state() };
-      const { txHash, refusal } = await account.attempt(signed, agent);
+      const { txHash, refusal } = await account.attempt(signed, agent).catch((e: unknown) => {
+        throw new Error(`attempt for ${rule} failed: ${e instanceof Error ? e.message : String(e)}`);
+      });
       expect(refusal.reasons).toContain(rule);
-      await poll(agentLovelace, (v) => v < before.agent);
+      // The collateral return is indexed with the spent collateral gone, so the next attempt picks a live UTxO.
+      await poll(agentUtxos, (u) => u.some((x) => x.input.txHash === txHash));
+      expect(await agentLovelace()).toBeLessThan(before.agent);
       expect(before.agent - (await agentLovelace())).toBeLessThan(5n * ADA);
       const after = await account.state();
       expect(after.balance).toEqual(before.account.balance);
