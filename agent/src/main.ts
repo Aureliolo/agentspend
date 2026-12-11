@@ -10,6 +10,7 @@ import {
   createWalletFromEnv,
   type Network,
   networkName,
+  selectProvider,
   topupOnDevnet,
 } from "agentspend-off-chain/node";
 import { config as loadDotenv } from "dotenv";
@@ -48,15 +49,7 @@ function chain(): { network: Network; networkId: 0 | 1 } {
 
 function chainEnv(mnemonic: string): AgentEnv {
   const { network, networkId } = chain();
-  const indexer = env.INDEXER_URL?.trim();
-  const admin = env.YACI_ADMIN_URL?.trim();
-  const provider: AgentEnv["provider"] = indexer
-    ? { kind: "yaci", url: indexer, ...(admin ? { adminUrl: admin } : {}) }
-    : {
-        kind: "blockfrost",
-        url: `https://${need("DEMETER_API_KEY")}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`,
-      };
-  return { network, networkId, provider, mnemonic: mnemonic.split(/\s+/) };
+  return { network, networkId, provider: selectProvider(env, network), mnemonic: mnemonic.split(/\s+/) };
 }
 
 // A local devnet (INDEXER_URL set) is saved as "devnet", whatever CARDANO_NETWORK says.
