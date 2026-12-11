@@ -155,7 +155,20 @@ Demo transactions, in chain order:
 | Mint the smart wallet | [`adde1ce438`](https://preprod.cardanoscan.io/transaction/adde1ce43819b37c187c17a64ac655d1f9b9049a96bf88d01a681e2ad49ac195) |
 | Owner funds the account with 200 ADA | [`e1e7122da6`](https://preprod.cardanoscan.io/transaction/e1e7122da6aa2339ed98ad12a5ad85ac0df237e7f01ebb6f83c297aa90598b66) |
 | Owner sends 10 ADA to the agent wallet for fees and collateral | [`93aee6aa90`](https://preprod.cardanoscan.io/transaction/93aee6aa9028d90abc33564676e5820a88232ca32760fe6bad3beb126b0ed11b) |
-| Agent pays the honest invoice, 10 ADA to the supplier's payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3` | [`c4fcd2e38e`](https://preprod.cardanoscan.io/transaction/c4fcd2e38ef1d6f4c3785ef69e23f66693165c5d39733cb39dd2a5935f9f3f49) |
+| Agent pays the honest invoice (nonce 1), 10 ADA to the supplier's payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3` | [`c4fcd2e38e`](https://preprod.cardanoscan.io/transaction/c4fcd2e38ef1d6f4c3785ef69e23f66693165c5d39733cb39dd2a5935f9f3f49) |
+| Agent pays a 40 ADA invoice (nonce 2), with the owner's co-signature | [`4dece4171b`](https://preprod.cardanoscan.io/transaction/4dece4171bd836d8dc8cef9e9f4073c880d6f9df316ff88106f113adb3dafcce) |
+| Owner freezes the account | [`50ad6275ff`](https://preprod.cardanoscan.io/transaction/50ad6275ffea1b59cc15c5f3f6111aac1de1ff27c8deba46050905b9f97cc3cd) |
+| Owner unfreezes the account | [`7c7a1b5326`](https://preprod.cardanoscan.io/transaction/7c7a1b5326d887a545228391f7ec105c598ee2bd02936e7786e0198ab1e1bdc8) |
+| Agent pays a 5 ADA invoice (nonce 3) after the unfreeze | [`681f433267`](https://preprod.cardanoscan.io/transaction/681f433267902f401bbb52bc034a4053e295d72d61ba600eb5fda7e84fb319dd) |
+
+#### Refusals during these runs
+
+Both were made by the off-chain package's check, before anything was submitted, so there is no transaction to look up.
+
+| Attempt | Refused | Reason |
+|---|---|---|
+| 40 ADA invoice (nonce 2) paid by the agent alone, which is over the 30 ADA co-sign threshold | before submission | `An invoice above the cosign threshold needs the owner wallet` |
+| 5 ADA invoice (nonce 3) while the account was frozen | before submission | `invoice 3: frozen`, then `The account would reject these invoices.` |
 
 #### The jailbroken run, checked locally
 
@@ -182,9 +195,9 @@ The script that failed is `invoice_mandate`. The node prints no reason, so the r
 
 #### State on chain
 
-The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 192073110 lovelace, as Koios shows it (192.07311 ADA). Its datum records 10 ADA spent in the 24-hour period that began on 11 December 2026 (UTC) and 1 as the supplier's last nonce. The freeze Settings datum has `paused` false, so the account is not frozen. Only three transactions touch the wallet: its mint, its funding and the one payment.
+The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 147073110 lovelace (147.07311 ADA), as `state agentspend-live` reads it from the chain. Its datum records 55 ADA spent in the 24-hour period that began on 11 December 2026 (UTC) and 3 as the supplier's last nonce. The account is not frozen: it was frozen and unfrozen once, in the runs above. Five transactions touch the wallet: its mint, its funding and the three payments.
 
-To check the chain directly, ask the public Koios API for the wallet address and for the payment transaction:
+To check the chain directly, ask the public Koios API for the wallet address and for the first payment transaction:
 
 ```bash
 curl -s -X POST https://preprod.koios.rest/api/v1/address_info -H 'content-type: application/json' \
@@ -193,7 +206,7 @@ curl -s -X POST https://preprod.koios.rest/api/v1/tx_info -H 'content-type: appl
   -d '{"_tx_hashes":["c4fcd2e38ef1d6f4c3785ef69e23f66693165c5d39733cb39dd2a5935f9f3f49"]}'
 ```
 
-The first shows `"balance":"192073110"`. The second shows the 10 ADA output to the payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3`.
+The first shows `"balance":"147073110"`. The second shows the 10 ADA output to the payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3`.
 
 ## Tests
 
