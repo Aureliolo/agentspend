@@ -1,0 +1,49 @@
+import type { Signer, TxWallet } from "@meshsdk/core";
+import type {
+  AccountRef,
+  AgentSpend,
+  Hex,
+  OpenOptions,
+} from "agentspend-off-chain";
+
+export type Account = Pick<
+  AgentSpend,
+  | "state"
+  | "check"
+  | "history"
+  | "fund"
+  | "setSuppliers"
+  | "freeze"
+  | "unfreeze"
+  | "pay"
+>;
+
+export type OpenParams = Omit<
+  OpenOptions,
+  "provider" | "ownerWallet" | "network"
+>;
+
+/** A CIP-30 wallet that builds, signs and co-signs. */
+export type Wallet = TxWallet & Signer;
+
+export const LIVE_NETWORK = "preprod";
+
+/** The network name a demo account file carries, so live mode can recognise and refuse it. */
+export const DEMO_NETWORK = "demo";
+
+/** What the dashboard needs from the chain, so demo mode can stand in for it. */
+export interface Backend {
+  mode: "demo" | "live";
+  /** A ready account for demo mode. */
+  seed?: AccountRef;
+  open: (
+    params: OpenParams,
+    ownerWallet: Wallet,
+  ) => Promise<{ txHashes: Hex[]; ref: AccountRef }>;
+  /** Puts the account's scripts into reference UTxOs where they are missing. */
+  deploy: (
+    ref: AccountRef,
+    ownerWallet: Wallet,
+  ) => Promise<{ txHashes: Hex[]; ref: AccountRef }>;
+  load: (ref: AccountRef) => Account;
+}

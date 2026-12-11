@@ -37,6 +37,10 @@ jobs:
 
       - run: just build
 
+      - name: Install the browser for the frontend smoke test
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend
+
       # A hard failure instead of a skip when the devnet does not come up.
       - run: just test
         env:

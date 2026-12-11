@@ -1,0 +1,195 @@
+import { Fragment, useState, type SubmitEvent } from "react";
+import { missingScripts, SCRIPT_NAMES } from "./lib/ref";
+import { formatAda, formatAmount, parseAda, shortHex } from "./lib/format";
+import { useSession } from "./session";
+import { Card, Field } from "./ui";
+
+export function Overview() {
+  const { state, ref, act, actOn, busy, canSign, forget, backend, adopt } =
+    useSession();
+  const demo = backend.mode === "demo";
+  const [amount, setAmount] = useState("");
+  if (!state || !ref)
+    return (
+      <p role="status">
+        {demo
+          ? "Loading the demo account…"
+          : "Reading the account from the chain…"}
+      </p>
+    );
+
+  const { periodCap: cap } = state;
+  const missing = missingScripts(ref);
+  const pct =
+    cap.maxLovelace === 0n
+      ? 0
+      : Number((cap.spentThisPeriod * 100n) / cap.maxLovelace);
+  const fund = (e: SubmitEvent) => {
+    e.preventDefault();
+    const lovelace = parseAda(amount);
+    if (lovelace === undefined || lovelace === 0n) return;
+    void actOn("Fund account", (wallet, account) =>
+      account.fund([{ unit: "lovelace", quantity: lovelace }], wallet),
+    ).then((ok) => {
+      if (ok) setAmount("");
+    });
+  };
+  const fileHref = `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(ref, null, 2))}`;
+
+  return (
+    <div className="stack">
+      <section
+        className={state.frozen ? "banner frozen" : "banner live"}
+        aria-label="Account status"
+      >
+        <div>
+          <p className="eyebrow">{state.frozen ? "Frozen" : "Active"}</p>
+          <p className="banner-text">
+            {state.frozen
+              ? `${demo ? "The demo account" : "The chain"} refuses every payment until you unfreeze.`
+              : "The agent can pay approved suppliers within the limits below."}
+          </p>
+        </div>
+        <button
+          type="button"
+          className={state.frozen ? "btn big" : "btn big danger"}
+          disabled={busy || !canSign}
+          onClick={() => {
+            void actOn(
+              state.frozen ? "Unfreeze" : "Freeze",
+              (wallet, account) =>
+                state.frozen
+                  ? account.unfreeze(wallet)
+                  : account.freeze(wallet),
+            );
+          }}
+        >
+          {state.frozen ? "Unfreeze account" : "Freeze account"}
+        </button>
+      </section>
+
+      <div className="grid cards">
+        <Card title="Balance">
+          {state.balance.length === 0 ? (
+            <p className="muted">Empty</p>
+          ) : (
+            <ul className="plain">
+              {state.balance.map((b) => (
+                <li key={b.unit} className="big-number">
+                  {formatAmount(b.unit, b.quantity)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card title="Spent this period">
+          <p className="big-number">
+            {formatAda(cap.spentThisPeriod)}{" "}
+            <span className="muted">of {formatAda(cap.maxLovelace)} ADA</span>
+          </p>
+          <div
+            className="meter"
+            role="meter"
+            aria-label="Spent this period"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.min(pct, 100)}
+          >
+            <div style={{ width: `${Math.min(pct, 100).toString()}%` }} />
+          </div>
+          <p className="muted">
+            Resets {new Date(cap.periodEnd).toLocaleString()}
+          </p>
+        </Card>
+        <Card title="Rules">
+          <dl className="facts">
+            <dt>Fee cap</dt>
+            <dd>{formatAda(state.feeCap)} ADA</dd>
+            <dt>Allowed assets</dt>
+            <dd>
+              {["ADA", ...state.allowedAssets.map((a) => shortHex(a, 6))].join(
+                ", ",
+              )}
+            </dd>
+            <dt>Agent key</dt>
+            <dd className="mono">{shortHex(ref.agent, 6)}</dd>
+          </dl>
+        </Card>
+      </div>
+
+      <Card title="Fund the account">
+        <form className="inline-form" onSubmit={fund}>
+          <Field label="Amount (ADA)">
+            <input
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+              }}
+            />
+          </Field>
+          <button
+            className="btn primary"
+            type="submit"
+            disabled={busy || !canSign || parseAda(amount) === undefined}
+          >
+            Fund account
+          </button>
+        </form>
+        <p className="muted mono">Address {ref.walletAddress}</p>
+      </Card>
+
+      <Card title="Reference scripts">
+        <p className="muted">
+          The account's scripts are too big for one transaction, so each sits
+          once in an output of its own that every transaction refers to.
+          {demo ? " Demo mode only pretends to place them." : ""}
+        </p>
+        <dl className="facts">
+          {SCRIPT_NAMES.map((n) => {
+            const at = ref.refScripts[n];
+            return (
+              <Fragment key={n}>
+                <dt>{n}</dt>
+                <dd className="mono">
+                  {at
+                    ? `${shortHex(at.txHash, 6)}#${at.outputIndex.toString()}`
+                    : "not deployed"}
+                </dd>
+              </Fragment>
+            );
+          })}
+        </dl>
+        {missing.length > 0 ? (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || !canSign}
+            onClick={() => {
+              void act("Deploy reference scripts", async (wallet) => {
+                const done = await backend.deploy(ref, wallet);
+                adopt(done.ref);
+              });
+            }}
+          >
+            Deploy the {missing.length.toString()} missing{" "}
+            {missing.length === 1 ? "script" : "scripts"}
+          </button>
+        ) : null}
+      </Card>
+
+      <p className="row">
+        <a
+          className="btn quiet"
+          href={fileHref}
+          download={`${demo ? "demo" : ref.network}-${ref.walletTokenName.slice(0, 8)}.json`}
+        >
+          Download account file
+        </a>
+        <button type="button" className="btn quiet" onClick={forget}>
+          Switch account
+        </button>
+      </p>
+    </div>
+  );
+}
