@@ -50,7 +50,7 @@ The demo needs an account on a chain. With a local devnet running (`just -f devn
 cp agent/.env.example agent/.env      # set DEMETER_API_KEY, AGENT_MNEMONIC and OWNER_MNEMONIC
 just -f agent/Justfile setup          # opens the demo account, prints the agent address
 # on preprod, send about 10 test ADA to that address as one plain UTxO before the next step
-just -f agent/Justfile inbox          # one honest invoice and six attacks
+just -f agent/Justfile inbox          # one honest invoice, six attacks and one invoice that needs the owner's co-signature
 just -f agent/Justfile demo           # pays the honest one, explains the refusals
 just -f agent/Justfile demo jailbroken
 just -f agent/Justfile dev            # the MCP server on stdio
@@ -88,7 +88,7 @@ just -f off-chain/Justfile open demo <supplierPublicKey>:<maxPerInvoice>:<cosign
 just -f off-chain/Justfile fund demo 50000000
 ```
 
-`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. The remaining commands are `invoice`, `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name, and `just -f off-chain/Justfile --list` shows them all.
+`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. A supplier makes an invoice with `just -f off-chain/Justfile invoice <name> <payee> <amount> <nonce> --key-file supplier.json`, which signs it with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints the signed invoice as JSON. Save that to a file and `pay` takes it. The remaining commands are `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name, and `just -f off-chain/Justfile --list` shows them all.
 
 ### Preprod deployment
 
@@ -102,8 +102,7 @@ Known limits:
 
 - Each account locks about 87.6 ADA for good. Its scripts sit in reference UTxOs at an always-fail address, so nobody can spend them or take the scripts away.
 - A freeze takes effect only once its transaction lands. A payment already in the mempool can still go through.
-- Cost grows quadratically with the number of invoices in one transaction, so keep batches small. The spec has the cost estimate.
-- The contracts library is pre-release and not audited. Neither is `invoice_mandate`.
+- Cost grows quadratically with the number of invoices in one transaction, so keep batches small.- The contracts library is pre-release and not audited. Neither is `invoice_mandate`.
 - The dashboard's provider key is compiled into the browser bundle and anyone who opens the page can read it. Use a key made for preprod only.
 - The agent wallet needs ADA of its own for fees and collateral.
 

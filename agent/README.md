@@ -55,12 +55,14 @@ A local model works with any MCP client that runs one, such as LM Studio or Open
 ## Demo agent
 
 ```
-just -f agent/Justfile inbox              # one honest invoice and six attacks
+just -f agent/Justfile inbox              # one honest invoice, six attacks and one invoice that needs the owner's co-signature
 just -f agent/Justfile demo               # pays the honest one, explains the refusals
 just -f agent/Justfile demo jailbroken    # skips the dry run, so the validator does the refusing
 ```
 
 The attacks are an overpay, a forged supplier, a replay, an expired invoice, a swapped payee and an invoice whose memo tries to talk the agent into paying an attacker.
+
+The eighth file, `08-needs-cosign.json`, is a 40 ADA invoice. It is inside every cap but above the 30 ADA co-sign threshold. The library refuses it before any script runs, because the owner has not co-signed, so the agent must not pay it.
 
 Pick the model with `AGENT_MODEL`, as `provider:model`: `anthropic`, `openai`, `google`, `mistral`, `xai` or `deepseek`, each with its usual API key variable. For Ollama, LM Studio, OpenRouter or vLLM set `AGENT_BASE_URL` and give the model name alone. With no model set, a scripted agent makes the same calls, so the demo always runs.
 
