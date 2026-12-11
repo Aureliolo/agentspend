@@ -108,7 +108,7 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
     .filter({ hasText: /20 ADA to Northwind Cloud, invoice #4/ })
     .waitFor({ timeout: 10_000 });
   expect(await page.locator(".feed-item.refused").count()).toBe(2);
-  expect(await page.locator(".feed-item.seeded").count()).toBe(2);
+  expect(await page.locator(".feed-item.seeded").count()).toBe(3);
 
   expect(problems).toEqual([]);
 });

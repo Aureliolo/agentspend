@@ -112,7 +112,10 @@ Rules for `Pay`. All must hold:
    outputs together hold at least `amount` of the invoice's asset. The tag is
    unique per invoice, so an output cannot satisfy two invoices, nor another
    script in the same transaction (double satisfaction). The receipt also
-   gives the supplier an on-chain proof of payment.
+   gives the supplier an on-chain proof of payment. It proves payment because
+   `invoice_mandate` lets the account pay only against a supplier-signed invoice
+   in that same transaction, so a supplier checks that the transaction spent from
+   the account and does not trust the datum alone.
 9. Outflow: the wallet's net outflow (NFT-bearing wallet input minus the
    continuation), per non-ADA asset, is at most the sum of the invoices in that
    asset. Net lovelace outflow is at most the ADA invoices' sum plus

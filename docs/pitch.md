@@ -18,7 +18,7 @@ AgentSpend Labs
 # The problem
 - Businesses want AI agents to pay suppliers, but one key can empty an account
 - Agents have been tricked out of funds. Freysa paid out about $47K in 2024 after a crafted prompt. AIXBT lost about $106K in 2025 to fake queued instructions. Grok and Bankrbot lost over $150K in 2026 to a prompt injection
-- Turnkey, Privy and Fireblocks enforce policy off chain. Coinbase CDP spend permissions and Zodiac Roles enforce limits and payees on chain. None asks the supplier to sign each invoice
+- Turnkey, Privy and Fireblocks enforce policy off chain. Coinbase CDP spend permissions enforce limits on chain only: the spender receives the funds and can pay anyone, so CDP does not enforce payees. Zodiac Roles can restrict recipients. None asks the supplier to sign each invoice
 - Business email compromise, which includes fake supplier invoices, cost businesses $3.05B in 2025 (FBI IC3)
 Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok and Bankrbot), the Coinbase, Zodiac, Turnkey, Privy and Fireblocks documentation, FBI IC3 2025 Internet Crime Report
 
@@ -65,6 +65,7 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 ---
 
 # Try it
+- The hosted demo is at https://aureliolo.github.io/agentspend/
 - `just frontend` runs the dashboard in demo mode with no keys: sign an invoice, pay it, try an attack, freeze the account
 - `just -f agent/Justfile demo-sim` runs the jailbroken agent demo
 - `just test` runs every test
@@ -73,10 +74,10 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 ---
 
 # Live on Cardano preprod
-- The account has been live on preprod since 11 December 2026, read back from the chain
-- The owner funded it with 200 ADA. Terms: one supplier, up to 50 ADA per invoice, owner co-signature above 30 ADA, 100 ADA per supplier and per 24 hours
-- The agent paid the honest invoice: 10 ADA to the supplier's payee, in transaction c4fcd2e38e
-- The account holds 192.07 ADA, 10 ADA is spent in the 24-hour period that began on 11 December 2026 (UTC), the supplier's last nonce is 1 and the account is not frozen
+- The owner funded the account with 200 ADA on preprod on 11 December 2026. Terms: one supplier, up to 50 ADA per invoice, owner co-signature above 30 ADA, 100 ADA per supplier and per 24 hours
+- Three payments: 10 ADA, 40 ADA (above 30 ADA, so the owner co-signed) and 5 ADA. The owner also froze and unfroze it
+- The account holds 147.07311 ADA, 55 of 100 ADA is spent in the 24-hour period that began on 11 December 2026 (UTC), the last nonce is 3 and it is not frozen
+- Cardanoscan: [co-signed 40 ADA 4dece417](https://preprod.cardanoscan.io/transaction/4dece4171bd836d8dc8cef9e9f4073c880d6f9df316ff88106f113adb3dafcce), [freeze 50ad6275](https://preprod.cardanoscan.io/transaction/50ad6275ffea1b59cc15c5f3f6111aac1de1ff27c8deba46050905b9f97cc3cd), [unfreeze 7c7a1b53](https://preprod.cardanoscan.io/transaction/7c7a1b5326d887a545228391f7ec105c598ee2bd02936e7786e0198ab1e1bdc8)
 
 ---
 
@@ -107,7 +108,7 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 # Who pays, and how it could earn
 - Buyer: a small business running an AI accounts-payable agent that pays supplier invoices
 - Price, an assumption and not built: 0.25% per paid invoice, at least $0.10 and at most $2, collected in the payment transaction
-- Coinbase CDP spend permissions and Zodiac Roles already enforce limits and payees on chain. Only AgentSpend requires the supplier's signature over payee, amount, nonce and due date. x402 and Masumi are payment rails it could sit on, and nothing here uses them yet
+- Coinbase CDP spend permissions enforce limits on chain only and do not enforce payees. Zodiac Roles can restrict recipients. Only AgentSpend requires the supplier's signature over payee, amount, nonce and due date. x402 and Masumi are payment rails it could sit on, and nothing here uses them yet
 
 ---
 
@@ -125,3 +126,4 @@ Sources: AlphaGrowth Cardano DeFi assessment, McKinsey (October 2025), Chainalys
 - Supplier portal and accounting exports
 Team: AgentSpend Labs. Aurelio Amoroso, builder
 github.com/Aureliolo/agentspend
+Demo: https://aureliolo.github.io/agentspend/
