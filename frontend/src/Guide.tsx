@@ -1,4 +1,8 @@
+import { formatAmount, invoiceUnit } from "./lib/format";
+import { useSession } from "./session";
+
 export function Guide({ go }: { go: (to: "invoice") => void }) {
+  const first = useSession().state?.suppliers[0];
   return (
     <section className="card guide" aria-label="How to try AgentSpend">
       <p className="lead">
@@ -33,8 +37,11 @@ export function Guide({ go }: { go: (to: "invoice") => void }) {
         </li>
         <li>
           <a href="#account-status">Freeze the account</a> and pay again, or try
-          an attack: sign an amount above the supplier's limit, or use a key
-          that is not approved.
+          an attack:{" "}
+          {first
+            ? `with ${first.name ?? "the first supplier"}, sign more than ${formatAmount(invoiceUnit(first), first.maxPerInvoice)}, its cap per invoice`
+            : "sign an amount above the supplier's cap per invoice"}
+          , or use a key that is not approved.
         </li>
       </ol>
     </section>

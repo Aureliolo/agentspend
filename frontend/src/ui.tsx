@@ -1,4 +1,21 @@
+import type { SupplierTerms } from "agentspend-off-chain";
 import { cloneElement, isValidElement, useId, type ReactNode } from "react";
+import { formatAmount, invoiceUnit } from "./lib/format";
+
+/** The three limits the chain holds a supplier to, in the supplier's own asset. */
+export function SupplierLimits({ terms }: { terms: SupplierTerms }) {
+  const unit = invoiceUnit(terms);
+  return (
+    <dl className="facts">
+      <dt>Max per invoice</dt>
+      <dd>{formatAmount(unit, terms.maxPerInvoice)}</dd>
+      <dt>Owner co-signs above</dt>
+      <dd>{formatAmount(unit, terms.cosignAbove)}</dd>
+      <dt>Max per period</dt>
+      <dd>{formatAmount(unit, terms.maxPerPeriod)}</dd>
+    </dl>
+  );
+}
 
 export function Field({
   label,

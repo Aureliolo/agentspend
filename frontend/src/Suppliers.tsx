@@ -8,7 +8,8 @@ import {
   type SupplierRow,
 } from "./SupplierEditor";
 import { useSession } from "./session";
-import { Card } from "./ui";
+import { supplierLabel } from "./lib/format";
+import { Card, SupplierLimits } from "./ui";
 
 export function Suppliers() {
   const { state, backend, loadFailed } = useSession();
@@ -19,6 +20,17 @@ export function Suppliers() {
           ? "Loading the demo account…"
           : "Reading the account from the chain…"}
       </p>
+    );
+  if (backend.readOnly)
+    return (
+      <Card title="Approved suppliers">
+        {state.suppliers.map((t) => (
+          <section key={t.supplier} aria-label={supplierLabel([t], t.supplier)}>
+            <h3>{supplierLabel([t], t.supplier)}</h3>
+            <SupplierLimits terms={t} />
+          </section>
+        ))}
+      </Card>
     );
   return (
     <SuppliersForm
