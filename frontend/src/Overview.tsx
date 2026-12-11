@@ -4,6 +4,7 @@ import {
   formatAda,
   formatAmount,
   formatTime,
+  ADA_ERROR,
   parseAda,
   shortHex,
 } from "./lib/format";
@@ -35,7 +36,7 @@ export function Overview() {
     amount.trim() === ""
       ? undefined
       : lovelace === undefined
-        ? "Enter a number in ADA, such as 25 or 2.5"
+        ? ADA_ERROR
         : lovelace === 0n
           ? "Enter an amount above zero"
           : undefined;

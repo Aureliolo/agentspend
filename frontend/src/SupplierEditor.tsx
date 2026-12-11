@@ -1,5 +1,11 @@
 import type { SupplierSetup, SupplierTerms } from "agentspend-off-chain";
-import { assetText, formatAda, parseAmount, parseAsset } from "./lib/format";
+import {
+  ADA_ERROR,
+  assetText,
+  formatAda,
+  parseAmount,
+  parseAsset,
+} from "./lib/format";
 import { Field } from "./ui";
 
 export interface SupplierRow {
@@ -47,55 +53,55 @@ export function rowsFrom(terms: SupplierTerms[]): SupplierRow[] {
   });
 }
 
-export function checkRows(rows: SupplierRow[]): RowErrors[] {
-  return rows.map((r, n) => {
-    const errors: RowErrors = {};
+/** Per-row errors, and the terms when no row has one. */
+export function readRows(rows: SupplierRow[]): {
+  errors: RowErrors[];
+  terms: SupplierSetup[] | undefined;
+} {
+  const terms: SupplierSetup[] = [];
+  const errors = rows.map((r, n) => {
+    const e: RowErrors = {};
     const asset = parseAsset(r.asset);
     if (!/^[0-9a-f]{64}$/.test(r.supplier))
-      errors.supplier = "The key must be 64 hex characters";
+      e.supplier = "The key must be 64 hex characters";
     else if (rows.findIndex((o) => o.supplier === r.supplier) !== n)
-      errors.supplier = "This key is listed twice";
+      e.supplier = "This key is listed twice";
     if (asset === undefined)
-      errors.asset = "Write policyId.assetNameHex, or leave blank for ADA";
+      e.asset = "Write policyId.assetNameHex, or leave blank for ADA";
     const ada = asset?.policy === "";
-    for (const k of ["max", "cosign", "period"] as const) {
-      if (asset !== undefined && parseAmount(r[k], ada) === undefined)
-        errors[k] = ada ? "Enter an amount in ADA" : "Enter a whole number";
-    }
-    return errors;
-  });
-}
-
-/** The terms, or the first problem as a sentence. */
-export function termsFrom(rows: SupplierRow[]): SupplierSetup[] | string {
-  const out: SupplierSetup[] = [];
-  const all = checkRows(rows);
-  for (const [n, r] of rows.entries()) {
-    const first = Object.values(all[n] ?? {})[0];
-    if (first !== undefined) return `Supplier ${(n + 1).toString()}: ${first}`;
-    const asset = parseAsset(r.asset);
-    const [max, cosign, period] = [r.max, r.cosign, r.period].map((v) =>
-      parseAmount(v, asset?.policy === ""),
+    const [max, cosign, period] = (["max", "cosign", "period"] as const).map(
+      (k) => {
+        const v = asset && parseAmount(r[k], ada);
+        if (asset && v === undefined)
+          e[k] = ada ? ADA_ERROR : "Enter a whole number";
+        return v;
+      },
     );
     if (
-      asset === undefined ||
-      max === undefined ||
-      cosign === undefined ||
-      period === undefined
+      Object.keys(e).length === 0 &&
+      asset &&
+      max !== undefined &&
+      cosign !== undefined &&
+      period !== undefined
     )
-      return "Check the supplier fields";
-    out.push({
-      supplier: r.supplier,
-      name: r.name,
-      policy: asset.policy,
-      asset: asset.asset,
-      maxPerInvoice: max,
-      cosignAbove: cosign,
-      maxPerPeriod: period,
-    });
-  }
-  return out;
+      terms.push({
+        supplier: r.supplier,
+        name: r.name,
+        policy: asset.policy,
+        asset: asset.asset,
+        maxPerInvoice: max,
+        cosignAbove: cosign,
+        maxPerPeriod: period,
+      });
+    return e;
+  });
+  return { errors, terms: terms.length === rows.length ? terms : undefined };
 }
+
+export const rowProblems = (errors: RowErrors[]): string[] =>
+  errors.flatMap((r, n) =>
+    Object.values(r).map((m) => `Supplier ${(n + 1).toString()}: ${m}`),
+  );
 
 export function SupplierEditor({
   rows,

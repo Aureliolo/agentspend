@@ -18,7 +18,7 @@ export function Payments() {
         <p className="muted">No payments yet.</p>
       ) : (
         <div className="table-wrap">
-          <table>
+          <table className="stack-table">
             <caption className="sr-only">
               Payments made from the account
             </caption>
@@ -36,11 +36,13 @@ export function Payments() {
                 <tr
                   key={`${p.txHash}-${p.invoice.supplier}-${p.invoice.nonce.toString()}`}
                 >
-                  <td>{formatTime(p.time)}</td>
-                  <td>{name(p.invoice.supplier)}</td>
-                  <td>#{p.invoice.nonce.toString()}</td>
-                  <td>{formatAmount(p.invoice.unit, p.invoice.amount)}</td>
-                  <td>
+                  <td data-label="When">{formatTime(p.time)}</td>
+                  <td data-label="Supplier">{name(p.invoice.supplier)}</td>
+                  <td data-label="Invoice">#{p.invoice.nonce.toString()}</td>
+                  <td data-label="Amount">
+                    {formatAmount(p.invoice.unit, p.invoice.amount)}
+                  </td>
+                  <td data-label="Receipt">
                     {backend.mode === "demo" ? (
                       <span className="mono">
                         {shortHex(p.txHash, 6)} (demo, no receipt)

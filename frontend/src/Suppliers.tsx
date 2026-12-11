@@ -1,9 +1,9 @@
 import { useState } from "react";
 import {
-  checkRows,
+  readRows,
+  rowProblems,
   rowsFrom,
   SupplierEditor,
-  termsFrom,
   type RowErrors,
   type SupplierRow,
 } from "./SupplierEditor";
@@ -39,10 +39,10 @@ function SuppliersForm() {
   const dirty = JSON.stringify(rows) !== JSON.stringify(saved);
 
   const save = () => {
-    const terms = termsFrom(rows);
-    setErrors(checkRows(rows));
-    if (typeof terms === "string") {
-      setError(terms);
+    const { errors: found, terms } = readRows(rows);
+    setErrors(found);
+    if (terms === undefined) {
+      setError(rowProblems(found)[0]);
       return;
     }
     setError(undefined);

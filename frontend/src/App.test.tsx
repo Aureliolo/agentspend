@@ -43,8 +43,20 @@ describe("owner dashboard in demo mode", () => {
     await user.click(screen.getByRole("button", { name: "Open account" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("56 hex");
-    expect(alert).toHaveTextContent("Supplier 1: Enter an amount in ADA");
-    expect(screen.getAllByText(/Enter a number in ADA/)).toHaveLength(2);
+    expect(alert).toHaveTextContent(
+      "Supplier 1: Enter a number in ADA, such as 2.5",
+    );
+    expect(screen.getAllByText(/Enter a number in ADA/)).toHaveLength(4);
+  });
+
+  it("keeps error text out of the field name and marks the field invalid", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend({ seed: false })} />);
+    await user.clear(screen.getByLabelText("Agent key hash"));
+    await user.click(screen.getByRole("button", { name: "Open account" }));
+    const agent = await screen.findByLabelText("Agent key hash");
+    expect(agent).toHaveAttribute("aria-invalid", "true");
+    expect(agent).toHaveAccessibleDescription(/56 hex/);
   });
 
   it("keeps the form when you visit another tab", async () => {
@@ -280,6 +292,141 @@ describe("supplier tool and the activity feed", () => {
       await screen.findByText(/Paid 50 ADA to Northwind Cloud, invoice #4/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/^Invoice number/)).toHaveValue("5");
+  });
+
+  it("always switches to the demo supplier, even after a key was generated and not saved", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Generate a key" }));
+    await user.click(screen.getByRole("button", { name: "Sign invoice" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/amount/);
+    await user.click(
+      screen.getByRole("button", { name: "Use demo supplier Atlas Freight" }),
+    );
+    expect(
+      screen.getByText("Using demo supplier Atlas Freight."),
+    ).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/not on the account's approved list/),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
+    );
+    expect(
+      screen.getByText(/Using demo supplier Northwind Cloud/),
+    ).toBeVisible();
+    expect(screen.getByLabelText(/^Invoice number/)).toHaveValue("3");
+  });
+
+  it("clears the signed invoice when signing fails, so nothing stale can be submitted", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    await signDemoInvoice(user, "10");
+    expect(screen.getByLabelText("Signed invoice JSON")).toBeInTheDocument();
+    const payee = screen.getByLabelText(/^Pay to/);
+    await user.clear(payee);
+    await user.type(payee, "addr_test1notanaddress");
+    await user.click(screen.getByRole("button", { name: "Sign invoice" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Pay to is not a valid address",
+    );
+    expect(screen.queryByLabelText("Signed invoice JSON")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Submit as the agent" }),
+    ).toBeDisabled();
+  });
+
+  it("names the amount problem, not only a missing amount", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    await signDemoInvoice(user, "1e3");
+    expect(screen.getByRole("alert")).toHaveTextContent(/plain number/);
+    await user.clear(screen.getByLabelText(/^Amount/));
+    await user.type(screen.getByLabelText(/^Amount/), "0");
+    await user.click(screen.getByRole("button", { name: "Sign invoice" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/above zero/);
+  });
+
+  it("offers the same invoice again as an attack, which the account refuses", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    expect(
+      screen.queryByRole("button", { name: /same invoice again/ }),
+    ).not.toBeInTheDocument();
+    await signDemoInvoice(user, "50");
+    await user.click(
+      screen.getByRole("button", { name: "Submit as the agent" }),
+    );
+    await screen.findByText(/Paid 50 ADA/);
+    const again = screen.getByRole("button", {
+      name: /Submit the same invoice again/,
+    });
+    await user.click(again);
+    expect(
+      await screen.findByText("Invoice number was already used"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/The account refused this invoice/)).toBeVisible();
+    await user.click(again);
+
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(await screen.findAllByText("Refused")).toHaveLength(1);
+  });
+
+  it("labels the demo history as seeded and the visitor's payment as paid", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    await signDemoInvoice(user, "50");
+    await user.click(
+      screen.getByRole("button", { name: "Submit as the agent" }),
+    );
+    await screen.findByText(/Paid 50 ADA/);
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(await screen.findAllByText("Seeded")).toHaveLength(2);
+    expect(screen.getAllByText("Paid")).toHaveLength(1);
+  });
+
+  it("keeps an account's refusals when you leave it and come back", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "5");
+    await user.click(
+      await screen.findByRole("button", { name: "Submit as the agent" }),
+    );
+    await screen.findAllByText(/Account is frozen/);
+    await user.click(screen.getByRole("button", { name: "Account" }));
+    await user.click(screen.getByRole("button", { name: "Switch account" }));
+    await user.click(
+      screen.getByRole("button", { name: "Go back to the demo account" }),
+    );
+    await screen.findByText("Frozen");
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(await screen.findAllByText("Refused")).toHaveLength(1);
+  });
+
+  it("does not suggest a co-signature for an invoice above the supplier cap", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    await signDemoInvoice(user, "700");
+    await user.click(
+      screen.getByRole("button", { name: "Check against the account" }),
+    );
+    expect(
+      await screen.findByText("Above the supplier cap per invoice"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/the owner must sign/)).not.toBeInTheDocument();
   });
 
   it("does not carry an invoice, a paid message or a refusal to another account", async () => {
