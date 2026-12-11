@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => ({
       : [
           nodePolyfills({
             globals: { global: true, process: true, Buffer: true },
+            // The stand-in for vm calls eval, and nothing here needs vm.
+            exclude: ["vm"],
           }),
         ]),
   ],
@@ -21,6 +23,8 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     dedupe: ["@meshsdk/core"],
     alias: {
+      // asn1.js imports vm for a runtime feature nothing here uses.
+      vm: fileURLToPath(new URL("./src/lib/empty.ts", import.meta.url)),
       "vite-plugin-node-polyfills/shims": fileURLToPath(
         new URL(
           "./node_modules/vite-plugin-node-polyfills/shims",
@@ -30,6 +34,14 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: { target: "es2022" },
+  // Vite would find these shims only while the page loads, then re-bundle and reload it.
+  optimizeDeps: {
+    include: [
+      "vite-plugin-node-polyfills/shims/buffer",
+      "vite-plugin-node-polyfills/shims/global",
+      "vite-plugin-node-polyfills/shims/process",
+    ],
+  },
   test: {
     environment: "jsdom",
     globals: true,

@@ -23,6 +23,13 @@ export function parseAda(text: string): bigint | undefined {
   return BigInt(m[1] ?? "0") * LOVELACE + BigInt((m[2] ?? "").padEnd(6, "0"));
 }
 
+export function formatTime(ms: number): string {
+  return new Date(ms).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 export function shortHex(hex: string, keep = 8): string {
   return hex.length <= keep * 2 + 1
     ? hex

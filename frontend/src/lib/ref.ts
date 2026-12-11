@@ -38,6 +38,14 @@ export const SCRIPT_NAMES = [
   "assetAllow",
 ] as const;
 
+export const SCRIPT_LABELS: Record<(typeof SCRIPT_NAMES)[number], string> = {
+  wallet: "Smart wallet",
+  mandate: "Invoice mandate",
+  periodLimit: "Period spending cap",
+  feeCap: "Fee cap",
+  assetAllow: "Allowed assets",
+};
+
 export function missingScripts(ref: AccountRef): string[] {
   return SCRIPT_NAMES.filter((n) => ref.refScripts[n] === undefined);
 }

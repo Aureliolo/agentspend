@@ -10,14 +10,17 @@ import {
 import { useState, type ChangeEvent, type SubmitEvent } from "react";
 import { DEMO_PAYEE, DEMO_SUPPLIERS } from "./lib/fake";
 import {
+  formatAmount,
+  formatTime,
   invoiceUnit,
   parseAmount,
   parseAsset,
   REASON_TEXT,
   shortHex,
   signedInvoiceJson,
+  supplierLabel,
 } from "./lib/format";
-import { message, useSession } from "./session";
+import { message, useKept, useSession } from "./session";
 import { Card, Field } from "./ui";
 
 const WEEK_MS = 7 * 86_400_000;
@@ -53,19 +56,29 @@ function localInput(ms: number): string {
 }
 
 export function SupplierTool({ keys }: { keys: KeyHolder }) {
-  const { backend, account, ref, state, recordRefusal, actOn, busy } =
+  const { backend, account, ref, state, recordRefusal, actOn, busy, notice } =
     useSession();
   const { pair } = keys;
-  const [f, setF] = useState(() => ({
-    account: ref ? ref.walletScriptHash + ref.walletTokenName : "",
-    payee: backend.mode === "demo" ? DEMO_PAYEE : "",
-    asset: "",
-    amount: "",
-    nonce: "1",
-    due: localInput(Date.now() + WEEK_MS),
-    description: "",
-  }));
-  const [signed, setSigned] = useState<SignedInvoice>();
+  const [f, setF] = useKept(
+    `invoice.form.${ref?.walletTokenName ?? ""}`,
+    () => ({
+      account: ref ? ref.walletScriptHash + ref.walletTokenName : "",
+      payee: backend.mode === "demo" ? DEMO_PAYEE : "",
+      asset: "",
+      amount: "",
+      nonce: "1",
+      due: localInput(Date.now() + WEEK_MS),
+      description: "",
+    }),
+  );
+  const [signed, setSigned] = useKept<SignedInvoice | undefined>(
+    `invoice.signed.${ref?.walletTokenName ?? ""}`,
+    () => undefined,
+  );
+  const [paid, setPaid] = useKept<string | undefined>(
+    `invoice.paid.${ref?.walletTokenName ?? ""}`,
+    () => undefined,
+  );
   const [verdict, setVerdict] = useState<CheckResult>();
   const [error, setError] = useState<string>();
   const [cosign, setCosign] = useState(false);
@@ -73,14 +86,22 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     setF({ ...f, [k]: e.target.value });
   };
 
+  // The next honest invoice number follows the account, after a payment and on every visit.
+  const lastNonce =
+    state?.suppliers.find((s) => s.supplier === pair?.publicKey)?.lastNonce ??
+    0n;
+  const nextNonce = (lastNonce + 1n).toString();
+  const follow = `${pair?.publicKey ?? ""}:${nextNonce}`;
+  const [followed, setFollowed] = useState("");
+  if (followed !== follow) {
+    setFollowed(follow);
+    setF((prev) => ({ ...prev, nonce: nextNonce }));
+  }
+
   const keep = (p: KeyPair, saved: boolean) => {
-    const terms = state?.suppliers.find((s) => s.supplier === p.publicKey);
-    setF((prev) => ({
-      ...prev,
-      nonce: ((terms?.lastNonce ?? 0n) + 1n).toString(),
-    }));
     keys.set(p, saved);
     setSigned(undefined);
+    setPaid(undefined);
     setVerdict(undefined);
   };
 
@@ -121,6 +142,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     }
     setError(undefined);
     setVerdict(undefined);
+    setPaid(undefined);
     try {
       setSigned(
         signInvoice(
@@ -145,7 +167,10 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     }
   };
 
-  const test = async (): Promise<CheckResult | undefined> => {
+  /** A check only looks. Submitting is what the agent does, so only that logs a refusal. */
+  const test = async (
+    submitting: boolean,
+  ): Promise<CheckResult | undefined> => {
     if (!signed || !account) return undefined;
     try {
       const checked = await account.check([signed]);
@@ -164,9 +189,9 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
       result.ok = result.perInvoice.every((p) => p.ok);
       setVerdict(result);
       const refused = result.perInvoice[0];
-      if (refused && !refused.ok) {
+      if (submitting && refused && !refused.ok) {
         recordRefusal({
-          id: `dry-${Date.now().toString()}`,
+          id: `demo-${Date.now().toString()}`,
           time: Date.now(),
           supplier: signed.invoice.supplier,
           nonce: signed.invoice.nonce,
@@ -211,6 +236,23 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
 
   const json = signed ? signedInvoiceJson(signed) : "";
   const known = state?.suppliers.some((s) => s.supplier === pair?.publicKey);
+
+  const pay = () => {
+    if (!signed) return;
+    setPaid(undefined);
+    void test(true).then(async (r) => {
+      if (!r?.ok) return;
+      const ok = await actOn("Pay invoice", (wallet, acc) =>
+        acc.pay([signed], wallet, cosign ? wallet : undefined),
+      );
+      if (ok) {
+        setVerdict(undefined);
+        setPaid(
+          `Paid ${formatAmount(invoiceUnit(signed.invoice), signed.invoice.amount)} to ${supplierLabel(state?.suppliers, signed.invoice.supplier)}, invoice #${signed.invoice.nonce.toString()}. See it under Payments and Agent activity.`,
+        );
+      }
+    });
+  };
 
   return (
     <div className="stack">
@@ -282,14 +324,14 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
       <Card title="Write an invoice">
         <form className="form" onSubmit={sign}>
           <div className="grid">
-            <Field label="Account id">
+            <Field label="Account id" wide>
               <input
                 className="mono"
                 value={f.account}
                 onChange={set("account")}
               />
             </Field>
-            <Field label="Pay to (address)">
+            <Field label="Pay to (address)" wide>
               <input className="mono" value={f.payee} onChange={set("payee")} />
             </Field>
             <Field
@@ -351,6 +393,14 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             From {shortHex(signed.invoice.supplier, 6)}. Send this to the agent.
             {backend.mode === "demo" ? " This is a demo invoice." : ""}
           </p>
+          <p>
+            Pays{" "}
+            <strong>
+              {formatAmount(invoiceUnit(signed.invoice), signed.invoice.amount)}
+            </strong>{" "}
+            as invoice #{signed.invoice.nonce.toString()}, payable until{" "}
+            {formatTime(signed.invoice.due)}.
+          </p>
           <textarea
             className="mono"
             readOnly
@@ -373,29 +423,41 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             >
               Download
             </a>
-            {account ? (
-              <button type="button" className="btn" onClick={() => void test()}>
-                Check against the account
-              </button>
-            ) : null}
-            {account && backend.mode === "demo" ? (
+          </div>
+        </Card>
+      ) : null}
+
+      {account ? (
+        <Card
+          title={
+            backend.mode === "demo"
+              ? "The agent pays the invoice"
+              : "Check against the account"
+          }
+        >
+          {signed ? null : (
+            <p className="muted">Sign an invoice above first.</p>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className="btn"
+              disabled={!signed}
+              onClick={() => void test(false)}
+            >
+              Check against the account
+            </button>
+            {backend.mode === "demo" ? (
               <button
                 type="button"
                 className="btn primary"
-                disabled={busy}
-                onClick={() => {
-                  void test().then((r) => {
-                    if (r?.ok)
-                      void actOn("Pay invoice", (wallet, acc) =>
-                        acc.pay([signed], wallet, cosign ? wallet : undefined),
-                      );
-                  });
-                }}
+                disabled={busy || !signed || paid !== undefined}
+                onClick={pay}
               >
                 Submit as the agent
               </button>
             ) : null}
-            {account && backend.mode === "demo" ? (
+            {backend.mode === "demo" ? (
               <label className="check">
                 <input
                   type="checkbox"
@@ -404,11 +466,15 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                     setCosign(e.target.checked);
                   }}
                 />{" "}
-                Also sign as the owner
+                Also sign as the owner (needed above the co-sign limit)
               </label>
             ) : null}
           </div>
-          {verdict ? (
+          {paid !== undefined ? (
+            <div role="status" className="verdict ok">
+              {paid}
+            </div>
+          ) : verdict ? (
             <div
               role="status"
               className={verdict.ok ? "verdict ok" : "verdict no"}
@@ -425,6 +491,11 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                 </ul>
               )}
             </div>
+          ) : null}
+          {notice?.kind === "error" ? (
+            <p role="alert" className="error">
+              {notice.text}
+            </p>
           ) : null}
         </Card>
       ) : null}

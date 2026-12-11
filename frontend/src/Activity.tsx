@@ -1,5 +1,10 @@
 import { buildFeed } from "./lib/feed";
-import { formatAmount, REASON_TEXT, supplierLabel } from "./lib/format";
+import {
+  formatAmount,
+  formatTime,
+  REASON_TEXT,
+  supplierLabel,
+} from "./lib/format";
 import { useSession } from "./session";
 import { Card } from "./ui";
 
@@ -10,9 +15,9 @@ export function Activity() {
   return (
     <Card title="What the agent is doing">
       <p className="muted">
-        Updates every few seconds. Paid invoices come from{" "}
-        {backend.mode === "demo" ? "the demo account" : "the chain"}. Refusals
-        show why the rules said no.
+        {backend.mode === "demo"
+          ? "No agent runs in demo mode. This lists the invoices you submitted as the agent in the Supplier tool tab, paid or refused, and why."
+          : "Updates every few seconds. Paid invoices come from the chain. Refusals show why the rules said no."}
       </p>
       {feed.length === 0 ? (
         <p className="muted">Nothing yet.</p>
@@ -41,7 +46,7 @@ export function Activity() {
                 </span>
               )}
               <time dateTime={new Date(item.time).toISOString()}>
-                {new Date(item.time).toLocaleTimeString()}
+                {formatTime(item.time)}
               </time>
             </li>
           ))}
