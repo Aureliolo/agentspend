@@ -64,7 +64,7 @@ if (!indexerUrl) {
     fail("No INDEXER_URL, but CARDANO_INIT_REQUIRE_DEVNET is set, a live devnet was required.");
   }
   skip("No INDEXER_URL in ../.env, no local devnet configured.");
-  console.log("  Start one with:  just dev   (writes INDEXER_URL into ../.env)");
+  console.log("  Start one with:  just -f devnet/Justfile dev   (writes INDEXER_URL into ../.env)");
   console.log("  Skipping the devnet integration test.");
   process.exit(0);
 }
@@ -93,7 +93,7 @@ async function getJson(path) {
     fail(`Devnet required (CARDANO_INIT_REQUIRE_DEVNET) but ${path} is unreachable (${lastErr?.code ?? lastErr?.name ?? "error"}).`);
   }
   skip(`Devnet path ${path} is not reachable (${lastErr?.code ?? lastErr?.name ?? "error"}).`);
-  console.log("  `just test` starts a devnet automatically; or run one with `just dev`.");
+  console.log("  `just test` starts a devnet automatically; or run one with `just -f devnet/Justfile dev`.");
   console.log("  Skipping the devnet integration test.");
   process.exit(0);
 }

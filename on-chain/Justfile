@@ -7,17 +7,21 @@
 #   just -f off-chain/Justfile freeze <name>
 #   just -f off-chain/Justfile unfreeze <name>
 
+# Build the validators and copy the blueprint to ../blueprint/plutus.json.
 build:
     @aiken build
     @cp -f plutus.json ../blueprint/plutus.json
 
+# Run the Aiken tests.
 test:
     @aiken check
 
+# Check Aiken formatting and warnings.
 lint:
     @aiken fmt --check
     @aiken check -D
 
+# Remove build output and the blueprint copy.
 clean:
     @rm -rf build/
     @rm -f plutus.json

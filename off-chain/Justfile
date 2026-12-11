@@ -18,56 +18,66 @@
 _install:
     @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
 
-# Build the importable library into dist/ (JS + type declarations).
+# Build the importable library into dist/.
 build: _install
     @npm run --silent build
 
+# Run the off-chain tests.
 test: _install
     @npm run --silent test
 
-# Lint: ESLint (strict type-checked), tsc and Knip.
+# Run ESLint (strict, type-checked), tsc and Knip.
 lint: _install
     @npm run --silent lint
 
-# Mutation tests over the invoice encoding and transaction code.
+# Run mutation tests over the invoice encoding and transaction code.
 mutate: _install
     @npm run --silent mutate
 
-# Status: the loaded blueprint and env readiness.
+# Show the loaded blueprint and env readiness.
 dev: _install
     npm run start
 
-# CLI commands: pass the arguments the command needs, see src/cli.ts.
+# Open an account: open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>].
 open *args: _install
     npx tsx src/cli.ts open {{args}}
 
-# Put the account's scripts in reference UTxOs again, if any is missing.
+# Put any missing script back into its reference UTxO: deploy <name>.
 deploy *args: _install
     npx tsx src/cli.ts deploy {{args}}
 
+# Fund the account: fund <name> <quantity> [unit].
 fund *args: _install
     npx tsx src/cli.ts fund {{args}}
 
+# Make an Ed25519 key pair for a supplier.
 supplier-key: _install
     npx tsx src/cli.ts supplier-key
 
+# Sign an invoice: invoice <name> <payee> <amount> <nonce> --key-file <file> [--unit <unit>] [--due <ms>] [--reference <text>].
 invoice *args: _install
     @npx tsx src/cli.ts invoice {{args}}
 
+# Pay signed invoices: pay <name> <invoiceFile>...
 pay *args: _install
     npx tsx src/cli.ts pay {{args}}
 
+# Print the account's limits and spending: state <name>.
 state *args: _install
     npx tsx src/cli.ts state {{args}}
 
+# Print the account's payments: history <name>.
 history *args: _install
     npx tsx src/cli.ts history {{args}}
 
+# Freeze the account: freeze <name>.
 freeze *args: _install
     npx tsx src/cli.ts freeze {{args}}
 
+# Unfreeze the account: unfreeze <name>.
 unfreeze *args: _install
     npx tsx src/cli.ts unfreeze {{args}}
 
+# Remove node_modules, dist and reports.
 clean:
     @rm -rf node_modules dist reports .stryker-tmp

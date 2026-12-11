@@ -27,7 +27,7 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 - [Aiken](https://aiken-lang.org) v1.1.24 (set in `on-chain/aiken.toml`)
 - [just](https://just.systems) 1.59.0
-- Node.js 22 or newer, as the `engines` fields say (`>=22`), and npm. The dev tools need 22.22.2 or newer on the 22 line, or 24 or newer. CI runs 24.
+- Node.js 24 or newer (CI runs 24), with npm.
 - A POSIX shell for the Justfile recipes. On Windows, use Git Bash.
 - On Linux, Chromium's system libraries for the browser smoke test: `npx playwright install --with-deps chromium`
 - Yaci DevKit (`npm install -g @bloxbean/yaci-devkit`) for the devnet test and the devnet agent demo. It has no Windows build.
@@ -36,9 +36,15 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 ```bash
 just build            # on-chain first, so the blueprint exists, then every component
-just test             # every component's tests, the browser smoke test and the devnet test
+just test             # on-chain, off-chain, agent and frontend tests, plus the browser smoke test
 just frontend         # the dashboard on a local port, in demo mode with no keys
 ```
+
+Where each test runs. `just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end test needs Yaci DevKit, which has no Windows build. Without it `just test` ends with a loud notice that the devnet test was skipped. With it installed the test runs here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
+
+### Try the dashboard
+
+Run `just frontend` and open the local address it prints. Demo mode needs no keys. Then click through three steps. In **Supplier tool**, sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account, and watch **Agent activity** show the refusal.
 
 Demo mode runs the real invoice signing and checking against a simulated chain in the browser. It needs no wallet and no key.
 
@@ -71,7 +77,7 @@ With no model key set, a scripted agent makes the same calls. [agent/README.md](
 just test-integration
 ```
 
-It starts a throwaway Yaci DevKit chain, runs the test and tears it down. Without `yaci-devkit` installed it skips, unless `CARDANO_INIT_REQUIRE_DEVNET=1` is set, which makes it fail. CI runs it on Linux.
+It starts a throwaway Yaci DevKit chain, runs the test and tears it down. Without `yaci-devkit` installed it skips and says so, unless `CARDANO_INIT_REQUIRE_DEVNET=1` is set, which makes it fail. CI runs it on Linux.
 
 ### The gate
 
@@ -109,7 +115,8 @@ Known limits:
 
 - Each account locks about 87.6 ADA for good. Its scripts sit in reference UTxOs at an always-fail address, so nobody can spend them or take the scripts away.
 - A freeze takes effect only once its transaction lands. A payment already in the mempool can still go through.
-- Cost grows quadratically with the number of invoices in one transaction, so keep batches small.- The contracts library is pre-release and not audited. Neither is `invoice_mandate`.
+- Cost grows quadratically with the number of invoices in one transaction, so keep batches small.
+- The contracts library is pre-release and not audited. Neither is `invoice_mandate`.
 - The dashboard's provider key is compiled into the browser bundle and anyone who opens the page can read it. Use a key made for preprod only.
 - The agent wallet needs ADA of its own for fees and collateral.
 
