@@ -22,7 +22,7 @@ import type { SignedInvoice } from "./types.js";
 // Command line for an AgentSpend account. The owner is the wallet of MNEMONIC, the
 // agent the wallet of AGENT_MNEMONIC. Accounts are saved under ../deployments.
 //
-//   npx tsx src/cli.ts [status]         (the blueprint and the environment, nothing on the chain)
+//   npx tsx src/cli.ts status           (the blueprint and the environment, nothing on the chain)
 //   npx tsx src/cli.ts --help
 //   npx tsx src/cli.ts deploy <name>     (only needed if a reference script is gone: `open` already deploys them)
 //   npx tsx src/cli.ts fund <name> <quantity> [unit]
@@ -106,20 +106,31 @@ async function agentWallet(
 }
 
 const USAGE = [
-  "usage:",
-  "  [status]",
-  "  --help",
-  "  supplier-key",
+  "usage: cli.ts <command> ...",
+  "",
+  "  status                     whether the blueprint and environment are ready. No key needed.",
+  "  supplier-key               make a supplier key pair. No key needed.",
+  "  state <name> [--json]      the account's balance, limits and suppliers. No key needed.",
+  "  history <name> [--json]    the payments made. No key needed.",
   "  open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>] [--per-output <lovelace>] [--period-ms <ms>] [--period-max <lovelace>] [--fee-cap <lovelace>] [--allow <unit>]...",
-  "  deploy <name>",
+  "                             create an account. Needs the owner key (MNEMONIC) and the agent key (AGENT_MNEMONIC).",
+  "  deploy <name>              redeploy reference scripts that are gone. Needs the owner key.",
   "  fund <name> <quantity> [unit]",
+  "                             add funds to the account. Needs the owner key.",
   "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
+  "                             sign an invoice. Needs the supplier secret key (--key-file or SUPPLIER_SECRET_KEY) and, for now, the owner key to look up the account.",
   "  pay <name> <invoiceFile>...",
-  "  state <name> [--json]",
-  "  history <name> [--json]",
-  "  freeze <name>",
-  "  unfreeze <name>",
+  "                             pay signed invoices. Needs the agent key, and the owner key for amounts above the co-sign limit.",
+  "  freeze <name>              stop all payments. Needs the owner key.",
+  "  unfreeze <name>            allow payments again. Needs the owner key.",
+  "  --help                     this text",
 ].join("\n");
+
+/** A whole, non-negative number, checked before anything connects so a typo is not a raw BigInt exception. */
+function whole(label: string, text: string): bigint {
+  if (!/^\d+$/.test(text)) throw new Error(`${label} must be a whole number, got "${text}"`);
+  return BigInt(text);
+}
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -190,13 +201,22 @@ async function main(): Promise<void> {
           }
           return {
             supplier,
-            maxPerInvoice: BigInt(max),
-            cosignAbove: BigInt(cosign),
-            maxPerPeriod: BigInt(period),
+            maxPerInvoice: whole("maxPerInvoice", max),
+            cosignAbove: whole("cosignAbove", cosign),
+            maxPerPeriod: whole("maxPerPeriod", period),
             policy: unit.slice(0, 56),
             asset: unit.slice(56),
           };
         });
+  const amounts = {
+    perOutput: whole("--per-output", values["per-output"]),
+    periodMax: whole("--period-max", values["period-max"]),
+    feeCap: whole("--fee-cap", values["fee-cap"]),
+    fund: values.fund === undefined ? undefined : whole("--fund", values.fund),
+    quantity: command === "fund" ? whole("quantity", rest[0] ?? "") : 0n,
+    invoiceAmount: command === "invoice" ? whole("amount", rest[1] ?? "") : 0n,
+    nonce: command === "invoice" ? whole("nonce", rest[2] ?? "") : 0n,
+  };
   const secretKey =
     command !== "invoice"
       ? ""
@@ -213,6 +233,8 @@ async function main(): Promise<void> {
 
   if (command === "state" || command === "history") {
     const r = readOnly(name);
+    if (r.env.provider.kind === "koios")
+      console.error(`Reading the account from ${r.env.network} through Koios, this takes about half a minute`);
     const account = AgentSpend.load(loadRef(r.path), r.provider);
     if (command === "state") {
       const state = await account.state();
@@ -234,13 +256,13 @@ async function main(): Promise<void> {
       network: networkName(c.env),
       agentKeyHash: pubKeyHash,
       suppliers,
-      adaPerOutput: BigInt(values["per-output"]),
+      adaPerOutput: amounts.perOutput,
       periodMs: Number(values["period-ms"]),
-      periodMaxLovelace: BigInt(values["period-max"]),
-      feeCap: BigInt(values["fee-cap"]),
+      periodMaxLovelace: amounts.periodMax,
+      feeCap: amounts.feeCap,
       allowedAssets: values.allow,
-      initialFunds: values.fund
-        ? [{ unit: "lovelace", quantity: BigInt(values.fund) }]
+      initialFunds: amounts.fund !== undefined
+        ? [{ unit: "lovelace", quantity: amounts.fund }]
         : undefined,
     });
     saveRef(c.path, ref);
@@ -253,13 +275,8 @@ async function main(): Promise<void> {
   const account = AgentSpend.load(loadRef(c.path), c.provider);
   switch (command) {
     case "fund": {
-      const [quantity, unit = "lovelace"] = rest;
-      console.log(
-        await account.fund(
-          [{ unit, quantity: BigInt(quantity ?? "0") }],
-          c.owner,
-        ),
-      );
+      const unit = rest[1] ?? "lovelace";
+      console.log(await account.fund([{ unit, quantity: amounts.quantity }], c.owner));
       break;
     }
     case "deploy": {
@@ -273,18 +290,18 @@ async function main(): Promise<void> {
       break;
     }
     case "invoice": {
-      const [payee, amount, nonce] = rest;
-      if (!payee || !amount || !nonce) throw new Error(USAGE);
+      const [payee] = rest;
+      if (!payee) throw new Error(USAGE);
       const unit = values.unit;
       const signed = signInvoice(
         {
           account: account.ref.walletScriptHash + account.ref.walletTokenName,
           supplier: publicKeyOf(secretKey),
-          nonce: BigInt(nonce),
+          nonce: amounts.nonce,
           payee,
           policy: unit.slice(0, 56),
           asset: unit.slice(56),
-          amount: BigInt(amount),
+          amount: amounts.invoiceAmount,
           due: Number(values.due ?? Date.now() + 86_400_000),
           reference: values.reference,
         },

@@ -575,11 +575,14 @@ export class AgentSpend {
   }
 
   async state(): Promise<AccountState> {
-    const { utxo, mandate, period } = await this.readWallet();
+    const [{ utxo, mandate, period }, coinsPerUtxoSize, freezeUtxo] = await Promise.all([
+      this.readWallet(),
+      fetchCoinsPerUtxoSize(this.provider),
+      this.freezeUtxo(),
+    ]);
     const { caps } = this.ref;
     const periodEnd = (Math.floor(Date.now() / caps.periodMs) + 1) * caps.periodMs;
     const nft = this.ref.walletScriptHash + this.ref.walletTokenName;
-    const coinsPerUtxoSize = await fetchCoinsPerUtxoSize(this.provider);
     const walletMinLovelace = minCoin(
       this.walletOutput(
         utxo.output.amount.filter((a) => a.unit !== "lovelace"),
@@ -605,7 +608,7 @@ export class AgentSpend {
       },
       feeCap: BigInt(caps.feeCap),
       allowedAssets: caps.allowedAssets,
-      frozen: decodeSettings(inlineDatum(await this.freezeUtxo())).state.paused,
+      frozen: decodeSettings(inlineDatum(freezeUtxo)).state.paused,
     };
   }
 
