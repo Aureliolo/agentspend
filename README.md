@@ -47,7 +47,7 @@ just frontend         # the dashboard on a local port, in demo mode with no keys
 
 ### Try the dashboard
 
-Run `just frontend` and open the local address it prints. Demo mode needs no keys. Then click through three steps. In **Supplier tool**, sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**, and watch **Agent activity** show the refusal.
+Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. Demo mode needs no keys. Then click through three steps. In **Supplier tool**, sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**, and watch **Agent activity** show the refusal.
 
 Demo mode runs the real invoice signing and checking against a simulated chain in the browser. It needs no wallet and no key.
 

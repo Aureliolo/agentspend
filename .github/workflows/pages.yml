@@ -1,0 +1,81 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  AIKEN_VERSION: v1.1.24
+  JUST_VERSION: "1.59.0"
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Demo mode: every VITE_ value is compiled into the public bundle, so none may be set.
+    env:
+      VITE_BLOCKFROST_KEY: ""
+      VITE_ATTEMPTS_URL: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install aiken and just
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/aiken-lang/aiken/releases/download/$AIKEN_VERSION/aiken-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+          install "$(find "$RUNNER_TEMP" -name aiken -type f | head -n1)" "$HOME/.local/bin/aiken"
+          curl -fsSL "https://github.com/casey/just/releases/download/$JUST_VERSION/just-$JUST_VERSION-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C "$HOME/.local/bin" just
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Fail if any VITE_ variable is set
+        run: |
+          if env | grep -E '^VITE_[A-Za-z0-9_]*=.'; then
+            echo "A VITE_ variable is non-empty, so it would end up in the public bundle." >&2
+            exit 1
+          fi
+
+      - run: npm ci
+        working-directory: frontend
+
+      - name: Build the dashboard under the Pages path
+        run: |
+          just _library
+          npm run build -- --base /agentspend/
+        working-directory: frontend
+
+      - name: Fail if the bundle holds a Blockfrost project id
+        run: |
+          if grep -rEl '(preprod|preview|mainnet)[A-Za-z0-9]{32}' frontend/dist; then
+            echo "The bundle holds something shaped like a Blockfrost key." >&2
+            exit 1
+          fi
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
