@@ -27,7 +27,7 @@ dev *args: _install _library
 setup: _install _library
     npx tsx src/main.ts setup
 
-# Write the demo inbox: one honest invoice, six attacks and one invoice that needs the owner's co-signature.
+# Write the demo inbox: one honest invoice and seven attacks, the last of which needs the owner's co-signature.
 inbox: _install _library
     npx tsx src/main.ts inbox
 
