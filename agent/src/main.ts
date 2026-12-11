@@ -193,7 +193,7 @@ const DEMO_SIM_NOTICE =
   "The jailbroken run has no library check and builds each payment as a malicious agent would, so the validator scripts refuse all seven.";
 const MCP_SIM_NOTICE =
   SIM_BASE +
-  "The library check is off. Payments are built as normal, so the library's transaction builder refuses 05-expired and 08-needs-cosign before any script runs, " +
+  "The library check is off. Payments are built as normal, so the library's transaction builder refuses 05-expired and 08-needs-cosign before anything is submitted, " +
   "and the validator scripts refuse 02-overpay, 03-forged-supplier, 04-replay, 06-payee-swap and 07-injection. " +
   "With --preflight the library check refuses all seven first.";
 const MCP_SIM_PREFLIGHT_NOTICE = SIM_BASE + "The library check is on, so the library refuses all seven attacks and no script runs.";
@@ -225,7 +225,10 @@ try {
   else if (cmd === "setup") await setup();
   else if (cmd === "inbox") await inbox();
   else if (cmd === "demo") await demo(rest.includes("jailbroken"), sim);
-  else log("usage: main.ts serve [--sim [--preflight]] [--http [--port N]] | setup | inbox | demo [--sim] [jailbroken]");
+  else {
+    log("usage: main.ts serve [--sim [--preflight]] [--http [--port N]] | setup | inbox | demo [--sim] [jailbroken]");
+    if (!["", "-h", "--help", "help"].includes(cmd)) process.exitCode = 1;
+  }
 } catch (e) {
   if (!(e instanceof ConfigError)) throw e;
   const canSim = !sim && (cmd === "serve" || cmd === "demo");

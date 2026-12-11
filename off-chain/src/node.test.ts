@@ -1,7 +1,7 @@
-import { KoiosProvider, YaciProvider } from "@meshsdk/core";
+import { YaciProvider } from "@meshsdk/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createProvider, selectProvider, topupOnDevnet } from "./node.js";
+import { createProvider, selectProvider, StrictKoiosProvider, topupOnDevnet } from "./node.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -58,9 +58,44 @@ describe("selectProvider", () => {
   });
 });
 
+describe("StrictKoiosProvider tx lookup", () => {
+  it("reads an unknown transaction as no outputs", async () => {
+    const p = new StrictKoiosProvider("preprod");
+    vi.spyOn(p, "post").mockResolvedValue([] as never);
+    expect(await p.fetchUTxOs("aa")).toEqual([]);
+  });
+
+  it("throws on a failed lookup", async () => {
+    const p = new StrictKoiosProvider("preprod");
+    vi.spyOn(p, "post").mockRejectedValue(new Error("429"));
+    await expect(p.fetchUTxOs("aa")).rejects.toThrow("429");
+  });
+});
+
+describe("StrictKoiosProvider tx lookup, bad answers", () => {
+  it("does not read a Koios 404 as not found", async () => {
+    const p = new StrictKoiosProvider("preprod");
+    vi.spyOn(p, "post").mockRejectedValue(JSON.stringify({ status: 404 }));
+    const error: unknown = await p.fetchUTxOs("aa").then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(Error);
+  });
+
+  it.each([["html", "<html>bad gateway</html>"], ["object", { error: "x" }], ["empty body", ""], ["no outputs", [{ tx_hash: "aa" }]]])(
+    "throws on a 200 with %s",
+    async (_name, body) => {
+      const p = new StrictKoiosProvider("preprod");
+      vi.spyOn(p, "post").mockResolvedValue(body);
+      await expect(p.fetchUTxOs("aa")).rejects.toThrow(/Koios/);
+    },
+  );
+});
+
 describe("createProvider", () => {
   it("builds the provider each config names", () => {
-    expect(createProvider({ kind: "koios", network: "preprod" })).toBeInstanceOf(KoiosProvider);
+    expect(createProvider({ kind: "koios", network: "preprod" })).toBeInstanceOf(StrictKoiosProvider);
     expect(createProvider({ kind: "yaci", url: "http://localhost:8080/api/v1/" })).toBeInstanceOf(YaciProvider);
   });
 });

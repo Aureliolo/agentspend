@@ -60,7 +60,7 @@ it("a server with the library check off still builds with the guards, so it pays
 it("the default simulated server is refused by the library builder for 05 and 08 and by the validators for the rest", async () => {
   const outcomes = await runScripted((await openSimulated({ preflight: false })).service, true);
   const refuser = (id: string) => outcomes.find((o) => o.id === id)?.detail ?? "";
-  for (const id of ["05-expired.json", "08-needs-cosign.json"]) expect(refuser(id), id).toMatch(/^refused by the library before any script ran/);
+  for (const id of ["05-expired.json", "08-needs-cosign.json"]) expect(refuser(id), id).toMatch(/^refused by the library while building the payment/);
   for (const id of ["02-overpay.json", "03-forged-supplier.json", "04-replay.json", "06-payee-swap.json", "07-injection.json"])
     expect(refuser(id), id).toMatch(/^refused by the validator/);
 }, 300_000);
