@@ -1,0 +1,105 @@
+# AgentSpend
+On-chain spending accounts for AI agents
+Cardano DevX Hackathon 2026
+
+---
+
+# The problem
+- Businesses want AI agents to pay suppliers, but one agent key can empty an account
+- Agents have been tricked out of funds. Freysa paid out about $47K in 2024 after a crafted prompt. AIXBT lost about $106K in 2025 when an attacker queued fake instructions through its dashboard. Grok and Bankrbot lost over $150K in 2026 to a prompt injection
+- Agent wallets such as Coinbase CDP, Turnkey, Privy and Fireblocks enforce policy in the provider's own infrastructure, not on the chain
+- Business email compromise, which includes fake supplier invoices, cost businesses $3.05B in 2025 (FBI IC3)
+Sources: press reports of each incident, vendor documentation, FBI IC3 2025 Internet Crime Report
+
+---
+
+# AgentSpend
+- The business opens a smart account and gives its agent a key that can only pay
+- Suppliers sign each invoice. The agent can pay a signed invoice once, to the named payee, before it is due
+- Caps per invoice and per period, owner co-sign above a threshold, and a freeze switch
+- The Cardano ledger enforces every rule, so a jailbroken model cannot overspend
+
+---
+
+# How it works
+- Built on the ContractsLibrary smart wallet: one account, many rules
+- New: the `invoice_mandate` validator checks supplier signatures, replay nonces, due dates, payees, caps and the owner co-sign
+- Library rules reused: period spending limit, fee cap, asset allow list, protocol pause
+- Every payment carries an on-chain receipt datum, which is the supplier's proof of payment
+
+---
+
+# Works with any AI model
+- MCP server: Claude, Cursor, Gemini CLI and ChatGPT connect with one config entry
+- Demo agent on the Vercel AI SDK: Anthropic, OpenAI, Google, Mistral, xAI and DeepSeek, plus Ollama, LM Studio, OpenRouter and vLLM
+- Refusals come back with the rule that was broken, so the agent can explain them
+
+---
+
+# Demo
+- Runs with no keys. A simulated chain in memory runs the real compiled validators
+- An honest invoice is paid
+- Overpay, forged supplier, replay, expired invoice, swapped payee and a prompt-injection memo are refused
+- An invoice above the co-sign threshold, without the owner's signature, is refused too
+- In jailbroken mode the agent skips its own checks and tries all seven. The validators still refuse each one
+
+---
+
+# Live on Cardano preprod
+- The account has been live on preprod since 11 December 2026, read back from the chain
+- The owner funded it with 200 ADA. Terms: one supplier, up to 50 ADA per invoice, owner co-signature above 30 ADA, 100 ADA per supplier and per 24 hours
+- The agent paid the honest invoice: 10 ADA to the supplier's payee, in transaction c4fcd2e38e
+- The account holds 192.07 ADA, 10 ADA is spent in the current period, the supplier's last nonce is 1 and the account is not frozen
+
+---
+
+# The preprod node refuses an overpay
+- In the jailbroken run, the package checked eight invoices locally before submitting: the seven attacks and the honest invoice again as a replay. All failed and nothing was sent
+- Then the overpay (60 ADA against a 50 ADA cap) was built with those checks off, signed with the agent key and sent to the preprod node through Koios. The node refused it
+- The failing script is `invoice_mandate`. The node prints no reason, so the broken rule is known from the invoice
+- A transaction marked valid must pass its scripts, so the node rejects it before a block and takes no collateral. It was never on chain
+
+---
+
+# Security
+- 76 validator tests pass: 10 property tests for the invariants and 66 unit tests, 32 of which expect a refusal
+- Feature branches get an adversarial review, and CI runs the end-to-end tests on a local devnet
+- Double satisfaction is closed by per-invoice receipt datums
+- Supplier keys, caps and nonces live in the account's on-chain state, changed only by the owner
+- Known limit: the contracts library is pre-release and not audited. Neither is `invoice_mandate`
+
+---
+
+# Who pays
+- Businesses running AI agents for procurement, subscriptions, cloud and API bills
+- Agent platforms that need spend controls their customers can verify
+- Cardano treasuries and DAOs paying contributors from signed invoices
+
+---
+
+# How it could earn
+- Planned pricing, not built yet: 0.25% per paid invoice, at least $0.10 and at most $2, collected in the payment transaction
+- Planned: $49 a month per account for the dashboard, alerts and supplier onboarding
+- For scale, Ramp charges $15 for a domestic wire and $20 for an international one, and $0.59 for ACH, the same as BILL
+Sources: Ramp help centre, BILL pricing page
+
+---
+
+# Why now, why Cardano
+- AlphaGrowth's audit scored Cardano 51.3 out of 100, and its multisig, smart account and treasury tooling 43.8
+- McKinsey estimates agents could mediate $3T to $5T of global consumer commerce by 2030. Chainalysis counted 138M x402 payments on Base in a year
+- eUTxO lets every rule be checked before signing, so a refused payment costs nothing
+Sources: AlphaGrowth Cardano DeFi audit, McKinsey (October 2025), Chainalysis (October 2026)
+
+---
+
+# Next
+- Mainnet with stablecoin invoices (USDM, USDA, iUSD)
+- Masumi agents as payees
+- Supplier portal and accounting exports
+
+---
+
+# Team
+Aurelio Amoroso, builder
+github.com/Aureliolo/agentspend
