@@ -34,6 +34,10 @@ export const DEMO_NETWORK = "demo";
 /** What the dashboard needs from the chain, so demo mode can stand in for it. */
 export interface Backend {
   mode: "demo" | "live";
+  /** A view of a saved snapshot that never signs. */
+  readOnly?: boolean;
+  /** When the snapshot of a read-only view was read from the chain, as an ISO time. */
+  readAt?: string;
   /** A ready account for demo mode. */
   seed?: AccountRef;
   open: (

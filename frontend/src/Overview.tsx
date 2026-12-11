@@ -26,7 +26,9 @@ export function Overview() {
     adopt,
   } = useSession();
   const demo = backend.mode === "demo";
+  const readOnly = backend.readOnly === true;
   const [amount, setAmount] = useState("");
+  const [now] = useState(Date.now);
   if (!state || !ref)
     return loadFailed ? (
       <p>
@@ -43,11 +45,12 @@ export function Overview() {
     );
 
   const { periodCap: cap } = state;
+  // A snapshot is fixed at build time, so its period may be over by the time it is read.
+  const periodOver = readOnly && cap.periodEnd <= now;
+  const spent = periodOver ? 0n : cap.spentThisPeriod;
   const missing = missingScripts(ref);
   const pct =
-    cap.maxLovelace === 0n
-      ? 0
-      : Number((cap.spentThisPeriod * 100n) / cap.maxLovelace);
+    cap.maxLovelace === 0n ? 0 : Number((spent * 100n) / cap.maxLovelace);
   const lovelace = parseAda(amount);
   const fundError =
     amount.trim() === ""
@@ -79,7 +82,9 @@ export function Overview() {
           <p className="eyebrow">{state.frozen ? "Frozen" : "Active"}</p>
           <p className="banner-text">
             {state.frozen
-              ? `${demo ? "The demo account" : "The chain"} refuses every payment until you unfreeze.`
+              ? readOnly
+                ? "The chain refuses every payment while the account is frozen."
+                : `${demo ? "The demo account" : "The chain"} refuses every payment until you unfreeze.`
               : "The agent can pay approved suppliers within the limits below."}
           </p>
         </div>
@@ -118,7 +123,7 @@ export function Overview() {
         </Card>
         <Card title="Spent this period">
           <p className="big-number">
-            {formatAda(cap.spentThisPeriod)}{" "}
+            {formatAda(spent)}{" "}
             <span className="muted">of {formatAda(cap.maxLovelace)} ADA</span>
           </p>
           <div
@@ -131,7 +136,11 @@ export function Overview() {
           >
             <div style={{ width: `${Math.min(pct, 100).toString()}%` }} />
           </div>
-          <p className="muted">Resets {formatTime(cap.periodEnd)}</p>
+          <p className="muted">
+            {periodOver
+              ? `The period read at build time ended ${formatTime(cap.periodEnd)}. A new one is open.`
+              : `Resets ${formatTime(cap.periodEnd)}`}
+          </p>
         </Card>
         <Card title="Rules">
           <dl className="facts">
@@ -215,13 +224,15 @@ export function Overview() {
       </Card>
 
       <p className="row">
-        <a
-          className="btn quiet"
-          href={fileHref}
-          download={`${demo ? "demo" : ref.network}-${ref.walletTokenName.slice(0, 8)}.json`}
-        >
-          Download account file
-        </a>
+        {readOnly ? null : (
+          <a
+            className="btn quiet"
+            href={fileHref}
+            download={`${demo ? "demo" : ref.network}-${ref.walletTokenName.slice(0, 8)}.json`}
+          >
+            Download account file
+          </a>
+        )}
         <button type="button" className="btn quiet" onClick={forget}>
           Switch account
         </button>

@@ -17,7 +17,9 @@ export function Activity() {
       <p className="muted">
         {backend.mode === "demo"
           ? "No agent runs in demo mode. This lists the invoices you submitted as the agent in the Supplier tool tab, paid or refused, and why. Payments marked Seeded came with the demo account."
-          : "Updates every few seconds. Paid invoices come from the chain. Refusals show why the rules said no."}
+          : backend.readOnly
+            ? "A snapshot of the chain taken when this site was built. Paid invoices come from the chain."
+            : "Updates every few seconds. Paid invoices come from the chain. Refusals show why the rules said no."}
       </p>
       {feed.length === 0 ? (
         <p className="muted">Nothing yet.</p>
