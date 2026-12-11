@@ -61,12 +61,18 @@ describe("the demo account uses the library's own signing and checking", () => {
     expect(await reasons({ policy: "aa".repeat(28), asset: "" })).toContain(
       "wrong-asset",
     );
-    const big = sign({ amount: 300n * ADA, nonce: 11n });
-    await account.pay([big], undefined);
-    await account.pay([sign({ amount: 300n * ADA, nonce: 12n })], undefined);
-    expect(await reasons({ amount: 300n * ADA, nonce: 13n })).toContain(
-      "over-period-cap",
+    // Northwind has spent 120 ADA this period. Lower its own cap, far below the account-wide one.
+    const { suppliers, adaPerOutput } = await account.state();
+    const [terms] = suppliers;
+    if (!terms) throw new Error("no demo supplier terms");
+    await account.setSuppliers(
+      [{ ...terms, maxPerPeriod: 200n * ADA }],
+      adaPerOutput,
     );
+    expect(await reasons({ amount: 100n * ADA, nonce: 11n })).toEqual([
+      "over-supplier-period-cap",
+    ]);
+    expect(await reasons({ amount: 50n * ADA, nonce: 11n })).toEqual([]);
   });
 });
 
