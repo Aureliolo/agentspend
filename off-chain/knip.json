@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/index.ts", "src/node.ts", "src/**/*.test.ts"],
+  "entry": ["src/index.ts", "src/node.ts", "src/test-ledger.ts", "src/**/*.test.ts"],
   "project": ["src/**/*.ts", "scripts/*.mjs"],
   "ignore": ["dist/**"],
   "ignoreIssues": { "src/blueprint.ts": ["types"] }

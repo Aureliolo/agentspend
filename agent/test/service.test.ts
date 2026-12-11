@@ -29,7 +29,7 @@ it("keeps secrets out of validator refusals", async () => {
 it("labels an unrecognised failure as an error, not a refusal", async () => {
   const { service, account } = await demoSetup({ preflight: false });
   account.pay = () => Promise.reject(new Error("no UTxOs are given for the payer"));
-  expect(await service.payInvoices([await inboxItem(service, 0)])).toMatchObject({ status: "rejected", by: "error" });
+  expect(await service.payInvoices([await inboxItem(service, 0)])).toMatchObject({ status: "error", by: "error" });
   const outcomes = await runScripted(service, true);
   expect(outcomes[0]).toMatchObject({ status: "error" });
   expect(outcomes[0]?.detail).toMatch(/^error, not a refusal: /);

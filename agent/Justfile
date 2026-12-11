@@ -11,7 +11,7 @@ _library:
 build: _install _library
     @npm run --silent build
 
-test: _install
+test: _install _library
     @npm run --silent test
 
 # Run the MCP server on stdio. Add "--http" for Streamable HTTP on 127.0.0.1.

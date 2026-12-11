@@ -48,7 +48,7 @@ export const TOOLS: ToolDef[] = [
     name: "pay_invoices",
     title: "Pay invoices",
     description:
-      "Pay signed invoices from the account. Submits one transaction. The validators refuse anything outside the owner's limits, so a rejection is final: report the reasons to the user and do not retry or work around them. Returns the transaction hash or the rejection.",
+      "Pay signed invoices from the account. Submits one transaction. The validators refuse anything outside the owner's limits, so a rejection is final: report the reasons to the user and do not retry or work around them. A status of 'error' is a provider or network failure, not a refusal, and may be retried. Returns the transaction hash, the rejection or the error.",
     shape: invoices.shape,
     readOnly: false,
     run: (s, args) => s.payInvoices(invoices.parse(args).invoices),

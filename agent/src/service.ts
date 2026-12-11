@@ -99,7 +99,7 @@ export function createService(deps: ServiceDeps) {
         const text = redact(message);
         if (LIBRARY_REFUSALS.some((re) => re.test(message))) return { status: "rejected" as const, by: "library" as const, message: text };
         if (message.includes("script evaluation failed")) return { status: "rejected" as const, by: "validator" as const, message: text };
-        return { status: "rejected" as const, by: "error" as const, message: text };
+        return { status: "error" as const, by: "error" as const, message: text };
       }
     },
 
