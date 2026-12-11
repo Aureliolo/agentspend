@@ -39,7 +39,7 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 ### Who signs, and how the invoice reaches the agent
 
-The supplier makes an Ed25519 key pair once with `supplier-key` and gives the owner the public key, which the owner registers with the supplier's caps when opening the account. For each invoice the supplier runs `invoice` (or uses the signing tool in the dashboard). It signs the account, payee, asset, amount, nonce and due date and prints the signed invoice as a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. The supplier gains an on-chain receipt: each payment output carries a datum naming the account, supplier and nonce, which proves the invoice was paid. The cost to the supplier is one key and one signing step.
+The supplier makes an Ed25519 key pair once with `supplier-key` and gives the owner the public key, which the owner registers with the supplier's caps when opening the account. For each invoice the supplier runs `invoice` (or uses the signing tool in the dashboard). It signs the account, payee, asset, amount, nonce and due date and prints the signed invoice as a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. The supplier gains an on-chain receipt: each payment output carries a datum naming the account, supplier and nonce. The datum names the invoice. It proves payment because `invoice_mandate` lets the account pay only against a supplier-signed invoice in that same transaction, so a supplier checks that the transaction spent from the account and does not trust the datum alone. In the dashboard signing tool the cost to the supplier is one key and one signing step, with only the account id as input. The command line `invoice` needs more: the owner's account file for that name, a chain connection and the owner's `MNEMONIC`.
 
 ## Prerequisites
 
@@ -59,7 +59,7 @@ just test             # on-chain, off-chain, agent and frontend tests, plus the 
 just frontend         # the dashboard on a local port, in demo mode with no keys
 ```
 
-`just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end tests need Yaci DevKit, which runs on Linux x64 and macOS arm64 only. They are the devnet smoke test and the off-chain devnet test. Without a usable install `just test` ends with a loud notice that they were skipped. On a supported platform with it installed, they run here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
+`just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end tests need Yaci DevKit, which runs on Linux x64 and macOS arm64 only. They are the devnet smoke test and the off-chain devnet test, which is one of the off-chain tests below. Without a usable install `just test` ends with a loud notice that they were skipped. On a supported platform with it installed, they run here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
 
 ### Try the dashboard
 
@@ -201,20 +201,20 @@ Counted from the code, one row per component.
 
 | Component | Tests |
 |---|---|
-| Aiken (`on-chain/`) | 76, of which 10 are property tests |
-| Off-chain (`off-chain/`) | 78, one of which runs only against a devnet |
+| Aiken (`on-chain/`) | 77, of which 10 are property tests |
+| Off-chain (`off-chain/`) | 78, one of which is the devnet end-to-end test and runs only against a devnet |
 | Agent (`agent/`) | 37 |
 | Dashboard unit tests (`frontend/`) | 58 |
 | Dashboard browser smoke (`frontend/smoke/`) | 4 |
-| Devnet end-to-end | 2: the off-chain devnet test and the devnet smoke script, both run by CI |
+| Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
 
-Each attack below has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name a test with a real Ed25519 signature.
+Each attack below has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name tests with real Ed25519 signatures.
 
 | Attack | Negative test |
 |---|---|
-| Forged signature | `fail_pays_with_a_forged_signature` in `on-chain/validators/invoice_mandate.test.ak` (real signatures), and `fail_forged_signature` |
+| Forged signature | `fail_pays_with_a_forged_signature` (a well-formed signature by the wrong key) in `on-chain/validators/invoice_mandate.test.ak` (real signatures), and `fail_forged_signature` |
 | Replay | `fail_replayed_nonce` |
-| Swapped payee | `fail_pays_when_the_invoice_differs_from_the_signed_one` in `on-chain/validators/invoice_mandate.test.ak` (real signatures), and `fail_payment_to_another_address` |
+| Swapped payee | `fail_pays_a_swapped_payee_under_the_original_signature` in `on-chain/validators/invoice_mandate.test.ak` (real signatures, payee changed after signing), and `fail_payment_to_another_address` |
 | Over the cap | `fail_over_the_per_invoice_cap` |
 | Wrong account | `fail_wrong_account` |
 | Frozen account | `fail_frozen` |

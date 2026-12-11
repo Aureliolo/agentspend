@@ -16,11 +16,11 @@ AgentSpend Labs
 ---
 
 # The problem
-- Businesses want AI agents to pay suppliers, but one agent key can empty an account
-- Agents have been tricked out of funds. Freysa paid out about $47K in 2024 after a crafted prompt. AIXBT lost about $106K in 2025 when an attacker queued fake instructions through its dashboard. Grok and Bankrbot lost over $150K in 2026 to a prompt injection
-- Agent wallets such as Coinbase CDP, Turnkey, Privy and Fireblocks enforce policy in the provider's own infrastructure, not on the chain
+- Businesses want AI agents to pay suppliers, but one key can empty an account
+- Agents have been tricked out of funds. Freysa paid out about $47K in 2024 after a crafted prompt. AIXBT lost about $106K in 2025 to fake queued instructions. Grok and Bankrbot lost over $150K in 2026 to a prompt injection
+- Turnkey, Privy and Fireblocks enforce policy off chain. Coinbase CDP spend permissions and Zodiac Roles enforce limits and payees on chain. None asks the supplier to sign each invoice
 - Business email compromise, which includes fake supplier invoices, cost businesses $3.05B in 2025 (FBI IC3)
-Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok and Bankrbot), the Coinbase, Turnkey, Privy and Fireblocks documentation, FBI IC3 2025 Internet Crime Report
+Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok and Bankrbot), the Coinbase, Zodiac, Turnkey, Privy and Fireblocks documentation, FBI IC3 2025 Internet Crime Report
 
 ---
 
@@ -33,10 +33,10 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 
 # Who signs, and how the invoice arrives
 - The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account
-- For each invoice the supplier runs `invoice`: payee, amount, nonce and due date, signed with the secret key. The dashboard has the same signing tool
-- The result is a small JSON file. The agent reads it from an inbox, a folder or an https address, and pays it through the MCP server
-- Supplier's benefit: every payment carries an on-chain receipt datum, a proof of payment nobody can fake
-- The price of adoption is one key and one signing step
+- The supplier signs payee, amount, nonce and due date. The dashboard tool needs only the account id. The `invoice` command also needs the owner's account file, a chain connection and `MNEMONIC`
+- The signed JSON file reaches the agent through an inbox, a folder or an https address
+- Each payment carries a receipt datum naming the invoice. It proves payment because the account only pays against a supplier-signed invoice in that transaction. Check the transaction spent from the account, not the datum alone
+- In the dashboard the price is one key and one signing step
 
 ---
 
@@ -89,7 +89,7 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 ---
 
 # Every attack has a negative test
-- 76 Aiken, 78 off-chain, 37 agent and 58 dashboard tests, 4 browser smoke tests and 2 devnet end-to-end tests that CI runs
+- 77 Aiken, 78 off-chain (one of them on a devnet), 37 agent and 58 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
 - Forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal. The agent demo then tries seven attacks on the real validators
 - Fee drain has no negative test of its own yet. The fee cap is a library script that we reuse unchanged
 - Double satisfaction is closed by per-invoice receipt datums
@@ -107,8 +107,7 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 # Who pays, and how it could earn
 - Buyer: a small business running an AI accounts-payable agent that pays supplier invoices
 - Price, an assumption and not built: 0.25% per paid invoice, at least $0.10 and at most $2, collected in the payment transaction
-- Provider-enforced agent payments (Coinbase AgentKit, Skyfire, Payman) apply their limits in the provider's service. Ethereum allowance modules limit the amount only. AgentSpend binds payee, amount and due date to a supplier's signature, on chain
-- Payment rails such as x402 and Masumi move the money. AgentSpend is the control layer on top
+- Coinbase CDP spend permissions and Zodiac Roles already enforce limits and payees on chain. Only AgentSpend requires the supplier's signature over payee, amount, nonce and due date. x402 and Masumi are payment rails it could sit on, and nothing here uses them yet
 
 ---
 
