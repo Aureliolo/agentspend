@@ -341,6 +341,39 @@ describe("supplier tool and the activity feed", () => {
     ).toBeDisabled();
   });
 
+  it("clears the signed invoice when any field is edited afterwards", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    await signDemoInvoice(user, "10");
+    expect(screen.getByLabelText("Signed invoice JSON")).toBeInTheDocument();
+    const amount = screen.getByLabelText(/^Amount/);
+    await user.clear(amount);
+    await user.type(amount, "20");
+    expect(screen.queryByLabelText("Signed invoice JSON")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Submit as the agent" }),
+    ).toBeDisabled();
+  });
+
+  it("refuses a stake address before signing", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    await signDemoInvoice(user, "10");
+    const payee = screen.getByLabelText(/^Pay to/);
+    await user.clear(payee);
+    await user.type(
+      payee,
+      "stake_test1uqfu74w3wh4gfzu8m6e7j987h4lq9r3t7ef5gaw497uu85qsqfy27",
+    );
+    await user.click(screen.getByRole("button", { name: "Sign invoice" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Pay to is not a valid address",
+    );
+    expect(screen.queryByLabelText("Signed invoice JSON")).toBeNull();
+  });
+
   it("names the amount problem, not only a missing amount", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);

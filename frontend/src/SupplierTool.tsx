@@ -27,6 +27,8 @@ import { Card, Field } from "./ui";
 const WEEK_MS = 7 * 86_400_000;
 
 function isAddress(text: string): boolean {
+  // Stake and other non-payment addresses also deserialize but cannot receive outputs.
+  if (!text.startsWith("addr")) return false;
   try {
     deserializeAddress(text);
     return true;
@@ -95,6 +97,8 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
   const [error, setError] = useState<string>();
   const [cosign, setCosign] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
+    // Submit pays only what was signed, so any edit asks for a fresh signature.
+    setSigned(undefined);
     setF({ ...f, [k]: e.target.value });
   };
 
