@@ -260,7 +260,7 @@ Known limits:
 - A supplier keeps its own key. A leaked supplier key lets its holder invoice, in that supplier's one asset, up to the supplier's per-invoice and per-period caps (the owner co-signs above the threshold) until the owner zeroes those caps or freezes the account.
 - The owner key sets the suppliers, caps and freeze flag, and can close the account. Guard it like any treasury key.
 - The agent key can sign only payments, but a hostile agent could keep the small ADA amount that rides with each token invoice. The period limit bounds it.
-- The history in the dashboard and the CLI lists a receipt only when the transaction that made it carries a Pay redeemer naming the same invoice: account, supplier, nonce, payee and amount. A receipt-shaped output without one is left out, not shown as unverified. Suppliers should still check the redeemer themselves, since the list is a convenience and not a proof.
+- The history in the dashboard and the CLI lists a receipt only when the transaction that made it carries a Pay redeemer naming the same invoice: account, supplier, nonce, payee, asset and amount. Outputs with the same receipt to one payee count as one payment, and the payee must hold at least the amount. A receipt-shaped output without one is left out, not shown as unverified. Suppliers should still check the redeemer themselves, since the list is a convenience and not a proof.
 - Each account locks about 87.6 ADA for good. Its scripts sit in reference UTxOs at an always-fail address, so nobody can spend them or take the scripts away.
 - A freeze takes effect only once its transaction lands. A payment already in the mempool can still go through.
 - Cost grows quadratically with the number of invoices in one transaction, so keep batches small.

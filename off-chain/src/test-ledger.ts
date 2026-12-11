@@ -9,12 +9,21 @@ import {
   resolveTxHash,
   type UTxO,
 } from "@meshsdk/core";
-import { deserializeTx, getTransactionOutputs } from "@meshsdk/core-cst";
+import { deserializeTx, getTransactionOutputs, RedeemerTag, RewardAccount } from "@meshsdk/core-cst";
 
 /** The part of a decoded transaction output this ledger reads. */
 interface DecodedInput {
   transactionId: () => string;
   index: () => bigint | number;
+}
+
+interface DecodedTx {
+  body: () => { withdrawals: () => Map<string, bigint> | undefined };
+  witnessSet: () => {
+    redeemers: () =>
+      | { values: () => { tag: () => RedeemerTag; index: () => bigint; data: () => { hash: () => string; toCbor: () => string } }[] }
+      | undefined;
+  };
 }
 
 interface DecodedOutput {
@@ -39,7 +48,8 @@ export class TestLedger {
   readonly submitted: Submitted[] = [];
   readonly protocol: Protocol = DEFAULT_PROTOCOL_PARAMETERS;
   private readonly utxos = new Map<string, UTxO>();
-  private readonly txs = new Map<string, { time: number; spent: UTxO[] }>();
+  private readonly txs = new Map<string, { time: number; spent: UTxO[]; redeemers: { scriptHash: string; dataHash: string }[] }>();
+  private readonly redeemerData = new Map<string, string>();
   private counter = 0;
 
   add(address: string, amount: Asset[]): UTxO {
@@ -112,15 +122,39 @@ export class TestLedger {
         outputs: [],
       });
     }
+    const listed = /^txs\/([0-9a-f]{64})\/redeemers$/.exec(url);
+    const tracked = listed?.[1] === undefined ? undefined : this.txs.get(listed[1]);
+    if (tracked)
+      return Promise.resolve(
+        tracked.redeemers.map((r) => ({ purpose: "reward", script_hash: r.scriptHash, redeemer_data_hash: r.dataHash })) as unknown as Record<string, unknown>,
+      );
+    const datum = /^scripts\/datum\/([0-9a-f]{64})\/cbor$/.exec(url);
+    const cbor = datum?.[1] === undefined ? undefined : this.redeemerData.get(datum[1]);
+    if (cbor !== undefined) return Promise.resolve({ cbor });
     return Promise.reject(new Error(`no route ${url}`));
+  }
+
+  /** The withdrawal redeemers of a transaction, as an indexer lists them: the script hash and the hash of the data, which is served under `scripts/datum`. */
+  private rewardRedeemers(tx: DecodedTx): { scriptHash: string; dataHash: string }[] {
+    const withdrawals = [...(tx.body().withdrawals()?.keys() ?? [])].map((a) => RewardAccount.toHash(a as unknown as Parameters<typeof RewardAccount.toHash>[0]) as string).sort();
+    return [...(tx.witnessSet().redeemers()?.values() ?? [])]
+      .filter((r) => r.tag() === RedeemerTag.Reward)
+      .flatMap((r) => {
+        const scriptHash = withdrawals[Number(r.index())];
+        if (scriptHash === undefined) return [];
+        const dataHash = r.data().hash();
+        this.redeemerData.set(dataHash, r.data().toCbor());
+        return [{ scriptHash, dataHash }];
+      });
   }
 
   submitTx(cbor: string): Promise<string> {
     const hash = resolveTxHash(cbor);
     const size = cbor.length / 2;
     if (size > this.protocol.maxTxSize) throw new Error(`ledger: transaction of ${size.toString()} bytes exceeds ${this.protocol.maxTxSize.toString()}`);
+    const decoded = deserializeTx(cbor);
     const body = (
-      deserializeTx(cbor) as unknown as {
+      decoded as unknown as {
         body: () => { inputs: () => { values: () => DecodedInput[] }; outputs: () => DecodedOutput[] };
       }
     ).body();
@@ -136,7 +170,7 @@ export class TestLedger {
     });
     const outputs = getTransactionOutputs(cbor);
     const spentUtxos = spent.flatMap((key) => this.utxos.get(key) ?? []);
-    this.txs.set(hash, { time: Math.floor(Date.now() / 1000), spent: spentUtxos });
+    this.txs.set(hash, { time: Math.floor(Date.now() / 1000), spent: spentUtxos, redeemers: this.rewardRedeemers(decoded as unknown as DecodedTx) });
     for (const key of spent) this.utxos.delete(key);
     for (const o of outputs) this.utxos.set(`${hash}#${o.input.outputIndex.toString()}`, o);
     this.submitted.push({ hash, size });
