@@ -62,6 +62,17 @@ export class StrictKoiosProvider extends KoiosProvider {
     const utxos = data.flatMap((info) => info.utxo_set).map((u) => convert(u, address));
     return asset === undefined ? utxos : utxos.filter((u) => u.output.amount.some((a: Asset) => a.unit === asset));
   }
+
+  /** Mesh fails with a TypeError on an unknown transaction. Here it is an empty list, and a real failure still throws. */
+  override async fetchUTxOs(hash: string, index?: number): Promise<UTxO[]> {
+    const data = (await this.post("tx_info", { _tx_hashes: [hash], _assets: true, _scripts: true, _bytecode: true })) as {
+      outputs: { payment_addr: { bech32: string } }[];
+    }[];
+    if (data.length === 0) return [];
+    const convert = (this as unknown as { toUTxO(u: unknown, a: string): UTxO }).toUTxO.bind(this);
+    const utxos = (data[0]?.outputs ?? []).map((u) => convert(u, u.payment_addr.bech32));
+    return index === undefined ? utxos : utxos.filter((u) => u.input.outputIndex === index);
+  }
 }
 
 export type ChainProvider = BlockfrostProvider | KoiosProvider | YaciProvider;
