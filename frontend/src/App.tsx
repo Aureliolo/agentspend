@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Activity } from "./Activity";
 import { Guide } from "./Guide";
 import type { Backend } from "./lib/backend";
+import { utcTime } from "./lib/snapshot";
 import { Onboarding } from "./Onboarding";
 import { Overview } from "./Overview";
 import { Payments } from "./Payments";
@@ -26,7 +27,12 @@ function systemTheme(): Theme {
     : "light";
 }
 
-function Shell() {
+interface Switch {
+  onViewLive?: (() => void) | undefined;
+  onViewDemo?: (() => void) | undefined;
+}
+
+function Shell({ onViewLive, onViewDemo }: Switch) {
   const { backend, ref, notice, clearNotice } = useSession();
   const [view, setView] = useState<View>("overview");
   const [theme, setTheme] = useState<Theme>(systemTheme);
@@ -58,7 +64,9 @@ function Shell() {
           {backend.mode === "demo" ? (
             <span className="pill demo">Demo mode</span>
           ) : (
-            <span className="pill">Preprod</span>
+            <span className="pill">
+              {backend.readOnly ? "Preprod, read-only" : "Preprod"}
+            </span>
           )}
         </div>
         <div className="top-actions">
@@ -71,7 +79,7 @@ function Shell() {
           >
             {theme === "dark" ? "Light theme" : "Dark theme"}
           </button>
-          {backend.mode === "live" ? (
+          {backend.mode === "live" && !backend.readOnly ? (
             <CardanoWallet isDark={theme === "dark"} />
           ) : null}
         </div>
@@ -80,7 +88,24 @@ function Shell() {
         <p role="note" className="demo-banner">
           Demo mode. Only the blockchain is simulated, in your browser. Invoices
           are signed and checked with the real library, but no account, payment
-          or receipt exists on any chain.
+          or receipt exists on any chain.{" "}
+          {onViewLive ? (
+            <button type="button" className="btn" onClick={onViewLive}>
+              View the live preprod account (read-only)
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {backend.readOnly ? (
+        <p role="note" className="demo-banner">
+          Read-only view of the real preprod account. Read from preprod at{" "}
+          {backend.readAt ? utcTime(backend.readAt) : "an earlier time"} when
+          this site was built. Nothing can be signed or submitted here.{" "}
+          {onViewDemo ? (
+            <button type="button" className="btn" onClick={onViewDemo}>
+              Back to the demo
+            </button>
+          ) : null}
         </p>
       ) : null}
       <nav className="tabs" aria-label="Sections">
@@ -131,13 +156,19 @@ function Shell() {
 export function App({
   backend,
   attemptsUrl,
+  onViewLive,
+  onViewDemo,
 }: {
   backend: Backend;
   attemptsUrl?: string | undefined;
-}) {
+} & Switch) {
   return (
-    <SessionProvider backend={backend} attemptsUrl={attemptsUrl}>
-      <Shell />
+    <SessionProvider
+      key={backend.readOnly ? "readonly" : backend.mode}
+      backend={backend}
+      attemptsUrl={attemptsUrl}
+    >
+      <Shell onViewLive={onViewLive} onViewDemo={onViewDemo} />
     </SessionProvider>
   );
 }
