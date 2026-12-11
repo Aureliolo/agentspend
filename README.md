@@ -131,7 +131,7 @@ just -f off-chain/Justfile state agentspend-live
 just -f off-chain/Justfile history agentspend-live
 ```
 
-Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The jailbroken run further down is not on chain. It was a local check made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
+Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The refusals table and the jailbroken run further down are not on chain. They were local checks made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
 
 | What | Value |
 |---|---|
@@ -155,7 +155,22 @@ Demo transactions, in chain order:
 | Mint the smart wallet | [`adde1ce438`](https://preprod.cardanoscan.io/transaction/adde1ce43819b37c187c17a64ac655d1f9b9049a96bf88d01a681e2ad49ac195) |
 | Owner funds the account with 200 ADA | [`e1e7122da6`](https://preprod.cardanoscan.io/transaction/e1e7122da6aa2339ed98ad12a5ad85ac0df237e7f01ebb6f83c297aa90598b66) |
 | Owner sends 10 ADA to the agent wallet for fees and collateral | [`93aee6aa90`](https://preprod.cardanoscan.io/transaction/93aee6aa9028d90abc33564676e5820a88232ca32760fe6bad3beb126b0ed11b) |
-| Agent pays the honest invoice, 10 ADA to the supplier's payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3` | [`c4fcd2e38e`](https://preprod.cardanoscan.io/transaction/c4fcd2e38ef1d6f4c3785ef69e23f66693165c5d39733cb39dd2a5935f9f3f49) |
+| Agent pays the honest invoice (nonce 1), 10 ADA to the supplier's payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3` | [`c4fcd2e38e`](https://preprod.cardanoscan.io/transaction/c4fcd2e38ef1d6f4c3785ef69e23f66693165c5d39733cb39dd2a5935f9f3f49) |
+| Agent pays a 40 ADA invoice (nonce 2), with the owner's co-signature | [`4dece4171b`](https://preprod.cardanoscan.io/transaction/4dece4171bd836d8dc8cef9e9f4073c880d6f9df316ff88106f113adb3dafcce) |
+| Owner proposes the freeze (first of two owner transactions) | [`a4c3821d68`](https://preprod.cardanoscan.io/transaction/a4c3821d668014b7e05d845bde25f854b87b2ab94295056279b7e0882235c8d6) |
+| Owner applies the freeze, so the account is frozen | [`50ad6275ff`](https://preprod.cardanoscan.io/transaction/50ad6275ffea1b59cc15c5f3f6111aac1de1ff27c8deba46050905b9f97cc3cd) |
+| Owner proposes the unfreeze (first of two owner transactions) | [`baee521ecb`](https://preprod.cardanoscan.io/transaction/baee521ecb783120e68e7cd8b31ad3a07df895dd76d7969864e399d5e511154f) |
+| Owner applies the unfreeze, so the account is not frozen | [`7c7a1b5326`](https://preprod.cardanoscan.io/transaction/7c7a1b5326d887a545228391f7ec105c598ee2bd02936e7786e0198ab1e1bdc8) |
+| Agent pays a 5 ADA invoice (nonce 3) after the unfreeze | [`681f433267`](https://preprod.cardanoscan.io/transaction/681f433267902f401bbb52bc034a4053e295d72d61ba600eb5fda7e84fb319dd) |
+
+#### Refusals during these runs
+
+The off-chain package refused both before anything was submitted, so there is no transaction to look up. The first came from the guard in `Account.pay`, which runs after the agent has built and signed the payment. The second came from the package's check.
+
+| Attempt | Refused | Reason |
+|---|---|---|
+| 40 ADA invoice (nonce 2) paid by the agent alone, which is over the 30 ADA co-sign threshold | before submission | `An invoice above the cosign threshold needs the owner wallet`, from the agent's payment call made without the owner wallet |
+| 5 ADA invoice (nonce 3) while the account was frozen | before submission | `invoice 3: frozen`, then `The account would reject these invoices.` |
 
 #### The jailbroken run, checked locally
 
@@ -178,13 +193,13 @@ ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid Tr
   Caused by: error ...
 ```
 
-The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's only UTxO, `c4fcd2e3…3f49#2`, which the transaction used as collateral, is still unspent.
+The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's UTxO `c4fcd2e3…3f49#2`, which the transaction used as collateral, was still unspent when the attack was sent. Only the 40 ADA payment (`4dece4171b…`) spent it. The agent now holds one UTxO, `681f4332…19dd#2`, from the 5 ADA payment.
 
 #### State on chain
 
-The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 192073110 lovelace, as Koios shows it (192.07311 ADA). Its datum records 10 ADA spent in the 24-hour period that began on 11 December 2026 (UTC) and 1 as the supplier's last nonce. The freeze Settings datum has `paused` false, so the account is not frozen. Only three transactions touch the wallet: its mint, its funding and the one payment.
+The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 147073110 lovelace (147.07311 ADA), as `state agentspend-live` reads it from the chain. Its datum records 55 ADA spent in the 24-hour period that began on 11 December 2026 (UTC) and 3 as the supplier's last nonce. The account is not frozen: it was frozen and unfrozen once, in the runs above. Five transactions touch the wallet: its mint, its funding and the three payments.
 
-To check the chain directly, ask the public Koios API for the wallet address and for the payment transaction:
+To check the chain directly, ask the public Koios API for the wallet address and for the first payment transaction:
 
 ```bash
 curl -s -X POST https://preprod.koios.rest/api/v1/address_info -H 'content-type: application/json' \
@@ -193,7 +208,7 @@ curl -s -X POST https://preprod.koios.rest/api/v1/tx_info -H 'content-type: appl
   -d '{"_tx_hashes":["c4fcd2e38ef1d6f4c3785ef69e23f66693165c5d39733cb39dd2a5935f9f3f49"]}'
 ```
 
-The first shows `"balance":"192073110"`. The second shows the 10 ADA output to the payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3`.
+The first shows `"balance":"147073110"`. The second shows the 10 ADA output to the payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3`.
 
 ## Tests
 
