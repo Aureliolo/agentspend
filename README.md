@@ -27,7 +27,7 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 ## Prerequisites
 
-- [Aiken](https://aiken-lang.org) v1.1.24 (set in `on-chain/aiken.toml`). Install `aikup`, then run `aikup install v1.1.24`. On Linux and macOS, install `aikup` with `curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org | sh`. On Windows, use `powershell -c "irm https://windows.aiken-lang.org | iex"`.
+- [Aiken](https://aiken-lang.org) v1.1.24 (set in `on-chain/aiken.toml`). Install `aikup`, then run `aikup install v1.1.24`. On Linux and macOS, install `aikup` with `curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org | sh`. On Windows, use `powershell -c "irm https://windows.aiken-lang.org | iex"`, then open a new terminal before `aikup install v1.1.24`, because the installer only updates the registry PATH.
 - [just](https://just.systems) 1.59.0. On Linux and macOS, run `curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --tag 1.59.0 --to ~/.local/bin`, then put `~/.local/bin` on your `PATH`. On Windows, run `winget install --id Casey.Just --exact --version 1.59.0`.
 - Node.js 24.15 or newer on the 24 line, 22.22.2 or newer on the 22 line, or 26 and later (CI runs 24), with npm. For example, `nvm install 24` on Linux and macOS, or on Windows `winget install Schniz.fnm`, add `eval "$(fnm env --use-on-cd --shell bash)"` to `~/.bashrc`, open a new Git Bash, then run `fnm install 24`.
 - A POSIX shell for the Justfile recipes. On Windows, use Git Bash, and open a new terminal after the installs so PATH changes apply.

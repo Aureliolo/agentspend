@@ -82,9 +82,9 @@ stop_devnet() {
     waited=$((waited + 1))
   done
   kill -KILL "$@" 2>/dev/null || true
-  # The wrapper removes its PID file only when yaci-cli exits cleanly. A stale
-  # one would make the next `yaci-devkit` run kill whatever process reuses
-  # that PID.
+  sh scripts/clear-stale-pids.sh
+  # The wrapper and yaci-cli remove their PID files only on a clean exit. A
+  # stale one would make the next run kill whatever process reuses that PID.
   if [ -f "$YACI_PIDFILE" ] && ! kill -0 "$(cat "$YACI_PIDFILE")" 2>/dev/null; then
     rm -f "$YACI_PIDFILE"
   fi
