@@ -15,7 +15,7 @@ import { snapshotFixture } from "./lib/snapshot-fixture";
 
 vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: {}, connected: false }),
-  CardanoWallet: () => null,
+  CardanoWallet: () => <span>wallet connect</span>,
 }));
 
 beforeEach(() => {
@@ -163,9 +163,13 @@ describe("the snapshot read-only view", () => {
     expect(await screen.findByText("Preprod, read-only")).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Read from preprod at \d{4}-\d\d-\d\d \d\d:\d\d UTC when this site was built/,
+        /Read from preprod at 2026-12-11 18:05 UTC when this site was built/,
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText("wallet connect")).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Download account file" }),
+    ).toBeNull();
     const freeze = await screen.findByRole("button", {
       name: "Freeze account",
     });
@@ -180,6 +184,10 @@ describe("the snapshot read-only view", () => {
       name: /opens the explorer/,
     });
     expect(links).toHaveLength(snapshot.payments.length);
+    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    expect(
+      screen.getByRole("button", { name: "Check against the account" }),
+    ).toBeDisabled();
     expect(links.map((l) => l.getAttribute("href")).sort()).toEqual(
       snapshot.payments
         .map((p) => `https://preprod.cardanoscan.io/transaction/${p.txHash}`)
@@ -215,6 +223,63 @@ describe("the snapshot read-only view", () => {
       await screen.findByRole("button", { name: "Back to the demo" }),
     );
     expect(await screen.findAllByText("Demo mode")).not.toHaveLength(0);
+    expect(localStorage.getItem("agentspend.ref.live")).toBeNull();
+  });
+
+  it("shows the account when switched to from the demo", async () => {
+    const user = userEvent.setup();
+    const demo = createFakeBackend();
+    const live = createSnapshotBackend(parseSnapshot(await snapshotFixture()));
+    function Host() {
+      const [b, setB] = useState<Backend>(demo);
+      return (
+        <App
+          backend={b}
+          onViewLive={() => {
+            setB(live);
+          }}
+        />
+      );
+    }
+    render(<Host />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: "View the live preprod account (read-only)",
+      }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    ).toBeDisabled();
+    expect(screen.queryByText("Switch account")).not.toBeNull();
+  });
+
+  it("shows an ended period as over, with nothing spent", async () => {
+    const snapshot = parseSnapshot(await snapshotFixture());
+    snapshot.state.periodCap.periodEnd = Date.now() - 3_600_000;
+    snapshot.state.periodCap.spentThisPeriod = 55_000_000n;
+    render(<App backend={createSnapshotBackend(snapshot)} />);
+    expect(
+      await screen.findByText(/The period read at build time ended/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Resets/)).toBeNull();
+    expect(
+      screen.getByRole("meter", { name: "Spent this period" }),
+    ).toHaveAttribute("aria-valuenow", "0");
+  });
+
+  it("words a frozen account and the activity feed for a visitor", async () => {
+    const user = userEvent.setup();
+    const snapshot = parseSnapshot(await snapshotFixture());
+    snapshot.state.frozen = true;
+    render(<App backend={createSnapshotBackend(snapshot)} />);
+    expect(
+      await screen.findByText(
+        "The chain refuses every payment while the account is frozen.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/until you unfreeze/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(screen.queryByText(/Updates every few seconds/)).toBeNull();
   });
 
   it("offers no snapshot when the build made none", async () => {

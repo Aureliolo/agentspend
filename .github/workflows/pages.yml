@@ -58,7 +58,7 @@ jobs:
       # Without a snapshot the site still deploys, just without the live view button.
       - name: Read the live preprod account for the read-only view
         run: |
-          node scripts/snapshot.mjs || echo "::warning::The preprod snapshot failed, so the site deploys without the live view button. See the error above."
+          timeout 120 node scripts/snapshot.mjs || echo "::warning::The preprod snapshot failed, so the site deploys without the live view button. See the error above."
         working-directory: frontend
 
       - name: Build the dashboard under the Pages path

@@ -491,7 +491,12 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             <button
               type="button"
               className="btn"
-              disabled={!signed}
+              disabled={!signed || backend.readOnly === true}
+              title={
+                backend.readOnly
+                  ? "Read-only view: nothing is checked here"
+                  : undefined
+              }
               onClick={() => void test(false)}
             >
               Check against the account
