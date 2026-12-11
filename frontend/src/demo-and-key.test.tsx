@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
+import type { Backend } from "./lib/backend";
 import { createFakeBackend } from "./lib/fake";
 
 vi.mock("@meshsdk/react", () => ({
@@ -128,5 +129,26 @@ describe("demo mode is unmistakable", () => {
     expect(
       screen.getByRole("link", { name: "Download" }).getAttribute("download"),
     ).toMatch(/^demo-/);
+  });
+});
+
+describe("a demo account file", () => {
+  it("says it is a demo and live mode refuses it", async () => {
+    const user = userEvent.setup();
+    const demo = createFakeBackend();
+    const seed = demo.seed;
+    if (!seed) throw new Error("no seed");
+    expect(seed.network).toBe("demo");
+    const live = {
+      ...demo,
+      mode: "live",
+      seed: undefined,
+    } as unknown as Backend;
+    render(<App backend={live} />);
+    fireEvent.change(screen.getByLabelText(/Account file/), {
+      target: { value: JSON.stringify(seed) },
+    });
+    await user.click(screen.getByRole("button", { name: "Load account" }));
+    expect(await screen.findByText(/demo account file/)).toBeInTheDocument();
   });
 });

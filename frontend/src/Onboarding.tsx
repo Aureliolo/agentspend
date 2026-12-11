@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from "react";
-import { LIVE_NETWORK } from "./lib/backend";
+import { DEMO_NETWORK, LIVE_NETWORK } from "./lib/backend";
 import { parseAda } from "./lib/format";
 import { parseAccountRef } from "./lib/ref";
 import { SupplierEditor, termsFrom, type SupplierRow } from "./SupplierEditor";
@@ -90,6 +90,11 @@ export function Onboarding() {
   const load = () => {
     try {
       const ref = parseAccountRef(pasted);
+      if (backend.mode === "live" && ref.network === DEMO_NETWORK) {
+        throw new Error(
+          "this is a demo account file, it only works in demo mode",
+        );
+      }
       if (backend.mode === "live" && ref.network !== LIVE_NETWORK) {
         throw new Error(
           `this dashboard is on ${LIVE_NETWORK}, the account is on ${ref.network}`,

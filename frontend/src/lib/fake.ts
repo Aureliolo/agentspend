@@ -12,7 +12,12 @@ import {
   type SupplierTerms,
   newSupplierKey,
 } from "agentspend-off-chain";
-import type { Account, Backend, OpenParams } from "./backend";
+import {
+  DEMO_NETWORK,
+  type Account,
+  type Backend,
+  type OpenParams,
+} from "./backend";
 
 const DAY = 86_400_000;
 const ADA = 1_000_000n;
@@ -181,7 +186,7 @@ function demoRef(
 ): AccountRef {
   const owner = randomHash().slice(0, 56);
   return {
-    network: "preprod",
+    network: DEMO_NETWORK,
     walletScriptHash: randomHash().slice(0, 56),
     walletTokenName: tokenName,
     walletAddress: "addr_test1demo" + tokenName.slice(0, 40),

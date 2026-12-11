@@ -28,6 +28,9 @@ export type Wallet = TxWallet & Signer;
 
 export const LIVE_NETWORK = "preprod";
 
+/** The network name a demo account file carries, so live mode can recognise and refuse it. */
+export const DEMO_NETWORK = "demo";
+
 /** What the dashboard needs from the chain, so demo mode can stand in for it. */
 export interface Backend {
   mode: "demo" | "live";
