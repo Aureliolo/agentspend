@@ -1,6 +1,7 @@
 {
   "name": "agentspend-frontend",
   "version": "0.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "description": "AgentSpend dashboard: open and run an AI agent spending account",
