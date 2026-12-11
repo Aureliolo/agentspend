@@ -23,7 +23,7 @@ cp agent/.env.example agent/.env      # fill in AGENT_MNEMONIC (and OWNER_MNEMON
 just -f agent/Justfile setup          # opens the demo account and prints the agent address to fund
 ```
 
-The chain connection comes from the root `.env`. With `INDEXER_URL` set the account is a local devnet account, saved under `deployments/devnet/`. Without it the chain is Demeter when `DEMETER_API_KEY` is set, else the public Koios API, which is keyless but has lower rate limits. Otherwise it is saved under `deployments/<CARDANO_NETWORK>/`. The agent reads `agentspend-demo.json` there, or the file named by `AGENTSPEND_ACCOUNT`, and refuses a file saved for another network.
+The chain connection comes from the root `.env`. With `INDEXER_URL` set the account is a local devnet account, saved under `deployments/devnet/`. Otherwise it is saved under `deployments/<CARDANO_NETWORK>/`, and the chain is Demeter when `DEMETER_API_KEY` is set, else the public Koios API, which is keyless but has lower rate limits. The agent reads `agentspend-demo.json` there, or the file named by `AGENTSPEND_ACCOUNT`, and refuses a file saved for another network.
 
 The agent wallet needs ADA of its own. The account only pays the invoices. The agent wallet pays the transaction fee and puts up the collateral, so keep about 10 ADA in it as one plain UTxO. On a devnet `setup` funds both wallets from the faucet. On preprod, send the ADA to the address `setup` prints.
 

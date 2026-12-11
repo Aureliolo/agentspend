@@ -3,9 +3,11 @@ import { dirname } from "node:path";
 
 import { config as loadDotenv } from "dotenv";
 import {
+  type Asset,
   BlockfrostProvider,
   KoiosProvider,
   MeshWallet,
+  type UTxO,
   YaciProvider,
 } from "@meshsdk/core";
 
@@ -48,6 +50,20 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //   • INDEXER_URL absent, DEMETER_API_KEY set → Demeter's Blockfrost-compatible API.
 //   • Both absent → the public Koios API, which is rate limited. Mesh's
 //     builder evaluates scripts locally, so Koios needs no evaluator.
+/**
+ * Mesh's KoiosProvider answers an address lookup with [] on any error, a rate
+ * limit included, which reads as an empty account. This one throws instead.
+ */
+export class StrictKoiosProvider extends KoiosProvider {
+  override async fetchAddressUTxOs(address: string, asset?: string): Promise<UTxO[]> {
+    const data = (await this.post("address_info", { _addresses: [address] })) as { utxo_set: unknown[] }[];
+    // toUTxO is private in Mesh's typings, so it is reached through a cast.
+    const convert = (this as unknown as { toUTxO(u: unknown, a: string): UTxO }).toUTxO.bind(this);
+    const utxos = data.flatMap((info) => info.utxo_set).map((u) => convert(u, address));
+    return asset === undefined ? utxos : utxos.filter((u) => u.output.amount.some((a: Asset) => a.unit === asset));
+  }
+}
+
 export type ChainProvider = BlockfrostProvider | KoiosProvider | YaciProvider;
 
 export type ProviderConfig =
@@ -131,13 +147,13 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
-  if (config.kind === "koios") return new KoiosProvider(config.network === "mainnet" ? "api" : config.network);
+  if (config.kind === "koios") return new StrictKoiosProvider(config.network === "mainnet" ? "api" : config.network);
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
 }
 
 /**
- * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
+ * Wire up a provider (Yaci devnet, Demeter or Koios, per the environment) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
 export async function createWalletFromEnv(env: AgentEnv): Promise<{
@@ -161,7 +177,7 @@ export async function createWalletFromEnv(env: AgentEnv): Promise<{
 
 /**
  * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
- * wallet has something to spend. No-op on Demeter (use a pre-funded wallet
+ * wallet has something to spend. No-op on Demeter and Koios (use a pre-funded wallet
  * there). Requires YACI_ADMIN_URL to have been published to ../.env by the
  * devnet's `just dev`.
  *

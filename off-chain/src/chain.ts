@@ -33,7 +33,7 @@ export async function txRecord(
 ): Promise<{ time: number; outputs: UTxO[]; inputs: { txHash: string; units: string[] }[] }> {
   if (fetcher instanceof KoiosProvider) {
     const [[tx], outputs] = await Promise.all([
-      fetcher.post("tx_info", { _tx_hashes: [hash] }) as Promise<KoiosTx[]>,
+      fetcher.post("tx_info", { _tx_hashes: [hash], _inputs: true, _assets: true }) as Promise<KoiosTx[]>,
       fetcher.fetchUTxOs(hash),
     ]);
     if (tx === undefined) throw new Error(`transaction ${hash} not found`);
