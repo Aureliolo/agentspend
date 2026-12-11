@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -11,8 +11,13 @@ function run(opts: {
   env?: Record<string, string>;
   dotenv?: string;
   fail?: boolean;
+  stale?: boolean;
 }) {
   const dir = mkdtempSync(join(tmpdir(), "local-snapshot-"));
+  if (opts.stale) {
+    mkdirSync(join(dir, "public"));
+    writeFileSync(join(dir, "public", "live-snapshot.json"), "{}");
+  }
   const stub = join(dir, "stub.mjs");
   writeFileSync(
     stub,
@@ -30,7 +35,8 @@ function run(opts: {
     },
   });
   const ran = existsSync(join(dir, "ran"));
-  return { ran, status: out.status, stdout: out.stdout };
+  const stale = existsSync(join(dir, "public", "live-snapshot.json"));
+  return { ran, stale, status: out.status, stdout: out.stdout };
 }
 
 describe("the keyless snapshot step of just frontend", () => {
@@ -46,6 +52,13 @@ describe("the keyless snapshot step of just frontend", () => {
   it("leaves the chain to the dashboard when a key is set", () => {
     expect(run({ env: { VITE_DEMETER_API_KEY: "k" } }).ran).toBe(false);
     expect(run({ dotenv: "VITE_BLOCKFROST_KEY=preprodabc\n" }).ran).toBe(false);
+  });
+
+  it("drops a snapshot left by an earlier run before reading", () => {
+    expect(run({ fail: true, stale: true }).stale).toBe(false);
+    expect(run({ env: { VITE_DEMETER_API_KEY: "k" }, stale: true }).stale).toBe(
+      false,
+    );
   });
 
   it("says so in one line and goes on when the read fails", () => {

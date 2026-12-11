@@ -2,7 +2,7 @@
 // since the dashboard then reads the chain itself. A failed read never stops the run.
 // Usage, from the frontend folder: node scripts/local-snapshot.mjs [snapshot script]
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const KEYS = ["VITE_BLOCKFROST_KEY", "VITE_DEMETER_API_KEY"];
@@ -14,6 +14,9 @@ const keyed = KEYS.some(
     (process.env[k] ?? "").trim() !== "" ||
     files.some((text) => new RegExp(`^${k}=[ \\t]*[^\\s#]`, "m").test(text)),
 );
+
+// An earlier run's snapshot must never ship as the current state when this read fails.
+rmSync("public/live-snapshot.json", { force: true });
 
 if (!keyed) {
   const script =
