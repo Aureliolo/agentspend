@@ -44,7 +44,7 @@ import {
 } from "@meshsdk/core";
 
 import { findSettingsUtxo, inlineDatum, withoutDatumHash, type Provider } from "./blueprint.js";
-import { checkInvoices } from "./check.js";
+import { checkInvoices, explainCheck } from "./check.js";
 import { chainTime, coinsPerUtxoSize as fetchCoinsPerUtxoSize, resolveNetwork, txRecord, waitForTx, waitUntil } from "./chain.js";
 import { receiptData } from "./invoice.js";
 import {
@@ -72,6 +72,7 @@ import {
 import type {
   AccountRef,
   AccountState,
+  CheckReason,
   CheckResult,
   Hex,
   Payment,
@@ -83,6 +84,29 @@ import type {
 
 /** How long a pay transaction stays valid, within its period and every invoice's due date. */
 const PAY_TTL_MS = 120_000;
+
+/** The validator scripts failed. The reasons are the library's own check of the same rules, never the script's output. */
+export class ValidatorRefusal extends Error {
+  readonly reasons: CheckReason[];
+
+  constructor(diagnosis: CheckResult, options: { cause: unknown }) {
+    const lines = explainCheck(diagnosis);
+    super(
+      "script evaluation failed. " +
+        (lines.length > 0
+          ? `Library diagnosis, from its own check of the same rules: ${lines.join(" ")}`
+          : "The library's own check of the same rules finds none broken, so it cannot name the rule the validator refused."),
+      options,
+    );
+    this.name = "ValidatorRefusal";
+    this.reasons = [...new Set([...diagnosis.perInvoice.flatMap((p) => p.reasons), ...diagnosis.batch])];
+  }
+}
+
+export interface PayOptions {
+  /** Build as a malicious agent would, with no owner signer and no validity window cut to the due dates, so the validators decide. */
+  unguarded?: boolean;
+}
 
 const intOf = (j: Json | undefined) => BigInt(j?.int ?? 0);
 
@@ -578,6 +602,7 @@ export class AgentSpend {
     mandate: MandateState;
     invoices: SignedInvoice[];
     redeemer: Parameters<typeof withdrawal.plutus>[0]["redeemer"]["data"];
+    unguarded?: boolean;
   }): Promise<BuiltTx> {
     const builder = await this.builder();
     const { utxo, period } = await this.readWallet();
@@ -597,10 +622,8 @@ export class AgentSpend {
     // The period limit needs both bounds inside one fixed period. The mandate needs the upper one before every due date.
     const from = slotStart(builder, now);
     const periodEnd = (Math.floor(from / caps.periodMs) + 1) * caps.periodMs;
-    const until = slotStart(
-      builder,
-      Math.min(from + PAY_TTL_MS, periodEnd, ...p.invoices.map((s) => s.invoice.due)),
-    );
+    const dueDates = p.unguarded === true ? [] : p.invoices.map((s) => s.invoice.due);
+    const until = slotStart(builder, Math.min(from + PAY_TTL_MS, periodEnd, ...dueDates));
     if (until <= from) throw new Error("No validity window left in this period or before the due dates");
 
     const outflow = new Map<string, bigint>();
@@ -681,33 +704,45 @@ export class AgentSpend {
   private async buildPayTx(
     invoices: SignedInvoice[],
     agentWallet: TxWallet,
+    unguarded = false,
   ): Promise<{ built: BuiltTx; needsOwner: boolean }> {
     const { mandate } = await this.readWallet();
-    const needsOwner = invoices.some(
-      (s) => s.invoice.amount > (mandate.suppliers.find((t) => t.supplier === s.invoice.supplier)?.cosignAbove ?? 0n),
-    );
+    const needsOwner =
+      !unguarded &&
+      invoices.some(
+        (s) => s.invoice.amount > (mandate.suppliers.find((t) => t.supplier === s.invoice.supplier)?.cosignAbove ?? 0n),
+      );
     const signers = needsOwner ? [this.ref.agent, this.ref.owner] : [this.ref.agent];
-    const built = await this.spendTx({
-      payer: agentWallet,
-      signers,
-      mandate,
-      invoices,
-      redeemer: payRedeemer(invoices),
-    });
-    return { built, needsOwner };
+    try {
+      const built = await this.spendTx({
+        payer: agentWallet,
+        signers,
+        mandate,
+        invoices,
+        redeemer: payRedeemer(invoices),
+        unguarded,
+      });
+      return { built, needsOwner };
+    } catch (e) {
+      if (e instanceof Error && e.message.includes("script evaluation failed")) {
+        throw new ValidatorRefusal(await this.check(invoices), { cause: e });
+      }
+      throw e;
+    }
   }
 
   /** Builds without checking, so the chain's own verdict on a bad invoice can be seen. */
   async buildPay(
     invoices: SignedInvoice[],
     agentWallet: TxWallet,
+    options: PayOptions = {},
   ): Promise<{ unsignedTx: Hex; needsOwner: boolean }> {
-    const { built, needsOwner } = await this.buildPayTx(invoices, agentWallet);
+    const { built, needsOwner } = await this.buildPayTx(invoices, agentWallet, options.unguarded);
     return { unsignedTx: built.tx, needsOwner };
   }
 
-  async pay(invoices: SignedInvoice[], agentWallet: TxWallet, ownerWallet?: Signer): Promise<Hex> {
-    const { built, needsOwner } = await this.buildPayTx(invoices, agentWallet);
+  async pay(invoices: SignedInvoice[], agentWallet: TxWallet, ownerWallet?: Signer, options: PayOptions = {}): Promise<Hex> {
+    const { built, needsOwner } = await this.buildPayTx(invoices, agentWallet, options.unguarded);
     await built.sign();
     if (needsOwner) {
       if (ownerWallet === undefined) throw new Error("An invoice above the cosign threshold needs the owner wallet");

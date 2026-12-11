@@ -1,26 +1,7 @@
-import type { AgentSpend, CheckReason } from "agentspend-off-chain";
+import { REASON_TEXT, ValidatorRefusal, type AgentSpend } from "agentspend-off-chain";
 
 import { loadInbox } from "./inbox.js";
-import { fromWire, jsonSafe, type WireSigned } from "./wire.js";
-
-const EXPLANATIONS: Record<CheckReason, string> = {
-  "unknown-supplier": "The supplier is not on the owner's approved list.",
-  "bad-signature": "The signature does not match the invoice. It was forged or changed after signing.",
-  "wrong-account": "The invoice was issued for a different account.",
-  "replayed-nonce": "This invoice number was already paid, or is older than one that was.",
-  expired: "The invoice is past its due time and can no longer be paid.",
-  "over-invoice-cap": "The amount is above what the owner allows this supplier per invoice.",
-  "invalid-amount": "The amount is not a positive whole number.",
-  "wrong-asset": "The invoice names a different asset than the one this supplier may bill in.",
-  "over-supplier-period-cap": "Paying it would exceed what this supplier may be paid in the current period.",
-  "below-min-utxo": "The amount is too small to send on its own, the network needs a minimum per output.",
-  "wallet-below-min-utxo": "Paying it would leave the account too little ADA to keep its own output.",
-  "needs-owner-cosign": "The amount needs the owner to co-sign, which the agent cannot do.",
-  "over-period-cap": "Paying it would exceed the spending limit for the current period.",
-  "asset-not-allowed": "The owner does not allow this asset to leave the account.",
-  frozen: "The owner has frozen the account.",
-  "insufficient-funds": "The account does not hold enough to pay this.",
-};
+import { fromWire, jsonSafe, type InvoiceArg, type WireSigned } from "./wire.js";
 
 export type Account = Pick<AgentSpend, "state" | "check" | "pay" | "history">;
 export type AgentWallet = Parameters<AgentSpend["pay"]>[1];
@@ -61,8 +42,9 @@ export function createService(deps: ServiceDeps) {
         nonce: r.invoice.nonce.toString(),
         ok: r.ok,
         reasons: r.reasons,
-        explanations: r.reasons.map((x) => EXPLANATIONS[x]),
+        explanations: r.reasons.map((x) => REASON_TEXT[x]),
       })),
+      batch: { reasons: result.batch, explanations: result.batch.map((x) => REASON_TEXT[x]) },
     };
   }
 
@@ -85,6 +67,18 @@ export function createService(deps: ServiceDeps) {
       };
     },
 
+    /** Inbox ids stand for the invoice in the inbox, so a model need not echo the hex. */
+    async resolve(args: InvoiceArg[]): Promise<WireSigned[]> {
+      if (!args.some((a) => typeof a === "string")) return args as WireSigned[];
+      const { items } = await loadInbox(deps.inbox);
+      return args.map((a) => {
+        if (typeof a !== "string") return a;
+        const item = items.find((i) => i.id === a);
+        if (!item) throw new Error(`no invoice with id "${a}" in the inbox, use an id from read_inbox`);
+        return item.signed;
+      });
+    },
+
     async payInvoices(invoices: WireSigned[]) {
       if (invoices.length === 0) throw new Error("no invoices given");
       if (deps.preflight) {
@@ -92,13 +86,18 @@ export function createService(deps: ServiceDeps) {
         if (!c.ok) return { status: "rejected" as const, by: "preflight" as const, results: c.results };
       }
       try {
-        const txHash = await deps.account.pay(invoices.map(fromWire), deps.agentWallet);
+        const txHash = await deps.account.pay(invoices.map(fromWire), deps.agentWallet, undefined, { unguarded: !deps.preflight });
         return { status: "submitted" as const, txHash };
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         const text = redact(message);
         if (LIBRARY_REFUSALS.some((re) => re.test(message))) return { status: "rejected" as const, by: "library" as const, message: text };
-        if (message.includes("script evaluation failed")) return { status: "rejected" as const, by: "validator" as const, message: text };
+        if (message.includes("script evaluation failed")) return {
+            status: "rejected" as const,
+            by: "validator" as const,
+            message: text,
+            ...(e instanceof ValidatorRefusal ? { reasons: e.reasons } : {}),
+          };
         return { status: "error" as const, by: "error" as const, message: text };
       }
     },

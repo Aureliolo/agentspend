@@ -22,6 +22,10 @@ export const wireSignedSchema = z.object({
 
 export type WireSigned = z.infer<typeof wireSignedSchema>;
 
+/** An inbox id as read_inbox returns it, or the full signed invoice. */
+export const invoiceArgSchema = z.union([z.string().min(1), wireSignedSchema]);
+export type InvoiceArg = z.infer<typeof invoiceArgSchema>;
+
 export function fromWire(w: WireSigned): SignedInvoice {
   const i = w.invoice;
   return {

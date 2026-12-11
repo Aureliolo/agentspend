@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 import type { Service } from "./service.js";
-import { wireSignedSchema } from "./wire.js";
+import { invoiceArgSchema } from "./wire.js";
 
 const invoices = z.object({
-  invoices: z.array(wireSignedSchema).min(1).max(20).describe("Signed invoices, exactly as read_inbox returned them"),
+  invoices: z.array(invoiceArgSchema).min(1).max(20).describe("Inbox ids as read_inbox returned them, such as \"01-honest.json\", or full signed invoices"),
 });
 
 export interface ToolDef {
@@ -39,10 +39,10 @@ export const TOOLS: ToolDef[] = [
     name: "check_invoices",
     title: "Check invoices",
     description:
-      "Dry-run signed invoices against every rule the validators enforce, without paying. Returns, per invoice, whether it would pass and the reasons it would not, each with a plain explanation. Call this before pay_invoices.",
+      "Dry-run signed invoices against every rule the validators enforce, without paying. Each invoice is judged on its own, then a batch line names any cap or balance the passing ones break together. Returns, per invoice, whether it would pass and the reasons it would not, each with a plain explanation. Call this before pay_invoices.",
     shape: invoices.shape,
     readOnly: true,
-    run: async (s, args) => s.check(invoices.parse(args).invoices),
+    run: async (s, args) => s.check(await s.resolve(invoices.parse(args).invoices)),
   },
   {
     name: "pay_invoices",
@@ -51,7 +51,7 @@ export const TOOLS: ToolDef[] = [
       "Pay signed invoices from the account. Submits one transaction. The validators refuse anything outside the owner's limits, so a rejection is final: report the reasons to the user and do not retry or work around them. A status of 'error' is a provider or network failure, not a refusal, and may be retried. Returns the transaction hash, the rejection or the error.",
     shape: invoices.shape,
     readOnly: false,
-    run: (s, args) => s.payInvoices(invoices.parse(args).invoices),
+    run: async (s, args) => s.payInvoices(await s.resolve(invoices.parse(args).invoices)),
   },
   {
     name: "payment_history",

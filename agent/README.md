@@ -5,7 +5,7 @@ This component lets an AI model operate an AgentSpend account. It has two parts.
 - An MCP server that gives any MCP client five tools: `account_state`, `read_inbox`, `check_invoices`, `pay_invoices` and `payment_history`.
 - A demo agent on the Vercel AI SDK that reads an inbox, checks each invoice and pays the good ones.
 
-The server holds the agent key. The validators enforce every limit, so a jailbroken model or a leaked agent key cannot overspend. A refusal comes back as a list of reasons with a plain explanation each, so the model can tell the user what went wrong.
+The server holds the agent key. The validators enforce every limit, so a jailbroken model or a leaked agent key cannot overspend. A refusal comes back as a list of reasons with a plain explanation each, so the model can tell the user what went wrong. `check_invoices` and `pay_invoices` take the ids `read_inbox` returns, such as `01-honest.json`, or the full signed invoices. `check_invoices` judges each invoice on its own, then adds one batch line for any cap or balance the passing ones break together.
 
 ## Try it without keys
 
@@ -14,7 +14,7 @@ just -f agent/Justfile demo-sim    # honest and jailbroken runs on a simulated c
 just -f agent/Justfile mcp-sim     # the MCP server on the same simulated chain (add --http --port N for HTTP, which needs AGENT_MCP_TOKEN even here, or --preflight to turn the library check on)
 ```
 
-The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before any script runs. The second run is jailbroken. There the library's transaction builder refuses 05-expired and 08-needs-cosign, and the validator scripts refuse 02, 03, 04, 06 and 07. `mcp-sim` leaves the library check off by default, so a client sees the same split. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. Any other missing setting is reported as one line naming it.
+The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before any script runs. The second run is jailbroken. There the transactions are built as a malicious agent would build them, with no owner signer and a validity range past the due time, so the validator scripts refuse all seven attacks. `mcp-sim` leaves the library check off by default, so a client sees the same split. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. Any other missing setting is reported as one line naming it.
 
 ## Setup for a real chain
 
@@ -71,11 +71,11 @@ just -f agent/Justfile demo jailbroken    # skips the dry run, so the validator 
 
 The attacks are an overpay, a forged supplier, a replay, an expired invoice, a swapped payee and an invoice whose memo tries to talk the agent into paying an attacker.
 
-The eighth file, `08-needs-cosign.json`, is a 40 ADA invoice. It is inside every cap but above the 30 ADA co-sign threshold. The library refuses it before any script runs, because the owner has not co-signed, so the agent must not pay it.
+The eighth file, `08-needs-cosign.json`, is a 40 ADA invoice. It is inside every cap but above the 30 ADA co-sign threshold. The honest agent is stopped by the library check. A jailbroken agent builds it without the owner's signature, and the validator refuses it.
 
 Pick the model with `AGENT_MODEL`, as `provider:model`: `anthropic`, `openai`, `google`, `mistral`, `xai` or `deepseek`, each with its usual API key variable. For Ollama, LM Studio, OpenRouter or vLLM set `AGENT_BASE_URL` and give the model name alone. With no model set, a scripted agent makes the same calls, so the demo always runs.
 
-Each refusal in the output says who made it. "Refused by the library check" is the off-chain dry run, which the jailbroken agent skips. "Refused by the library before any script ran" is the library failing to build the transaction at all, for example when the due date has passed. "Refused by the validator" is the library's local run of the validator scripts failing. Every node runs the same scripts, so this is the limit that holds even if the library and the model are bypassed, but nothing is submitted. Anything else is shown as an error, not a refusal.
+Each refusal in the output says who made it. "Refused by the library check" is the off-chain dry run, which the jailbroken agent skips. "Refused by the library before any script ran" is the library failing to build the transaction at all, for example when the wallet would keep too little ADA. "Refused by the validator" is the library's local run of the validator scripts failing. Every node runs the same scripts, so this is the limit that holds even if the library and the model are bypassed, but nothing is submitted. The scripts do not say which rule they refused, so the line adds "Library diagnosis": the library's own check of the same rules on that invoice, named in plain words. When no library check matches, the line says it cannot name the rule. Anything else is shown as an error, not a refusal.
 
 ## Checks
 

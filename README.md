@@ -50,7 +50,7 @@ Demo mode runs the real invoice signing and checking against a simulated chain i
 
 ### Agent demo
 
-No keys needed. This runs the agent on a simulated chain held in memory, with the real compiled validators. It pays the honest invoice, then shows a jailbroken agent being refused on every attack and who refused it:
+No keys needed. This runs the agent on a simulated chain held in memory, with the real compiled validators. It pays the honest invoice, then shows a jailbroken agent being refused by the validators on all seven attacks, each with the rule it broke (the library's diagnosis of the refusal):
 
 ```bash
 just -f agent/Justfile demo-sim       # also what "demo" does when there is no agent/.env

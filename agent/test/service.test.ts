@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import { runScripted } from "../src/agent.js";
+import { TOOLS } from "../src/tools.js";
 import { demoSetup, inboxItem } from "./helpers.js";
 
 it("explains each refusal reason in plain words", async () => {
@@ -19,11 +20,11 @@ it("explains each refusal reason in plain words", async () => {
 });
 
 it("keeps secrets out of validator refusals", async () => {
-  const { service } = await demoSetup({ preflight: false, secrets: ["over-invoice-cap"] });
+  const { service } = await demoSetup({ preflight: false, secrets: ["per invoice"] });
   const result = await service.payInvoices([await inboxItem(service, 1)]);
   expect(result).toMatchObject({ status: "rejected", by: "validator" });
   expect(JSON.stringify(result)).toContain("[redacted]");
-  expect(JSON.stringify(result)).not.toContain("over-invoice-cap");
+  expect(JSON.stringify(result)).not.toContain("per invoice");
 });
 
 it("labels an unrecognised failure as an error, not a refusal", async () => {
@@ -33,6 +34,22 @@ it("labels an unrecognised failure as an error, not a refusal", async () => {
   const outcomes = await runScripted(service, true);
   expect(outcomes[0]).toMatchObject({ status: "error" });
   expect(outcomes[0]?.detail).toMatch(/^error, not a refusal: /);
+});
+
+it("accepts inbox ids in place of full invoices and rejects unknown ids", async () => {
+  const { service } = await demoSetup({ preflight: true });
+  const resolved = await service.resolve(["01-honest.json"]);
+  expect(resolved).toEqual([await inboxItem(service, 0)]);
+  const full = await inboxItem(service, 1);
+  expect(await service.resolve([full, "01-honest.json"])).toEqual([full, resolved[0]]);
+  await expect(service.resolve(["nope.json"])).rejects.toThrow(/no invoice with id "nope.json"/);
+});
+
+it("pays by inbox id through the tools", async () => {
+  const { service, account } = await demoSetup({ preflight: true });
+  const tool = TOOLS.find((t) => t.name === "pay_invoices");
+  expect(await tool?.run(service, { invoices: ["01-honest.json"] })).toMatchObject({ status: "submitted" });
+  expect(account.paid).toHaveLength(1);
 });
 
 it("refuses an empty payment", async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { checkInvoices } from "./check.js";
+import { ValidatorRefusal } from "./account.js";
+import { checkInvoices, explainCheck } from "./check.js";
 import { newSupplierKey, signInvoice } from "./invoice.js";
 import type { AccountState, CheckReason, Invoice, SignedInvoice, SupplierTerms } from "./types.js";
 
@@ -105,12 +106,47 @@ describe("checkInvoices", () => {
     expect(reasons(tight, [signed({ policy: "ab".repeat(28), asset: "544f4b", amount: 1n })])).toEqual([["over-period-cap"]]);
   });
 
-  it("requires nonces to increase within a batch and counts the batch against the caps", () => {
-    const batch = [signed({ nonce: 4n }), signed({ nonce: 4n }), signed({ nonce: 5n })];
-    expect(reasons(state(), batch)).toEqual([[], ["replayed-nonce"], []]);
+  it("keeps each invoice's own reasons and reports what only the batch breaks", () => {
+    const dup = [signed({ nonce: 4n }), signed({ nonce: 4n }), signed({ nonce: 5n })];
+    expect(checkInvoices(state(), dup, NOW)).toMatchObject({ ok: false, batch: ["replayed-nonce"] });
+    expect(reasons(state(), dup)).toEqual([[], [], []]);
     const heavy = [signed({ nonce: 4n, amount: 10_000_000n }), signed({ nonce: 5n, amount: 10_000_000n })];
     const s = state({ periodCap: { ...state().periodCap, maxLovelace: 15_000_000n } });
-    expect(reasons(s, heavy)).toEqual([[], ["over-period-cap"]]);
-    expect(checkInvoices(s, heavy, NOW).ok).toBe(false);
+    expect(checkInvoices(s, heavy, NOW)).toMatchObject({ ok: false, batch: ["over-period-cap"] });
+  });
+
+  it("never blames a passing invoice for a failing one in the batch", () => {
+    const huge = signed({ nonce: 4n, amount: 90_000_000n });
+    const fine = signed({ nonce: 5n });
+    const s = state({ periodCap: { ...state().periodCap, maxLovelace: 15_000_000n } });
+    const result = checkInvoices(s, [huge, fine], NOW);
+    expect(result.perInvoice.map((p) => p.reasons)).toEqual([
+      ["over-invoice-cap", "needs-owner-cosign", "over-supplier-period-cap", "over-period-cap"],
+      [],
+    ]);
+    expect(result.batch).toEqual([]);
+    expect(explainCheck(result)).toHaveLength(1);
+  });
+
+  it("explains a batch limit on its own line", () => {
+    const heavy = [signed({ nonce: 4n, amount: 10_000_000n }), signed({ nonce: 5n, amount: 10_000_000n })];
+    const s = state({ periodCap: { ...state().periodCap, maxLovelace: 15_000_000n } });
+    expect(explainCheck(checkInvoices(s, heavy, NOW))).toEqual([expect.stringMatching(/^Together they break a limit: .*spending limit/)]);
+  });
+});
+
+describe("ValidatorRefusal", () => {
+  it("names the broken rule as the library's diagnosis", () => {
+    const diagnosis = checkInvoices(state({ frozen: true }), [signed()], NOW);
+    const refusal = new ValidatorRefusal(diagnosis, { cause: new Error("Reward[3] failed") });
+    expect(refusal.reasons).toEqual(["frozen"]);
+    expect(refusal.message).toMatch(/^script evaluation failed\. Library diagnosis, from its own check of the same rules: .*frozen/);
+    expect(refusal.message).not.toContain("Reward[3]");
+  });
+
+  it("says so plainly when no library check matches", () => {
+    const refusal = new ValidatorRefusal(checkInvoices(state(), [signed()], NOW), { cause: new Error("x") });
+    expect(refusal.reasons).toEqual([]);
+    expect(refusal.message).toMatch(/cannot name the rule the validator refused/);
   });
 });
