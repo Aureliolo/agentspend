@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+# Compiled public scripts and key hashes, no keys.
+paths = ['''^deployments/preprod/agentspend-live\.json$''']

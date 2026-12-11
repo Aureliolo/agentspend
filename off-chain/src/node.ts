@@ -11,7 +11,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import type { AccountRef } from "./types.js";
+import type { AccountRef, AccountState } from "./types.js";
 
 // Node-only helpers: reading configuration from the environment, persisting
 // account refs, and wiring up a provider and wallet. Importing this in a browser
@@ -23,6 +23,13 @@ export const refPath = (network: string, name: string) =>
 
 export function loadRef(path: string): AccountRef {
   return JSON.parse(readFileSync(path, "utf-8")) as AccountRef;
+}
+
+/** A state for display: the compiled script code is left out, hashes and addresses stay. */
+export function withoutScripts(state: AccountState): Omit<AccountState, "ref"> & { ref: Omit<AccountRef, "scripts"> } {
+  const ref: Partial<AccountRef> = { ...state.ref };
+  delete ref.scripts;
+  return { ...state, ref: ref as Omit<AccountRef, "scripts"> };
 }
 
 export function saveRef(path: string, ref: AccountRef): void {

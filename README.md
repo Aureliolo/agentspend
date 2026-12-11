@@ -104,9 +104,16 @@ just -f off-chain/Justfile open demo <supplierPublicKey>:<maxPerInvoice>:<cosign
 just -f off-chain/Justfile fund demo 50000000
 ```
 
-`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. A supplier makes an invoice with `just -f off-chain/Justfile invoice <name> <payee> <amount> <nonce> --key-file supplier.json`, which signs it with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints the signed invoice as JSON. Save that to a file and `pay` takes it. The remaining commands are `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name, and `just -f off-chain/Justfile --list` shows them all. `state` and `history` need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. The live preprod account's file is not in this repository. To check that account, use the two `curl` calls under Preprod deployment.
+`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. A supplier makes an invoice with `just -f off-chain/Justfile invoice <name> <payee> <amount> <nonce> --key-file supplier.json`, which signs it with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints the signed invoice as JSON. Save that to a file and `pay` takes it. The remaining commands are `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name, and `just -f off-chain/Justfile --list` shows them all. `state` and `history` need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. The live preprod account's file is `deployments/preprod/agentspend-live.json`, so on a fresh clone `just -f off-chain/Justfile state agentspend-live` and `just -f off-chain/Justfile history agentspend-live` read it from the chain with no keys.
 
 ### Preprod deployment
+
+To see the live account yourself, with no keys, run these from the repository root after `just build`:
+
+```bash
+just -f off-chain/Justfile state agentspend-live
+just -f off-chain/Justfile history agentspend-live
+```
 
 Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The jailbroken run further down is not on chain. It was a local check made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
 
@@ -161,7 +168,7 @@ The script that failed is `invoice_mandate`. The node prints no reason, so the r
 
 The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 192073110 lovelace, as Koios shows it (192.07311 ADA). Its datum records 10 ADA spent in the 24-hour period that began on 11 December 2026 (UTC) and 1 as the supplier's last nonce. The freeze Settings datum has `paused` false, so the account is not frozen. Only three transactions touch the wallet: its mint, its funding and the one payment.
 
-To see the account yourself, with no keys, ask the public Koios API for the wallet address and for the payment transaction:
+To check the chain directly, ask the public Koios API for the wallet address and for the payment transaction:
 
 ```bash
 curl -s -X POST https://preprod.koios.rest/api/v1/address_info -H 'content-type: application/json' \

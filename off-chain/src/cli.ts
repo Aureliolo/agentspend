@@ -15,6 +15,7 @@ import {
   refPath,
   saveRef,
   topupOnDevnet,
+  withoutScripts,
 } from "./node.js";
 import type { SignedInvoice } from "./types.js";
 
@@ -216,7 +217,7 @@ async function main(): Promise<void> {
     const account = AgentSpend.load(loadRef(r.path), r.provider);
     console.log(
       stringify(
-        command === "state" ? await account.state() : await account.history(),
+        command === "state" ? withoutScripts(await account.state()) : await account.history(),
       ),
     );
     return;
