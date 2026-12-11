@@ -13,7 +13,7 @@ import { createService } from "./service.js";
  * A funded account on an in-memory ledger with the demo supplier and inbox. The real compiled
  * validators are evaluated when each transaction is built, only the chain around them is simulated.
  */
-export async function openSimulated(o: { preflight: boolean }) {
+export async function openSimulated(o: { preflight: boolean; jailbroken?: boolean }) {
   const ledger = new TestLedger();
   const [owner, agent, supplierWallet, attackerWallet] = await Promise.all([
     ledger.newWallet(),
@@ -54,6 +54,7 @@ export async function openSimulated(o: { preflight: boolean }) {
     agentWallet: agent,
     inbox: dir,
     preflight: o.preflight,
+    jailbroken: o.jailbroken === true,
   });
-  return { service, files };
+  return { service, files, supplier: key, account: ref.walletScriptHash + ref.walletTokenName, payee: await supplierWallet.getChangeAddress() };
 }

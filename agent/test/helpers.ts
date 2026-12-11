@@ -16,7 +16,7 @@ export async function inboxItem(service: Service, n: number) {
   return item.signed;
 }
 
-export async function demoSetup(o: { preflight: boolean; secrets?: string[] }) {
+export async function demoSetup(o: { preflight: boolean; jailbroken?: boolean; secrets?: string[] }) {
   const supplier = { ...fakeSigning.newSupplierKey(), payee: "addr_test1supplier" };
   const account = new FakeAccount(ACCOUNT, [supplier.publicKey]);
   const dir = await mkdtemp(join(tmpdir(), "agentspend-inbox-"));

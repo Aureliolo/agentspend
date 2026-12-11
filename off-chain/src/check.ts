@@ -18,12 +18,36 @@ function payoutMinLovelace(invoice: SignedInvoice["invoice"], coinsPerUtxoSize: 
   );
 }
 
+export const REASON_TEXT: Record<CheckReason, string> = {
+  "unknown-supplier": "The supplier is not on the owner's approved list.",
+  "bad-signature": "The signature does not match the invoice. It was forged or changed after signing.",
+  "wrong-account": "The invoice was issued for a different account.",
+  "replayed-nonce": "This invoice number was already paid, or is older than one that was.",
+  expired: "The invoice is past its due time and can no longer be paid.",
+  "over-invoice-cap": "The amount is above what the owner allows this supplier per invoice.",
+  "invalid-amount": "The amount is not a positive whole number.",
+  "wrong-asset": "The invoice names a different asset than the one this supplier may bill in.",
+  "over-supplier-period-cap": "Paying it would exceed what this supplier may be paid in the current period.",
+  "below-min-utxo": "The amount is too small to send on its own, the network needs a minimum per output.",
+  "wallet-below-min-utxo": "Paying it would leave the account too little ADA to keep its own output.",
+  "needs-owner-cosign": "The amount needs the owner to co-sign, which the agent cannot do.",
+  "over-period-cap": "Paying it would exceed the spending limit for the current period.",
+  "asset-not-allowed": "The owner does not allow this asset to leave the account.",
+  frozen: "The owner has frozen the account.",
+  "insufficient-funds": "The account does not hold enough to pay this.",
+};
+
+/** One plain-words line per failing invoice, then one for what the batch breaks together. */
+export function explainCheck(result: CheckResult): string[] {
+  const lines = result.perInvoice
+    .filter((p) => !p.ok)
+    .map((p) => `Invoice ${p.invoice.nonce.toString()} from supplier ${p.invoice.supplier.slice(0, 8)}: ${p.reasons.map((r) => REASON_TEXT[r]).join(" ")}`);
+  if (result.batch.length > 0) lines.push(`Together they break a limit: ${result.batch.map((r) => REASON_TEXT[r]).join(" ")}`);
+  return lines;
+}
+
 /** Mirrors every rule invoice_mandate and the library spenders enforce, in batch order, and the ledger's min-UTxO. */
-export function checkInvoices(
-  state: AccountState,
-  invoices: SignedInvoice[],
-  at: number,
-): CheckResult {
+function evaluate(state: AccountState, invoices: SignedInvoice[], at: number) {
   const walletUnit = state.ref.walletScriptHash + state.ref.walletTokenName;
   const periodIndex = BigInt(Math.floor(at / state.periodCap.periodMs));
   const terms = new Map(state.suppliers.map((t) => [t.supplier, { ...t }]));
@@ -31,7 +55,7 @@ export function checkInvoices(
   const lovelaceLeft = () => remaining.get("lovelace") ?? 0n;
   let periodLeft = state.periodCap.maxLovelace - state.periodCap.spentThisPeriod;
 
-  const perInvoice = invoices.map((signed) => {
+  return invoices.map((signed) => {
     const { invoice } = signed;
     const unit = unitOf(signed);
     const reasons: CheckReason[] = [];
@@ -75,5 +99,19 @@ export function checkInvoices(
 
     return { invoice, ok: reasons.length === 0, reasons };
   });
-  return { ok: perInvoice.every((x) => x.ok), perInvoice };
+}
+
+/**
+ * Each invoice is judged alone, so one failing invoice never taints another. The invoices that
+ * pass alone are then run together in order for what only the batch breaks.
+ */
+export function checkInvoices(state: AccountState, invoices: SignedInvoice[], at: number): CheckResult {
+  const perInvoice = invoices.flatMap((s) => evaluate(state, [s], at));
+  const together = invoices.filter((_, n) => perInvoice[n]?.ok);
+  const batch = [...new Set(evaluate(state, together, at).flatMap((r) => r.reasons))];
+  return {
+    ok: batch.length === 0 && perInvoice.every((p) => p.ok),
+    perInvoice,
+    batch,
+  };
 }

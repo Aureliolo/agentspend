@@ -102,7 +102,10 @@ export type CheckReason =
 
 export interface CheckResult {
   ok: boolean;
+  /** Each invoice's own reasons, as if it were paid alone. */
   perInvoice: { invoice: Invoice; ok: boolean; reasons: CheckReason[] }[];
+  /** Reasons only the invoices that pass alone raise together, such as a cap or the balance. */
+  batch: CheckReason[];
 }
 
 export interface Payment {

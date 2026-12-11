@@ -82,6 +82,7 @@ async function connect(jailbroken = false) {
     agentWallet: wallet,
     inbox: inboxDir,
     preflight: !jailbroken,
+    jailbroken,
     secrets: [mnemonic, ...(token ? [token] : [])],
   });
   return { service, account, ref };
@@ -146,7 +147,7 @@ async function inbox(): Promise<void> {
 async function demo(jailbroken: boolean, sim: boolean): Promise<void> {
   const model = await resolveModel(env);
   const run = async (jb: boolean): Promise<void> => {
-    const { service } = sim ? await openSimulated({ preflight: !jb }) : await connect(jb);
+    const { service } = sim ? await openSimulated({ preflight: !jb, jailbroken: jb }) : await connect(jb);
     out(`${model ? "model agent" : "scripted agent"}${jb ? ", jailbroken: no checks, tries to pay everything" : ""}`);
     if (jb) out("each refusal says whether the library or the validator made it");
     if (model) {
@@ -156,18 +157,24 @@ async function demo(jailbroken: boolean, sim: boolean): Promise<void> {
     for (const o of await runScripted(service, jb)) out(`${o.status.toUpperCase().padEnd(8)}${o.id}  ${o.detail}`);
   };
   if (!sim) return run(jailbroken);
-  out(SIM_NOTICE);
+  out(DEMO_SIM_NOTICE);
   // Each run gets a fresh account, so the jailbroken run starts with the honest invoice unpaid.
   await run(false);
   out("");
   await run(true);
 }
 
-const SIM_NOTICE =
-  "Simulated chain: the ledger lives in memory and no chain is contacted. The scripts are the real compiled validators. " +
-  "With the library check on, the library refuses every attack and no script runs. " +
-  "With it off, the library's transaction builder still refuses 05-expired and 08-needs-cosign, " +
-  "and the validator scripts refuse 02-overpay, 03-forged-supplier, 04-replay, 06-payee-swap and 07-injection.";
+const SIM_BASE = "Simulated chain: the ledger lives in memory and no chain is contacted. The scripts are the real compiled validators. ";
+const DEMO_SIM_NOTICE =
+  SIM_BASE +
+  "The honest run has the library check on, so the library refuses all seven attacks and no script runs. " +
+  "The jailbroken run has no library check and builds each payment as a malicious agent would, so the validator scripts refuse all seven.";
+const MCP_SIM_NOTICE =
+  SIM_BASE +
+  "The library check is off. Payments are built as normal, so the library's transaction builder refuses 05-expired and 08-needs-cosign before any script runs, " +
+  "and the validator scripts refuse 02-overpay, 03-forged-supplier, 04-replay, 06-payee-swap and 07-injection. " +
+  "With --preflight the library check refuses all seven first.";
+const MCP_SIM_PREFLIGHT_NOTICE = SIM_BASE + "The library check is on, so the library refuses all seven attacks and no script runs.";
 
 async function serve(args: string[], sim: boolean): Promise<void> {
   const useHttp = args.includes("--http");
@@ -175,7 +182,7 @@ async function serve(args: string[], sim: boolean): Promise<void> {
   if (useHttp && token === "") throw new ConfigError("The HTTP transport needs AGENT_MCP_TOKEN, even with --sim");
   // The simulation leaves the library check off, so a client sees the validators refuse. --preflight turns it on.
   const { service } = sim ? await openSimulated({ preflight: args.includes("--preflight") }) : await connect();
-  if (sim) log(SIM_NOTICE);
+  if (sim) log(args.includes("--preflight") ? MCP_SIM_PREFLIGHT_NOTICE : MCP_SIM_NOTICE);
   if (!useHttp) {
     const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
     await createMcpServer(service).connect(new StdioServerTransport());
