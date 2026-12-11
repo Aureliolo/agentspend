@@ -1,6 +1,7 @@
 # Frontend (Vite + React + MeshJS): the AgentSpend dashboard.
 # Reads the off-chain library only through its package. Without a
-# VITE_BLOCKFROST_KEY or VITE_DEMETER_API_KEY in .env it runs in demo mode, with no chain.
+# VITE_BLOCKFROST_KEY or VITE_DEMETER_API_KEY in .env it runs in demo mode, with no chain,
+# and "serve" adds a read-only view of the real preprod account, read keyless.
 
 # Install when node_modules is missing or package.json changed.
 _install:
@@ -33,6 +34,7 @@ lint: _install _library
 
 # Builds the app, then serves it, so the first visit loads in one go.
 serve: _install _library
+    @node scripts/local-snapshot.mjs
     @npx vite build
     npx vite preview --port 5173 --strictPort
 

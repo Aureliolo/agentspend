@@ -91,6 +91,28 @@ describe("the supplier secret key", () => {
   });
 });
 
+describe("the demo's attack hint and the supplier's limits", () => {
+  it("names the cap and shows the selected supplier's three limits", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    expect(
+      await screen.findByText(/sign more than 600 ADA, its cap per invoice/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(
+      screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
+    );
+    for (const [label, value] of [
+      ["Max per invoice", "600 ADA"],
+      ["Owner co-signs above", "100 ADA"],
+      ["Max per period", "2,000 ADA"],
+    ] as const)
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(
+        value,
+      );
+  });
+});
+
 describe("demo mode is unmistakable", () => {
   it("shows a banner that stays on every tab", async () => {
     const user = userEvent.setup();
