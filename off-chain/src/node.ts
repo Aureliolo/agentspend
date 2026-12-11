@@ -3,8 +3,11 @@ import { dirname } from "node:path";
 
 import { config as loadDotenv } from "dotenv";
 import {
+  type Asset,
   BlockfrostProvider,
+  KoiosProvider,
   MeshWallet,
+  type UTxO,
   YaciProvider,
 } from "@meshsdk/core";
 
@@ -44,13 +47,43 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API. No API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
-//     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+//   • INDEXER_URL absent, DEMETER_API_KEY set → Demeter's Blockfrost-compatible API.
+//   • Both absent → the public Koios API, which is rate limited. Mesh's
+//     builder evaluates scripts locally, so Koios needs no evaluator.
+/**
+ * Mesh's KoiosProvider answers an address lookup with [] on any error, a rate
+ * limit included, which reads as an empty account. This one throws instead.
+ */
+export class StrictKoiosProvider extends KoiosProvider {
+  override async fetchAddressUTxOs(address: string, asset?: string): Promise<UTxO[]> {
+    const data = (await this.post("address_info", { _addresses: [address] })) as { utxo_set: unknown[] }[];
+    // toUTxO is private in Mesh's typings, so it is reached through a cast.
+    const convert = (this as unknown as { toUTxO(u: unknown, a: string): UTxO }).toUTxO.bind(this);
+    const utxos = data.flatMap((info) => info.utxo_set).map((u) => convert(u, address));
+    return asset === undefined ? utxos : utxos.filter((u) => u.output.amount.some((a: Asset) => a.unit === asset));
+  }
+}
+
+export type ChainProvider = BlockfrostProvider | KoiosProvider | YaciProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; url: string }
+  | { kind: "koios"; network: Network };
+
+/** Pick the provider from the connection keys: a devnet, else Demeter, else public Koios. */
+export function selectProvider(
+  vars: Record<string, string | undefined>,
+  network: Network,
+): ProviderConfig {
+  const indexerUrl = (vars.INDEXER_URL ?? "").trim();
+  if (indexerUrl) {
+    const adminUrl = (vars.YACI_ADMIN_URL ?? "").trim();
+    return { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
+  }
+  const apiKey = (vars.DEMETER_API_KEY ?? "").trim();
+  return apiKey ? { kind: "blockfrost", url: demeterUrl(network, apiKey) } : { kind: "koios", network };
+}
 
 export interface AgentEnv {
   network: Network;
@@ -70,9 +103,9 @@ export type EnvResult =
  * already set in `process.env`.
  *
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
- * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
- * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet,
- * default preprod). A read-only caller passes `needMnemonic = false`.
+ * Otherwise DEMETER_API_KEY is optional: blank, the public Koios API is used.
+ * MNEMONIC is required unless a read-only caller passes `needMnemonic = false`. CARDANO_NETWORK is optional
+ * (preview | preprod | mainnet, default preprod).
  */
 export function loadEnv(
   envFiles = ["../.env", ".env.local", ".env"],
@@ -84,25 +117,12 @@ export function loadEnv(
 
   const network = (process.env.CARDANO_NETWORK ?? "preprod") as Network;
   const mnemonicRaw = process.env.MNEMONIC ?? "";
-  const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 
   const missing: string[] = [];
   if (!(network in NETWORK_IDS))
     missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
 
-  // The connection seam: a local devnet (INDEXER_URL) wins over Demeter.
-  let provider: ProviderConfig;
-  if (indexerUrl) {
-    const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
-    provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
-  } else {
-    const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
-    provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preprod", apiKey),
-    };
-  }
+  const provider = selectProvider(process.env, network in NETWORK_IDS ? network : "preprod");
 
   // A signing wallet is needed in both modes.
   if (needMnemonic && !mnemonicRaw.trim()) missing.push("MNEMONIC");
@@ -127,12 +147,13 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
+  if (config.kind === "koios") return new StrictKoiosProvider(config.network === "mainnet" ? "api" : config.network);
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
 }
 
 /**
- * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
+ * Wire up a provider (Yaci devnet, Demeter or Koios, per the environment) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
 export async function createWalletFromEnv(env: AgentEnv): Promise<{
@@ -156,7 +177,7 @@ export async function createWalletFromEnv(env: AgentEnv): Promise<{
 
 /**
  * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
- * wallet has something to spend. No-op on Demeter (use a pre-funded wallet
+ * wallet has something to spend. No-op on Demeter and Koios (use a pre-funded wallet
  * there). Requires YACI_ADMIN_URL to have been published to ../.env by the
  * devnet's `just dev`.
  *

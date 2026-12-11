@@ -60,7 +60,7 @@ just -f agent/Justfile mcp-sim        # the MCP server on the same simulated cha
 For a real chain, use a local devnet (`just -f devnet/Justfile dev`), or preprod once `agent/.env` is filled (see below). On preprod the owner wallet also needs about 300 test ADA:
 
 ```bash
-cp agent/.env.example agent/.env      # set DEMETER_API_KEY, AGENT_MNEMONIC and OWNER_MNEMONIC
+cp agent/.env.example agent/.env      # set AGENT_MNEMONIC and OWNER_MNEMONIC (DEMETER_API_KEY is optional)
 just -f agent/Justfile setup          # opens the demo account, prints the agent address
 # on preprod, send about 10 test ADA to that address as one plain UTxO before the next step
 just -f agent/Justfile inbox          # one honest invoice, six attacks and one invoice that needs the owner's co-signature
@@ -89,8 +89,8 @@ The network is set by `CARDANO_NETWORK` in the root `.env`. It is `preprod`. The
 
 | File | Holds |
 |---|---|
-| `off-chain/.env.local` | For the off-chain command line: `DEMETER_API_KEY` (a Demeter key for preprod), `MNEMONIC` (the owner wallet), `AGENT_MNEMONIC` (the agent wallet). Copy it from `off-chain/.env.example`. |
-| `agent/.env` | `DEMETER_API_KEY`, `AGENT_MNEMONIC`, `OWNER_MNEMONIC`, the optional model settings and `AGENT_MCP_TOKEN`. Copy it from `agent/.env.example`. |
+| `off-chain/.env.local` | For the off-chain command line: an optional `DEMETER_API_KEY` (blank uses the public Koios API, with lower rate limits), `MNEMONIC` (the owner wallet), `AGENT_MNEMONIC` (the agent wallet). Copy it from `off-chain/.env.example`. |
+| `agent/.env` | An optional `DEMETER_API_KEY` (blank uses the public Koios API, with lower rate limits), `AGENT_MNEMONIC`, `OWNER_MNEMONIC`, the optional model settings and `AGENT_MCP_TOKEN`. Copy it from `agent/.env.example`. |
 | `frontend/.env` | `VITE_BLOCKFROST_KEY`, a Blockfrost preprod project id. Leave it blank for demo mode. Live mode also needs a CIP-30 browser wallet extension on preprod, such as Lace or Eternl. Copy it from `frontend/.env.example`. |
 
 Use throwaway wallets funded from the preprod faucet. Run `just build` once first, since the commands read the built blueprint. They run from the repository root:
