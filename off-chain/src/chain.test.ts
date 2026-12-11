@@ -1,7 +1,7 @@
 import type { UTxO } from "@meshsdk/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { chainTime, txRecord, withScriptsFailed } from "./chain.js";
+import { chainTime, txRecord, waitForTx, withScriptsFailed } from "./chain.js";
 import { StrictKoiosProvider } from "./node.js";
 
 const koios = () => new StrictKoiosProvider("preprod");
@@ -43,6 +43,25 @@ describe("StrictKoiosProvider", () => {
     await expect(p.fetchAddressUTxOs("addr_test1x")).rejects.toThrow("429");
   });
 
+});
+
+describe("waitForTx", () => {
+  const utxo = (txHash: string, outputIndex: number) => ({ input: { txHash, outputIndex }, output: { address: "addr", amount: [] } });
+  const fetcher = (listings: ReturnType<typeof utxo>[][]) => {
+    const fetchAddressUTxOs = vi.fn();
+    for (const l of listings) fetchAddressUTxOs.mockResolvedValueOnce(l);
+    return {
+      fetchUTxOs: vi.fn().mockResolvedValue([utxo("tx", 0)]),
+      fetchAddressUTxOs,
+      get: vi.fn().mockResolvedValue({ inputs: [{ tx_hash: "old", output_index: 1 }] }),
+    };
+  };
+
+  it("keeps waiting while the address still lists an input the tx spent", async () => {
+    const f = fetcher([[utxo("tx", 0), utxo("old", 1)], [utxo("tx", 0), utxo("old", 0)]]);
+    await waitForTx(f as never, "tx", "addr", 10_000);
+    expect(f.fetchAddressUTxOs).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("withScriptsFailed", () => {

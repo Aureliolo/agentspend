@@ -155,6 +155,8 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     const forged = { ...invoice(2n, 5n * ADA), signature: signInvoice({ ...invoice(2n, 5n * ADA).invoice }, other.secretKey).signature };
     await refusedOnChain([forged], "bad-signature");
 
+    await refusedOnChain([invoice(2n, 5n * ADA, { account: "00".repeat(28) })], "wrong-account");
+
     await refusedOnChain([invoice(3n, 25n * ADA)], "over-invoice-cap");
     expect(await nonceOf()).toBe(1n);
 

@@ -99,10 +99,19 @@ export async function resolveNetwork(name: string, fetcher: IFetcher): Promise<N
   });
 }
 
+async function addressSettled(fetcher: IFetcher, txHash: string, address: string): Promise<boolean> {
+  const listed = await fetcher.fetchAddressUTxOs(address);
+  if (!listed.some((u) => u.input.txHash === txHash)) return false;
+  if (fetcher instanceof KoiosProvider) return true;
+  const spent = ((await getJson(fetcher, `txs/${txHash}/utxos`)).inputs ?? []) as { tx_hash: string; output_index: number }[];
+  return !spent.some((s) => listed.some((u) => u.input.txHash === s.tx_hash && u.input.outputIndex === s.output_index));
+}
+
 /**
  * Wait until a submitted tx is on chain. With `address`, also until that
- * address lists the tx's outputs, since an indexer can serve a tx before its
- * address index catches up and the next build would see stale UTxOs.
+ * address lists the tx's outputs and no longer lists the inputs it spent, since an
+ * indexer can serve a tx before its address index catches up and the next build
+ * would pick spent UTxOs.
  */
 export async function waitForTx(
   fetcher: IFetcher,
@@ -115,8 +124,7 @@ export async function waitForTx(
     try {
       if (
         (await fetcher.fetchUTxOs(txHash)).length > 0 &&
-        (address === undefined ||
-          (await fetcher.fetchAddressUTxOs(address)).some((u) => u.input.txHash === txHash))
+        (address === undefined || (await addressSettled(fetcher, txHash, address)))
       )
         return;
     } catch {
