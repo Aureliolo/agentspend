@@ -19,6 +19,7 @@ import {
 import {
   type Asset,
   type BuiltTx,
+  CachedFetcher,
   certificate,
   deserializeAddress,
   deserializeDatum,
@@ -810,6 +811,8 @@ export class AgentSpend {
     await built.sign();
     if (built.signedTx === undefined) throw new Error("The attempt is missing a signature");
     await this.provider.submitTx(withScriptsFailed(built.signedTx));
+    // A submit outside the builder leaves its cached UTxO reads stale, and the next attempt would reuse the spent collateral.
+    CachedFetcher.wrap(this.provider).clearVolatile();
     return { txHash: built.txHash, refusal };
   }
 

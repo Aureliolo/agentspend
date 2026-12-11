@@ -1,4 +1,4 @@
-import { deserializeAddress, MeshWallet, resolveScriptHash } from "@meshsdk/core";
+import { CachedFetcher, deserializeAddress, MeshWallet, resolveScriptHash } from "@meshsdk/core";
 import { deserializeTx, resolveTxHash } from "@meshsdk/core-cst";
 import { describe, expect, it, vi } from "vitest";
 
@@ -190,7 +190,9 @@ async function makeWallet(ledger: TestLedger) {
     await expect(account.attempt([make(3n, 5n * ADA)], owner)).rejects.toThrow(/accept/);
     expect(submit).not.toHaveBeenCalled();
 
+    const clear = vi.spyOn(CachedFetcher.wrap(ledger.asProvider()), "clearVolatile");
     const { txHash, refusal } = await account.attempt([make(4n, 25n * ADA)], owner);
+    expect(clear).toHaveBeenCalled();
     expect(refusal.reasons).toEqual(["over-invoice-cap"]);
     const sent = submit.mock.calls.map(([cbor]) => cbor);
     expect(sent).toHaveLength(1);
