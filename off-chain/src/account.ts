@@ -22,6 +22,7 @@ import {
   certificate,
   deserializeAddress,
   deserializeDatum,
+  serializeData,
   guard,
   mConStr0,
   mint,
@@ -46,6 +47,7 @@ import {
 import { findSettingsUtxo, inlineDatum, withoutDatumHash, type Provider } from "./blueprint.js";
 import { checkInvoices, explainCheck } from "./check.js";
 import { chainTime, coinsPerUtxoSize as fetchCoinsPerUtxoSize, resolveNetwork, txRecord, waitForTx, waitUntil } from "./chain.js";
+import { addressToData } from "@contracts-library/meshjs";
 import { receiptData } from "./invoice.js";
 import {
   decodeMandate,
@@ -109,6 +111,12 @@ export interface PayOptions {
 }
 
 const intOf = (j: Json | undefined) => BigInt(j?.int ?? 0);
+
+/** Key order differs between providers' JSON, so datums are compared through a sorted form. */
+const canonical = (j: unknown): string =>
+  JSON.stringify(j, (_k, v: unknown) =>
+    typeof v === "bigint" || typeof v === "number" ? String(v) : typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v,
+  );
 
 export interface OpenOptions {
   provider: Provider;
@@ -861,18 +869,37 @@ export class AgentSpend {
     return this.setFrozen(false, ownerWallet);
   }
 
-  /** Walks the wallet's chain of transactions back from its current UTxO and reads the receipts it paid. */
+  /**
+   * Walks the wallet's chain of transactions back from its current UTxO and reads the receipts it paid.
+   * A receipt counts only when the transaction's mandate Pay redeemer holds the same invoice. Others are dropped.
+   */
   async history(): Promise<Payment[]> {
     const nft = this.ref.walletScriptHash + this.ref.walletTokenName;
     const payments: Payment[] = [];
     let hash: string | undefined = (await this.readWallet()).utxo.input.txHash;
     while (hash !== undefined) {
       const tx = await txRecord(this.provider, hash);
+      const paid = tx.redeemers
+        .filter((r) => r.scriptHash === this.ref.mandateScriptHash)
+        .flatMap((r) => (Number(r.data.constructor) === 0 ? (r.data.fields?.[0]?.list ?? []) : []))
+        .map((s) => s.fields?.[0]?.fields ?? []);
       for (const out of tx.outputs) {
         if (out.output.plutusData === undefined || out.output.address === this.ref.walletAddress) continue;
         const f = deserializeDatum<Json>(out.output.plutusData).fields ?? [];
         if (f.length !== 3 || f[0]?.bytes !== nft) continue;
         const asset = out.output.amount.find((a) => a.unit !== "lovelace") ?? out.output.amount[0];
+        const unit = asset?.unit === "lovelace" ? "" : (asset?.unit ?? "");
+        const payee = canonical(deserializeDatum<Json>(serializeData(addressToData(out.output.address), "Mesh")));
+        const named = paid.some(
+          (i) =>
+            i[0]?.bytes === nft &&
+            i[1]?.bytes === f[1]?.bytes &&
+            intOf(i[2]) === intOf(f[2]) &&
+            canonical(i[3]) === payee &&
+            (i[4]?.bytes ?? "") + (i[5]?.bytes ?? "") === unit &&
+            intOf(i[6]) === BigInt(asset?.quantity ?? 0),
+        );
+        if (!named) continue;
         payments.push({
           txHash: hash,
           time: tx.time,
@@ -880,7 +907,7 @@ export class AgentSpend {
             supplier: f[1]?.bytes ?? "",
             nonce: intOf(f[2]),
             payee: out.output.address,
-            unit: asset?.unit === "lovelace" ? "" : (asset?.unit ?? ""),
+            unit,
             amount: BigInt(asset?.quantity ?? 0),
           },
         });
