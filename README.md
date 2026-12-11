@@ -4,6 +4,8 @@ AgentSpend gives an AI agent a spending account on Cardano. The agent can pay on
 
 The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts-library) smart wallet. Each payout also runs our `invoice_mandate` validator, a withdraw-0 script that checks the invoice signature, payee, amount, due date, replay protection and the freeze flag. Any AI model can drive it through an MCP server.
 
+The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its source is [docs/pitch.md](docs/pitch.md).
+
 ## How the parts fit
 
 ```
