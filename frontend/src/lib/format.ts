@@ -17,6 +17,9 @@ export function formatAda(lovelace: bigint): string {
 }
 
 /** Whole or decimal ADA (up to six places) to lovelace, or undefined. */
+/** The one wording for an ADA amount that does not parse. */
+export const ADA_ERROR = "Enter a number in ADA, such as 2.5";
+
 export function parseAda(text: string): bigint | undefined {
   const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text.trim());
   if (!m) return undefined;

@@ -7,6 +7,7 @@ import {
   type CheckResult,
   type SignedInvoice,
 } from "agentspend-off-chain";
+import { deserializeAddress } from "@meshsdk/core";
 import { useState, type ChangeEvent, type SubmitEvent } from "react";
 import { DEMO_PAYEE, DEMO_SUPPLIERS } from "./lib/fake";
 import {
@@ -24,6 +25,17 @@ import { message, useKept, useSession } from "./session";
 import { Card, Field } from "./ui";
 
 const WEEK_MS = 7 * 86_400_000;
+
+function isAddress(text: string): boolean {
+  // Stake and other non-payment addresses also deserialize but cannot receive outputs.
+  if (!text.startsWith("addr")) return false;
+  try {
+    deserializeAddress(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface KeyPair {
   secretKey: string;
@@ -80,9 +92,13 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     () => undefined,
   );
   const [verdict, setVerdict] = useState<CheckResult>();
+  const [submitted, setSubmitted] = useState(false);
+  const [keyNote, setKeyNote] = useState<string>();
   const [error, setError] = useState<string>();
   const [cosign, setCosign] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
+    // Submit pays only what was signed, so any edit asks for a fresh signature.
+    setSigned(undefined);
     setF({ ...f, [k]: e.target.value });
   };
 
@@ -98,15 +114,21 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     setF((prev) => ({ ...prev, nonce: nextNonce }));
   }
 
-  const keep = (p: KeyPair, saved: boolean) => {
+  const keep = (p: KeyPair, saved: boolean, note: string) => {
     keys.set(p, saved);
     setSigned(undefined);
     setPaid(undefined);
     setVerdict(undefined);
+    setError(undefined);
+    setKeyNote(note);
   };
 
   const sign = (e: SubmitEvent) => {
     e.preventDefault();
+    // A failed sign must leave nothing to submit that the form no longer shows.
+    setSigned(undefined);
+    setVerdict(undefined);
+    setPaid(undefined);
     if (!pair) {
       setError("Generate a key first");
       return;
@@ -120,15 +142,21 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     }
     const amount = parseAmount(f.amount, unit.policy === "");
     if (amount === undefined || amount === 0n) {
-      setError("Enter an amount above zero");
+      setError(
+        amount === 0n || f.amount.trim() === ""
+          ? "Enter an amount above zero"
+          : unit.policy === ""
+            ? "Write the amount in ADA as a plain number with up to 6 decimals, such as 2.5"
+            : "Write the amount as a whole number of units",
+      );
       return;
     }
     if (!/^\d+$/.test(f.nonce)) {
       setError("The invoice number must be a whole number");
       return;
     }
-    if (!f.payee.startsWith("addr")) {
-      setError("Enter the address that should be paid");
+    if (!isAddress(f.payee.trim())) {
+      setError("Pay to is not a valid address");
       return;
     }
     if (f.account === "") {
@@ -141,8 +169,6 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
       return;
     }
     setError(undefined);
-    setVerdict(undefined);
-    setPaid(undefined);
     try {
       setSigned(
         signInvoice(
@@ -175,19 +201,21 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     try {
       const checked = await account.check([signed]);
       // The owner's signature answers the co-sign rule, as in the fake account's pay.
-      const result: CheckResult = cosign
-        ? {
-            ...checked,
-            perInvoice: checked.perInvoice.map((p) => {
-              const reasons = p.reasons.filter(
-                (r) => r !== "needs-owner-cosign",
-              );
-              return { ...p, reasons, ok: reasons.length === 0 };
-            }),
-          }
-        : checked;
+      // Above the per-invoice cap it cannot help, so that hint would mislead.
+      const result: CheckResult = {
+        ...checked,
+        perInvoice: checked.perInvoice.map((p) => {
+          const reasons = p.reasons.filter(
+            (r) =>
+              r !== "needs-owner-cosign" ||
+              (!cosign && !p.reasons.includes("over-invoice-cap")),
+          );
+          return { ...p, reasons, ok: reasons.length === 0 };
+        }),
+      };
       result.ok = result.perInvoice.every((p) => p.ok);
       setVerdict(result);
+      setSubmitted(submitting);
       const refused = result.perInvoice[0];
       if (submitting && refused && !refused.ok) {
         recordRefusal({
@@ -207,16 +235,24 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     }
   };
 
-  const replaceKey = (make: () => KeyPair, saved: boolean) => {
+  const replaceKey = (
+    make: () => KeyPair,
+    saved: boolean,
+    note: string,
+    ask = true,
+  ) => {
     if (
+      ask &&
       pair &&
       !keys.saved &&
       !window.confirm(
         "The current key has not been downloaded. If you replace it, it is lost for good. Replace it anyway?",
       )
-    )
+    ) {
+      setKeyNote("Kept your current key.");
       return;
-    keep(make(), saved);
+    }
+    keep(make(), saved, note);
   };
 
   const loadFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -226,8 +262,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     void file
       .text()
       .then((text) => {
-        replaceKey(() => parseKeyFile(text), true);
-        setError(undefined);
+        replaceKey(() => parseKeyFile(text), true, "Loaded the key file.");
       })
       .catch((err: unknown) => {
         setError(message(err));
@@ -273,7 +308,11 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             type="button"
             className="btn"
             onClick={() => {
-              replaceKey(newSupplierKey, false);
+              replaceKey(
+                newSupplierKey,
+                false,
+                "Made a new key. Download it to keep it.",
+              );
             }}
           >
             {pair ? "Generate a new key" : "Generate a key"}
@@ -290,7 +329,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
               Download key file
             </a>
           ) : null}
-          <label className="btn quiet">
+          <label className="btn">
             Load a key file
             <input
               type="file"
@@ -304,9 +343,14 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                 <button
                   key={s.name}
                   type="button"
-                  className="btn quiet"
+                  className="btn"
                   onClick={() => {
-                    replaceKey(() => s, true);
+                    replaceKey(
+                      () => s,
+                      true,
+                      `Using demo supplier ${s.name}.`,
+                      false,
+                    );
                   }}
                 >
                   Use demo supplier {s.name}
@@ -314,6 +358,11 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
               ))
             : null}
         </div>
+        {keyNote ? (
+          <p role="status" className="muted">
+            {keyNote}
+          </p>
+        ) : null}
         {pair && state && !known ? (
           <p className="muted">
             This key is not on the account's approved list yet.
@@ -474,7 +523,19 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             <div role="status" className="verdict ok">
               {paid}
             </div>
-          ) : verdict ? (
+          ) : null}
+          {paid !== undefined && signed ? (
+            <p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void test(true)}
+              >
+                Submit the same invoice again (an attack)
+              </button>
+            </p>
+          ) : null}
+          {verdict ? (
             <div
               role="status"
               className={verdict.ok ? "verdict ok" : "verdict no"}
@@ -482,13 +543,19 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
               {verdict.ok ? (
                 "The account would accept this invoice."
               ) : (
-                <ul>
-                  {verdict.perInvoice
-                    .flatMap((p) => p.reasons)
-                    .map((r) => (
-                      <li key={r}>{REASON_TEXT[r]}</li>
-                    ))}
-                </ul>
+                <>
+                  <p>
+                    The account {submitted ? "refused" : "would refuse"} this
+                    invoice:
+                  </p>
+                  <ul>
+                    {verdict.perInvoice
+                      .flatMap((p) => p.reasons)
+                      .map((r) => (
+                        <li key={r}>{REASON_TEXT[r]}</li>
+                      ))}
+                  </ul>
+                </>
               )}
             </div>
           ) : null}

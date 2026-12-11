@@ -2,13 +2,13 @@ import type { AccountRef } from "agentspend-off-chain";
 import { useState, type SubmitEvent } from "react";
 import { DEMO_AGENT, DEMO_SUPPLIERS } from "./lib/fake";
 import { DEMO_NETWORK, LIVE_NETWORK } from "./lib/backend";
-import { parseAda } from "./lib/format";
+import { ADA_ERROR, parseAda } from "./lib/format";
 import { parseAccountRef } from "./lib/ref";
 import {
   blankRow,
-  checkRows,
+  readRows,
+  rowProblems,
   SupplierEditor,
-  termsFrom,
   type RowErrors,
   type SupplierRow,
 } from "./SupplierEditor";
@@ -26,8 +26,6 @@ interface Form {
   assets: string;
   funds: string;
 }
-
-const AMOUNT_ERROR = "Enter a number in ADA, such as 2.5";
 
 function demoRow(): SupplierRow {
   const [first] = DEMO_SUPPLIERS;
@@ -67,8 +65,7 @@ export function Onboarding() {
 
   const open = async (e: SubmitEvent) => {
     e.preventDefault();
-    const suppliers = termsFrom(rows);
-    const checkedRows = checkRows(rows);
+    const { errors: checkedRows, terms: suppliers } = readRows(rows);
     const [perOutput, period, fee, funds] = [
       f.ada,
       f.period,
@@ -79,25 +76,23 @@ export function Onboarding() {
     const found: Partial<Record<keyof Form, string>> = {};
     if (!/^[0-9a-f]{56}$/.test(f.agent))
       found.agent = "The agent key hash must be 56 hex characters";
-    if (perOutput === undefined) found.ada = AMOUNT_ERROR;
-    if (period === undefined) found.period = AMOUNT_ERROR;
-    if (fee === undefined) found.fee = AMOUNT_ERROR;
-    if (funds === undefined) found.funds = AMOUNT_ERROR;
+    if (perOutput === undefined) found.ada = ADA_ERROR;
+    if (period === undefined) found.period = ADA_ERROR;
+    if (fee === undefined) found.fee = ADA_ERROR;
+    if (funds === undefined) found.funds = ADA_ERROR;
     if (!Number.isFinite(days) || days <= 0)
       found.days = "Enter a number of days above zero";
     const all = [
       ...Object.values(found),
       ...(rows.length === 0 ? ["Add at least one supplier"] : []),
-      ...checkedRows.flatMap((r, n) =>
-        Object.values(r).map((m) => `Supplier ${(n + 1).toString()}: ${m}`),
-      ),
+      ...rowProblems(checkedRows),
     ];
     setErrors(found);
     setRowErrors(checkedRows);
     setProblems(all);
     if (
       all.length > 0 ||
-      typeof suppliers === "string" ||
+      suppliers === undefined ||
       perOutput === undefined ||
       period === undefined ||
       fee === undefined ||

@@ -38,6 +38,8 @@ export interface Session {
   forget: () => void;
   /** Agent submissions the dashboard itself made, which no chain or log holds in demo mode. */
   recordRefusal: (a: Attempt) => void;
+  /** When this page opened, so earlier demo payments can be told apart from the visitor's. */
+  startedAt: number;
   clearNotice: () => void;
   /** Form state that outlives a tab, in memory only. */
   kept: Map<string, unknown>;
@@ -93,7 +95,8 @@ export function SessionProvider({
   );
   const [state, setState] = useState<AccountState>();
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [logged, setLogged] = useState<Attempt[]>([]);
+  const [logged, setLogged] = useState<Record<string, Attempt[]>>({});
+  const [startedAt] = useState(Date.now);
   const [remote, setRemote] = useState<Attempt[]>([]);
   const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState(false);
@@ -173,7 +176,6 @@ export function SessionProvider({
       localStorage.setItem(storeKey, JSON.stringify(next));
       setState(undefined);
       setPayments([]);
-      setLogged([]);
       setRef(next);
     },
     [storeKey],
@@ -185,9 +187,22 @@ export function SessionProvider({
     setRef(undefined);
   }, [storeKey]);
 
-  const recordRefusal = useCallback((a: Attempt) => {
-    setLogged((l) => [a, ...l]);
-  }, []);
+  const owner = ref?.walletTokenName ?? "";
+  const recordRefusal = useCallback(
+    (a: Attempt) => {
+      const same = (b: Attempt) =>
+        b.supplier === a.supplier &&
+        b.nonce === a.nonce &&
+        b.amount === a.amount &&
+        b.unit === a.unit &&
+        b.reasons.join() === a.reasons.join();
+      setLogged((l) => {
+        const mine = l[owner] ?? [];
+        return mine.some(same) ? l : { ...l, [owner]: [a, ...mine] };
+      });
+    },
+    [owner],
+  );
 
   const clearNotice = useCallback(() => {
     setNotice(undefined);
@@ -213,7 +228,10 @@ export function SessionProvider({
     });
   }, []);
 
-  const attempts = useMemo(() => [...logged, ...remote], [logged, remote]);
+  const attempts = useMemo(
+    () => [...(logged[owner] ?? []), ...remote],
+    [logged, owner, remote],
+  );
 
   const value: Session = {
     backend,
@@ -228,6 +246,7 @@ export function SessionProvider({
     adopt,
     forget,
     recordRefusal,
+    startedAt,
     clearNotice,
     kept,
     rememberNames,
