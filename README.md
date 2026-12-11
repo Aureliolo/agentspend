@@ -131,7 +131,7 @@ just -f off-chain/Justfile state agentspend-live
 just -f off-chain/Justfile history agentspend-live
 ```
 
-Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The jailbroken run further down is not on chain. It was a local check made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
+Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The refusals table and the jailbroken run further down are not on chain. It was a local check made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
 
 | What | Value |
 |---|---|
@@ -157,17 +157,19 @@ Demo transactions, in chain order:
 | Owner sends 10 ADA to the agent wallet for fees and collateral | [`93aee6aa90`](https://preprod.cardanoscan.io/transaction/93aee6aa9028d90abc33564676e5820a88232ca32760fe6bad3beb126b0ed11b) |
 | Agent pays the honest invoice (nonce 1), 10 ADA to the supplier's payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3` | [`c4fcd2e38e`](https://preprod.cardanoscan.io/transaction/c4fcd2e38ef1d6f4c3785ef69e23f66693165c5d39733cb39dd2a5935f9f3f49) |
 | Agent pays a 40 ADA invoice (nonce 2), with the owner's co-signature | [`4dece4171b`](https://preprod.cardanoscan.io/transaction/4dece4171bd836d8dc8cef9e9f4073c880d6f9df316ff88106f113adb3dafcce) |
-| Owner freezes the account | [`50ad6275ff`](https://preprod.cardanoscan.io/transaction/50ad6275ffea1b59cc15c5f3f6111aac1de1ff27c8deba46050905b9f97cc3cd) |
-| Owner unfreezes the account | [`7c7a1b5326`](https://preprod.cardanoscan.io/transaction/7c7a1b5326d887a545228391f7ec105c598ee2bd02936e7786e0198ab1e1bdc8) |
+| Owner proposes the freeze (first of two owner transactions) | [`a4c3821d68`](https://preprod.cardanoscan.io/transaction/a4c3821d668014b7e05d845bde25f854b87b2ab94295056279b7e0882235c8d6) |
+| Owner applies the freeze, so the account is frozen | [`50ad6275ff`](https://preprod.cardanoscan.io/transaction/50ad6275ffea1b59cc15c5f3f6111aac1de1ff27c8deba46050905b9f97cc3cd) |
+| Owner proposes the unfreeze (first of two owner transactions) | [`baee521ecb`](https://preprod.cardanoscan.io/transaction/baee521ecb783120e68e7cd8b31ad3a07df895dd76d7969864e399d5e511154f) |
+| Owner applies the unfreeze, so the account is not frozen | [`7c7a1b5326`](https://preprod.cardanoscan.io/transaction/7c7a1b5326d887a545228391f7ec105c598ee2bd02936e7786e0198ab1e1bdc8) |
 | Agent pays a 5 ADA invoice (nonce 3) after the unfreeze | [`681f433267`](https://preprod.cardanoscan.io/transaction/681f433267902f401bbb52bc034a4053e295d72d61ba600eb5fda7e84fb319dd) |
 
 #### Refusals during these runs
 
-Both were made by the off-chain package's check, before anything was submitted, so there is no transaction to look up.
+The off-chain package refused both before anything was submitted, so there is no transaction to look up. The first came from the guard in `Account.pay`, which runs after the agent has built and signed the payment. The second came from the package's check.
 
 | Attempt | Refused | Reason |
 |---|---|---|
-| 40 ADA invoice (nonce 2) paid by the agent alone, which is over the 30 ADA co-sign threshold | before submission | `An invoice above the cosign threshold needs the owner wallet` |
+| 40 ADA invoice (nonce 2) paid by the agent alone, which is over the 30 ADA co-sign threshold | before submission | `invoice 2: needs-owner-cosign`, then `An invoice above the cosign threshold needs the owner wallet` |
 | 5 ADA invoice (nonce 3) while the account was frozen | before submission | `invoice 3: frozen`, then `The account would reject these invoices.` |
 
 #### The jailbroken run, checked locally
@@ -191,7 +193,7 @@ ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid Tr
   Caused by: error ...
 ```
 
-The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's only UTxO, `c4fcd2e3…3f49#2`, which the transaction used as collateral, is still unspent.
+The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's UTxO `c4fcd2e3…3f49#2`, which the transaction used as collateral, was still unspent when the attack was sent. The later payments spent it. The agent now holds one UTxO, `681f4332…19dd#2`, from the 5 ADA payment.
 
 #### State on chain
 
