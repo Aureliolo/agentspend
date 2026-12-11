@@ -422,7 +422,7 @@ describe("supplier tool and the activity feed", () => {
     );
     await screen.findByText(/Paid 50 ADA/);
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(await screen.findAllByText("Seeded")).toHaveLength(2);
+    expect(await screen.findAllByText("Seeded")).toHaveLength(3);
     expect(screen.getAllByText("Paid")).toHaveLength(1);
   });
 
