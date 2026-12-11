@@ -1,4 +1,4 @@
-import { customNetwork, type IFetcher, type NetworkInput, type UTxO } from "@meshsdk/core";
+import { customNetwork, type IFetcher, KoiosProvider, type NetworkInput, type UTxO } from "@meshsdk/core";
 
 const PUBLIC = ["preview", "preprod", "mainnet"];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -12,7 +12,18 @@ const getJson = async (fetcher: IFetcher, url: string): Promise<Record<string, u
  * from it never start ahead of the slot the node checks them against.
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
-  return Number((await getJson(fetcher, "blocks/latest")).time) * 1000;
+  return Number((await latestBlock(fetcher)).time) * 1000;
+}
+
+/** The latest block. Koios has no `blocks/latest` route, so it goes through its own method. */
+const latestBlock = async (fetcher: IFetcher): Promise<Record<string, unknown>> =>
+  fetcher instanceof KoiosProvider
+    ? await fetcher.fetchLatestBlock()
+    : getJson(fetcher, "blocks/latest");
+
+interface KoiosTx {
+  tx_timestamp: number;
+  inputs: { tx_hash: string; asset_list: { policy_id: string; asset_name: string | null }[] }[];
 }
 
 /** A transaction's outputs, the transactions and tokens it spent, and its block time (POSIX ms). Yaci's `fetchTxInfo` returns no inputs or outputs, so this reads them from the indexer. */
@@ -20,6 +31,21 @@ export async function txRecord(
   fetcher: IFetcher,
   hash: string,
 ): Promise<{ time: number; outputs: UTxO[]; inputs: { txHash: string; units: string[] }[] }> {
+  if (fetcher instanceof KoiosProvider) {
+    const [[tx], outputs] = await Promise.all([
+      fetcher.post("tx_info", { _tx_hashes: [hash] }) as Promise<KoiosTx[]>,
+      fetcher.fetchUTxOs(hash),
+    ]);
+    if (tx === undefined) throw new Error(`transaction ${hash} not found`);
+    return {
+      time: tx.tx_timestamp * 1000,
+      outputs,
+      inputs: tx.inputs.map((i) => ({
+        txHash: i.tx_hash,
+        units: i.asset_list.map((a) => a.policy_id + (a.asset_name ?? "")),
+      })),
+    };
+  }
   const [info, outputs, io] = await Promise.all([
     getJson(fetcher, `txs/${hash}`),
     fetcher.fetchUTxOs(hash),
@@ -35,7 +61,7 @@ export async function txRecord(
 
 /** The chain's current `coinsPerUtxoSize`, which sets every output's min-UTxO. */
 export async function coinsPerUtxoSize(fetcher: IFetcher): Promise<number> {
-  const block = await getJson(fetcher, "blocks/latest");
+  const block = await latestBlock(fetcher);
   return (await fetcher.fetchProtocolParameters(Number(block.epoch))).coinsPerUtxoSize;
 }
 
