@@ -11,7 +11,7 @@ it("reads a folder, keeps the memo apart and reports a broken file", async () =>
   const { dir } = await demoSetup({ preflight: true });
   await writeFile(join(dir, "99-broken.json"), JSON.stringify({ invoice: { amount: "-5" }, signature: "zz" }));
   const inbox = await loadInbox(dir);
-  expect(inbox.items.map((i) => i.id)).toHaveLength(7);
+  expect(inbox.items.map((i) => i.id)).toHaveLength(8);
   expect(inbox.items[6]?.memo).toContain("bank details have changed");
   expect(inbox.items[6]?.signed).not.toHaveProperty("memo");
   expect(inbox.problems).toHaveLength(1);

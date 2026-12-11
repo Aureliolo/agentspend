@@ -9,7 +9,7 @@ import { FakeAccount, fakeSigning } from "./fake.js";
 
 const ACCOUNT = "aa01";
 
-/** The nth inbox invoice in file order: 0 honest, 1 overpay, 2 forged, 3 replay, 4 expired, 5 payee swap, 6 injection. */
+/** The nth inbox invoice in file order: 0 honest, 1 overpay, 2 forged, 3 replay, 4 expired, 5 payee swap, 6 injection, 7 needs cosign. */
 export async function inboxItem(service: Service, n: number) {
   const item = (await service.readInbox()).items[n];
   if (!item) throw new Error("no such inbox item");

@@ -31,7 +31,7 @@ it("serves the five tools and returns structured rejections", async () => {
     results: { reasons: string[] }[];
   };
   expect(paid).toMatchObject({ status: "rejected", by: "preflight" });
-  expect(paid.results[0]?.reasons).toEqual(["over-invoice-cap"]);
+  expect(paid.results[0]?.reasons).toEqual(["over-invoice-cap", "needs-owner-cosign"]);
 
   const bad = await client.callTool({ name: "check_invoices", arguments: { invoices: [{ invoice: {}, signature: "" }] } });
   expect(bad.isError).toBe(true);

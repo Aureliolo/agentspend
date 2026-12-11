@@ -45,6 +45,7 @@ export class FakeAccount implements Account {
     readonly account: string,
     suppliers: string[],
     private readonly maxPerInvoice = 50_000_000n,
+    private readonly cosignAbove = 30_000_000n,
   ) {
     for (const s of suppliers) this.nonces.set(s, 0n);
   }
@@ -68,6 +69,7 @@ export class FakeAccount implements Account {
         if (i.nonce <= last) reasons.push("replayed-nonce");
         if (i.due < at) reasons.push("expired");
         if (i.amount > this.maxPerInvoice) reasons.push("over-invoice-cap");
+        if (i.amount > this.cosignAbove) reasons.push("needs-owner-cosign");
       }
       return { invoice: i, ok: reasons.length === 0, reasons };
     });

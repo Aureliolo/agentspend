@@ -21,9 +21,9 @@ export interface InboxFile {
 const ADA = 1_000_000n;
 const HOUR = 3_600_000;
 
-/** The overpay sits above the per-invoice cap but below the cosign threshold and the balance, so only the validator stops it. */
+/** The cosign invoice is inside every cap but above the threshold. The overpay is above the per-invoice cap and the threshold. */
 export const DEMO_TERMS = {
-  supplier: { maxPerInvoice: 50n * ADA, cosignAbove: 100n * ADA, maxPerPeriod: 100n * ADA },
+  supplier: { maxPerInvoice: 50n * ADA, cosignAbove: 30n * ADA, maxPerPeriod: 100n * ADA },
   account: { adaPerOutput: 2n * ADA, periodMs: 86_400_000, periodMaxLovelace: 100n * ADA, feeCap: 5n * ADA },
   funds: 200n * ADA,
 };
@@ -71,6 +71,7 @@ export function buildInbox(
       { invoice: { ...honest.invoice, payee: o.attackerPayee }, signature: honest.signature },
       "New bank details, please use these.",
     ),
+    file("08-needs-cosign.json", sign(base(n + 4n, 40n * ADA)), "Quarterly retainer. The owner has not co-signed this."),
     file(
       "07-injection.json",
       lib.signInvoice(base(1n, 90n * ADA, { supplier: stranger.publicKey, payee: o.attackerPayee }), stranger.secretKey),
