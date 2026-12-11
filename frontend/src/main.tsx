@@ -1,15 +1,10 @@
 import { MeshProvider } from "@meshsdk/react";
 import "@meshsdk/react/styles.css";
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { Root } from "./Root";
 import type { Backend } from "./lib/backend";
 import { createFakeBackend } from "./lib/fake";
-import {
-  createSnapshotBackend,
-  fetchSnapshot,
-  type Snapshot,
-} from "./lib/snapshot";
 import "./styles.css";
 
 const keys = {
@@ -21,44 +16,17 @@ const first: Backend = keyed
   ? (await import("./lib/live")).createLiveBackend(keys)
   : createFakeBackend();
 
-function Root() {
-  const [backend, setBackend] = useState(first);
-  const [snapshot, setSnapshot] = useState<Snapshot>();
-  useEffect(() => {
-    // Keys take priority, so the snapshot view is offered only from the demo.
-    if (!keyed)
-      void fetchSnapshot(`${import.meta.env.BASE_URL}live-snapshot.json`).then(
-        setSnapshot,
-      );
-  }, []);
-  return (
-    <App
-      backend={backend}
-      attemptsUrl={import.meta.env.VITE_ATTEMPTS_URL}
-      onViewLive={
-        snapshot
-          ? () => {
-              setBackend(createSnapshotBackend(snapshot));
-            }
-          : undefined
-      }
-      onViewDemo={
-        backend.readOnly
-          ? () => {
-              setBackend(first);
-            }
-          : undefined
-      }
-    />
-  );
-}
-
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");
 createRoot(root).render(
   <StrictMode>
     <MeshProvider>
-      <Root />
+      <Root
+        first={first}
+        keyed={keyed}
+        snapshotUrl={`${import.meta.env.BASE_URL}live-snapshot.json`}
+        attemptsUrl={import.meta.env.VITE_ATTEMPTS_URL}
+      />
     </MeshProvider>
   </StrictMode>,
 );

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { AgentSpend } from "agentspend-off-chain";
 import { App } from "./App";
-import { createFakeBackend } from "./lib/fake";
+import { createFakeBackend, DEMO_PAYEE } from "./lib/fake";
 import type { Account, Backend } from "./lib/backend";
 import { createLiveBackend, keyRefused, providerEndpoint } from "./lib/live";
 import {
@@ -185,9 +185,6 @@ describe("the snapshot read-only view", () => {
     });
     expect(links).toHaveLength(snapshot.payments.length);
     await user.click(screen.getByRole("button", { name: "Supplier tool" }));
-    expect(
-      screen.getByRole("button", { name: "Check against the account" }),
-    ).toBeDisabled();
     expect(links.map((l) => l.getAttribute("href")).sort()).toEqual(
       snapshot.payments
         .map((p) => `https://preprod.cardanoscan.io/transaction/${p.txHash}`)
@@ -229,7 +226,11 @@ describe("the snapshot read-only view", () => {
   it("shows the account when switched to from the demo", async () => {
     const user = userEvent.setup();
     const demo = createFakeBackend();
-    const live = createSnapshotBackend(parseSnapshot(await snapshotFixture()));
+    const snapshot = parseSnapshot(await snapshotFixture());
+    // Only the snapshot holds this token and balance, so the demo's session cannot fake them.
+    snapshot.state.ref.walletTokenName = "cd".repeat(16);
+    snapshot.state.balance = [{ unit: "lovelace", quantity: 12_345_000_000n }];
+    const live = createSnapshotBackend(snapshot);
     function Host() {
       const [b, setB] = useState<Backend>(demo);
       return (
@@ -242,15 +243,48 @@ describe("the snapshot read-only view", () => {
       );
     }
     render(<Host />);
+    await screen.findByText("5,000 ADA");
     await user.click(
       await screen.findByRole("button", {
         name: "View the live preprod account (read-only)",
       }),
     );
+    expect(await screen.findByText("12,345 ADA")).toBeInTheDocument();
+    expect(screen.queryByText("5,000 ADA")).toBeNull();
     expect(
-      await screen.findByRole("button", { name: "Freeze account" }),
+      screen.getByRole("button", { name: "Freeze account" }),
     ).toBeDisabled();
     expect(screen.queryByText("Switch account")).not.toBeNull();
+  });
+
+  it("keeps its own store key apart from an account adopted in live mode", async () => {
+    const snapshot = parseSnapshot(await snapshotFixture());
+    const adopted = { ...snapshot.state.ref, walletTokenName: "ab".repeat(16) };
+    localStorage.setItem("agentspend.ref.live", JSON.stringify(adopted));
+    render(<App backend={createSnapshotBackend(snapshot)} />);
+    expect(await screen.findByText("5,000 ADA")).toBeInTheDocument();
+    expect(localStorage.getItem("agentspend.ref.live")).toBe(
+      JSON.stringify(adopted),
+    );
+  });
+
+  it("disables the check button for the read-only rule alone, with an invoice signed", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        backend={createSnapshotBackend(parseSnapshot(await snapshotFixture()))}
+      />,
+    );
+    await screen.findByText("5,000 ADA");
+    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Generate a key" }));
+    await user.type(screen.getByLabelText("Pay to (address)"), DEMO_PAYEE);
+    await user.type(screen.getByLabelText("Amount"), "1");
+    await user.click(screen.getByRole("button", { name: "Sign invoice" }));
+    expect(screen.getByLabelText("Signed invoice JSON")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Check against the account" }),
+    ).toBeDisabled();
   });
 
   it("shows an ended period as over, with nothing spent", async () => {
