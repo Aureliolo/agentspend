@@ -2,13 +2,14 @@
 # Part of agentspend. Talks to the off-chain library, never to the on-chain source.
 
 _install:
-    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error >&2; fi
 
 # The off-chain library is a dependency by path: its built types must exist first,
 # and it bundles the blueprint, so the blueprint is built first when it is missing.
+# Both prerequisites send their output to stderr, since stdout carries the MCP protocol.
 _library:
-    @if [ ! -f ../blueprint/plutus.json ]; then just -f ../on-chain/Justfile build; fi
-    @just -f ../off-chain/Justfile build
+    @if [ ! -f ../blueprint/plutus.json ]; then just -f ../on-chain/Justfile build >&2; fi
+    @just -f ../off-chain/Justfile build >&2
 
 # Build the MCP server and demo agent.
 build: _install _library
@@ -30,8 +31,8 @@ setup: _install _library
 inbox: _install _library
     npx tsx src/main.ts inbox
 
-# Run the demo agent over the inbox. "just demo jailbroken" makes it try to pay everything.
-# With no agent/.env it runs on the simulated chain, and "just demo --sim" forces that.
+# Run the demo agent over the inbox. Add "jailbroken" to make it try to pay everything.
+# With no agent/.env it runs on the simulated chain, and "--sim" forces that.
 demo *args: _install _library
     npx tsx src/main.ts demo {{args}}
 
@@ -43,7 +44,7 @@ demo-sim: _install _library
 mcp-sim *args: _install _library
     npx tsx src/main.ts serve --sim {{args}}
 
-# ESLint (strict, type-checked), tsc and Knip.
+# Run ESLint (strict, type-checked), tsc and Knip.
 lint: _install _library
     @npm run --silent lint
 

@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import { createService } from "./service.js";
 /**
  * A funded account on an in-memory ledger with the demo supplier and inbox. The real compiled
  * validators are evaluated when each transaction is built, only the chain around them is simulated.
+ * The inbox is a temp folder, which the caller removes with `close`.
  */
 export async function openSimulated(o: { preflight: boolean }) {
   const ledger = new TestLedger();
@@ -55,5 +57,11 @@ export async function openSimulated(o: { preflight: boolean }) {
     inbox: dir,
     preflight: o.preflight,
   });
-  return { service, files };
+  return {
+    service,
+    files,
+    close: (): void => {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }

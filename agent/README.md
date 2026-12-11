@@ -14,7 +14,7 @@ just -f agent/Justfile demo-sim    # honest and jailbroken runs on a simulated c
 just -f agent/Justfile mcp-sim     # the MCP server on the same simulated chain (add --http --port N for HTTP, which needs AGENT_MCP_TOKEN even here, or --preflight to turn the library check on)
 ```
 
-The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before any script runs. The second run is jailbroken. There the library's transaction builder refuses 05-expired and 08-needs-cosign, and the validator scripts refuse 02, 03, 04, 06 and 07. `mcp-sim` leaves the library check off by default, so a client sees the same split. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. Any other missing setting is reported as one line naming it.
+The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before any script runs. The second run is jailbroken. There the library's transaction builder refuses 05-expired and 08-needs-cosign, and the validator scripts refuse 02, 03, 04, 06 and 07. `mcp-sim` leaves the library check off by default, so a client sees the same split. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. If `AGENT_MODEL` and its key are set, the demo agent is that model, so the invoices and prompts go to its provider even here. A bad or missing setting is reported as one line naming it.
 
 ## Setup for a real chain
 
@@ -34,11 +34,11 @@ just -f agent/Justfile dev                    # stdio
 just -f agent/Justfile dev --http --port 3939 # Streamable HTTP on 127.0.0.1, path /mcp
 ```
 
-HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must carry `Authorization: Bearer <token>`, and only the Host values 127.0.0.1 and localhost are accepted. An HTTPS proxy in front of it must rewrite the Host header to `localhost`. The server logs to stderr and never prints the key.
+HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must carry `Authorization: Bearer <token>`, and only the Host values 127.0.0.1 and localhost are accepted. An HTTPS proxy in front of it must rewrite the Host header to `localhost`. On stdio, stdout carries only protocol messages. The server logs to stderr and never prints the key.
 
 ## Plug it into a client
 
-Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings (`claude_desktop_config.json`, `.cursor/mcp.json`, `~/.gemini/settings.json`). Use the absolute path to this folder.
+Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings (`claude_desktop_config.json`, `.cursor/mcp.json`, `~/.gemini/settings.json`). Use the absolute path to this folder. For the keyless simulated chain, use `"serve", "--sim"` as the last two arguments.
 
 ```json
 {
@@ -79,4 +79,4 @@ Each refusal in the output says who made it. "Refused by the library check" is t
 
 ## Checks
 
-`just -f agent/Justfile build`, `test` and `lint`. The tests run against a fake account typed against the real `agentspend-off-chain` exports. `build` and `lint` build the off-chain library first, since this component imports it by path.
+`just -f agent/Justfile build`, `test` and `lint`. Most tests run against a fake account typed against the real `agentspend-off-chain` exports. `sim.test.ts` runs the real compiled validators on the simulated chain. `build` and `lint` build the off-chain library first, since this component imports it by path.

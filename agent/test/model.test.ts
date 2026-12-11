@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import { resolveModel } from "../src/agent.js";
+import { ConfigError } from "../src/config.js";
 
 it("falls back to the scripted agent without a model or key", async () => {
   expect(await resolveModel({})).toBeUndefined();
@@ -8,6 +9,7 @@ it("falls back to the scripted agent without a model or key", async () => {
 });
 
 it("rejects an unknown provider", async () => {
+  await expect(resolveModel({ AGENT_MODEL: "nope:x" })).rejects.toThrow(ConfigError);
   await expect(resolveModel({ AGENT_MODEL: "nope:x" })).rejects.toThrow("provider:model");
 });
 

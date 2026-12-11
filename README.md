@@ -40,17 +40,17 @@ just test             # on-chain, off-chain, agent and frontend tests, plus the 
 just frontend         # the dashboard on a local port, in demo mode with no keys
 ```
 
-Where each test runs. `just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end test needs Yaci DevKit, which runs on Linux x64 and macOS arm64 only. Without a usable install `just test` ends with a loud notice that the devnet test was skipped. On a supported platform with it installed, the test runs here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
+`just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end tests need Yaci DevKit, which runs on Linux x64 and macOS arm64 only. They are the devnet smoke test and the off-chain devnet test. Without a usable install `just test` ends with a loud notice that they were skipped. On a supported platform with it installed, they run here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
 
 ### Try the dashboard
 
-Run `just frontend` and open the local address it prints. Demo mode needs no keys. Then click through three steps. In **Supplier tool**, sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account, and watch **Agent activity** show the refusal.
+Run `just frontend` and open the local address it prints. Demo mode needs no keys. Then click through three steps. In **Supplier tool**, sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**, and watch **Agent activity** show the refusal.
 
 Demo mode runs the real invoice signing and checking against a simulated chain in the browser. It needs no wallet and no key.
 
 ### Agent demo
 
-No keys needed. This runs the agent on a simulated chain held in memory, with the real compiled validators. It pays the honest invoice, then shows a jailbroken agent being refused on every attack and who refused it:
+No keys needed, and no chain is contacted. This runs the agent on a simulated chain held in memory, with the real compiled validators. It pays the honest invoice, then shows a jailbroken agent being refused on every attack and who refused it:
 
 ```bash
 just -f agent/Justfile demo-sim       # also what "demo" does when there is no agent/.env
@@ -69,7 +69,7 @@ just -f agent/Justfile demo jailbroken
 just -f agent/Justfile dev            # the MCP server on stdio
 ```
 
-With no model key set, a scripted agent makes the same calls. [agent/README.md](agent/README.md) shows how to plug the server into Claude, Cursor, Gemini CLI or a local model.
+With no model key set, a scripted agent makes the same calls. With one set, the model reads the inbox, so the invoices and prompts go to its provider. [agent/README.md](agent/README.md) shows how to plug the server into Claude, Cursor, Gemini CLI or a local model.
 
 ### Devnet end-to-end test
 
@@ -77,7 +77,7 @@ With no model key set, a scripted agent makes the same calls. [agent/README.md](
 just test-integration
 ```
 
-It starts a throwaway Yaci DevKit chain, runs the test and tears it down. Without `yaci-devkit` installed it skips and says so, unless `CARDANO_INIT_REQUIRE_DEVNET=1` is set, which makes it fail. CI runs it on Linux.
+It starts a throwaway Yaci DevKit chain, runs the test and tears it down. It skips and says so when `yaci-devkit` is missing or the platform is unsupported, unless `CARDANO_INIT_REQUIRE_DEVNET=1` is set, which makes it fail. CI runs it on Linux.
 
 ### The gate
 

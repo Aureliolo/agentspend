@@ -4,7 +4,7 @@
 # serving, runs the integration test against it, then ALWAYS tears it down , 
 # the whole round-trip from a single `just test`, with no `just dev` first.
 #
-# Degrades gracefully when yaci-devkit is not installed, so CI without it (and
+# Degrades gracefully when yaci-devkit is missing or does not run on this platform, so CI without it (and
 # the per-tool build/test smoke gate) stays green: the integration test then
 # runs with no devnet and skips itself.
 #

@@ -34,11 +34,11 @@ lint: _install
 mutate: _install
     @npm run --silent mutate
 
-# Show the loaded blueprint and env readiness.
+# Say whether the blueprint is bundled.
 dev: _install
     npm run start
 
-# Open an account: open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>].
+# Open an account: open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>] [--per-output <lovelace>] [--period-ms <ms>] [--period-max <lovelace>] [--fee-cap <lovelace>] [--allow <unit>]...
 open *args: _install
     npx tsx src/cli.ts open {{args}}
 
@@ -54,7 +54,7 @@ fund *args: _install
 supplier-key: _install
     npx tsx src/cli.ts supplier-key
 
-# Sign an invoice: invoice <name> <payee> <amount> <nonce> --key-file <file> [--unit <unit>] [--due <ms>] [--reference <text>].
+# Sign an invoice: invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]. Without --key-file the key is SUPPLIER_SECRET_KEY.
 invoice *args: _install
     @npx tsx src/cli.ts invoice {{args}}
 

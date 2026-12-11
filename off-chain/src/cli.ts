@@ -21,11 +21,12 @@ import type { SignedInvoice } from "./types.js";
 // Command line for an AgentSpend account. The owner is the wallet of MNEMONIC, the
 // agent the wallet of AGENT_MNEMONIC. Accounts are saved under ../deployments.
 //
-//   npx tsx src/cli.ts open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--period-max n] ...
+//   npx tsx src/cli.ts [status]
 //   npx tsx src/cli.ts deploy <name>     (only needed if a reference script is gone: `open` already deploys them)
 //   npx tsx src/cli.ts fund <name> <quantity> [unit]
 //   npx tsx src/cli.ts supplier-key
-//   npx tsx src/cli.ts invoice <name> <payee> <amount> <nonce> [--unit u] [--due ms]
+//   npx tsx src/cli.ts open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [options]
+//   npx tsx src/cli.ts invoice <name> <payee> <amount> <nonce> [--unit u] [--due ms] [--reference text]
 //     the supplier secret key is read from --key-file, else from SUPPLIER_SECRET_KEY
 //   npx tsx src/cli.ts pay <name> <invoice.json>...
 //   npx tsx src/cli.ts state|history|freeze|unfreeze <name>
@@ -78,8 +79,9 @@ async function agentWallet(provider: ReturnType<typeof createProvider>, networkI
 
 const USAGE = [
   "usage:",
+  "  [status]",
   "  supplier-key",
-  "  open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>] [--per-output <lovelace>] [--period-ms <ms>] [--period-max <lovelace>] [--fee-cap <lovelace>] [--allow <unit>]",
+  "  open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>] [--per-output <lovelace>] [--period-ms <ms>] [--period-max <lovelace>] [--fee-cap <lovelace>] [--allow <unit>]...",
   "  deploy <name>",
   "  fund <name> <quantity> [unit]",
   "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
@@ -116,7 +118,9 @@ async function main(): Promise<void> {
     console.log(stringify(newSupplierKey()));
     return;
   }
-  if (name === undefined) throw new Error(USAGE);
+  // The words each command needs after its name, checked before anything connects.
+  const wordsNeeded: Record<string, number> = { open: 1, fund: 1, pay: 1, invoice: 3 };
+  if (name === undefined || rest.length < (wordsNeeded[command] ?? 0)) throw new Error(USAGE);
 
   const c = await connect(name);
   if (command === "open") {
