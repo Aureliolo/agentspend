@@ -6,10 +6,14 @@ import { App } from "./App";
 import { createFakeBackend } from "./lib/fake";
 import "./styles.css";
 
-const key = import.meta.env.VITE_BLOCKFROST_KEY;
-const backend = key
-  ? (await import("./lib/live")).createLiveBackend(key)
-  : createFakeBackend();
+const keys = {
+  blockfrost: import.meta.env.VITE_BLOCKFROST_KEY,
+  demeter: import.meta.env.VITE_DEMETER_API_KEY,
+};
+const backend =
+  keys.blockfrost?.trim() || keys.demeter?.trim()
+    ? (await import("./lib/live")).createLiveBackend(keys)
+    : createFakeBackend();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");

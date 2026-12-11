@@ -156,7 +156,9 @@ export function Onboarding() {
               if (backend.seed) adopt(backend.seed);
             }}
           >
-            Go back to the demo account
+            {backend.mode === "demo"
+              ? "Go back to the demo account"
+              : "Go back to the preprod account"}
           </button>
         </p>
       ) : null}
