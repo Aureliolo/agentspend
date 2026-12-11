@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, useId, type ReactNode } from "react";
 
 export function Field({
   label,
@@ -13,16 +13,37 @@ export function Field({
   wide?: boolean;
   children: ReactNode;
 }) {
+  const id = useId();
   const cls = ["field", wide ? "wide" : "", error ? "invalid" : ""]
     .filter((c) => c !== "")
     .join(" ");
+  const described = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""]
+    .filter((c) => c !== "")
+    .join(" ");
+  // The hint and error sit outside the label, so the field's name stays its label.
+  const control = isValidElement<Record<string, unknown>>(children)
+    ? cloneElement(children, {
+        "aria-invalid": error ? true : undefined,
+        "aria-describedby": described === "" ? undefined : described,
+      })
+    : children;
   return (
-    <label className={cls}>
-      <span className="field-label">{label}</span>
-      {children}
-      {hint ? <span className="field-hint">{hint}</span> : null}
-      {error ? <span className="field-error">{error}</span> : null}
-    </label>
+    <div className={cls}>
+      <label className="field-main">
+        <span className="field-label">{label}</span>
+        {control}
+      </label>
+      {hint ? (
+        <span id={`${id}-hint`} className="field-hint">
+          {hint}
+        </span>
+      ) : null}
+      {error ? (
+        <span id={`${id}-error`} className="field-error">
+          {error}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

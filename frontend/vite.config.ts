@@ -33,7 +33,8 @@ export default defineConfig(({ mode }) => ({
       ),
     },
   },
-  build: { target: "es2022" },
+  // The demo bundle carries all of Mesh and the library in one chunk, and nothing cheap splits it.
+  build: { target: "es2022", chunkSizeWarningLimit: 20_000 },
   // Vite would find these shims only while the page loads, then re-bundle and reload it.
   optimizeDeps: {
     include: [
