@@ -37,6 +37,10 @@ test-frontend:
     @echo '{{BOLD + CYAN}}▶ frontend · testing · Vitest{{NORMAL}}'
     @just -f frontend/Justfile test
 
+test-frontend-smoke:
+    @echo '{{BOLD + CYAN}}▶ frontend · browser smoke test · Playwright{{NORMAL}}'
+    @just -f frontend/Justfile smoke
+
 # The one command that runs the dashboard (demo mode without a key in frontend/.env).
 frontend:
     @just -f frontend/Justfile dev
@@ -53,7 +57,7 @@ build: build-on-chain build-off-chain build-frontend
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-frontend test-integration
+test: build-on-chain test-on-chain test-off-chain test-frontend test-frontend-smoke test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:

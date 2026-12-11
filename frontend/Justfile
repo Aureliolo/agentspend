@@ -18,6 +18,12 @@ build: _install _library
 test: _install _library
     @npm run --silent test
 
+# Loads the production build in headless Chromium and walks the demo journey.
+smoke: _install _library
+    @npm run --silent build
+    @npx playwright install chromium
+    @npm run --silent smoke
+
 lint: _install _library
     @npm run --silent lint
     @npx knip

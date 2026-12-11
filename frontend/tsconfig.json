@@ -18,5 +18,11 @@
     "noEmit": true,
     "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"]
   },
-  "include": ["src", "vite.config.ts", "eslint.config.js"]
+  "include": [
+    "src",
+    "smoke",
+    "vite.config.ts",
+    "vitest.smoke.config.ts",
+    "eslint.config.js"
+  ]
 }
