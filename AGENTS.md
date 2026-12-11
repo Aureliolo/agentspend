@@ -50,7 +50,7 @@ just clean    # Remove build artifacts (and blueprint/plutus.json)
 just gate     # What CI runs: build, test, lint for every component, then the exact-clone check
 just frontend # Start the dashboard (demo mode needs no keys)
 ```
-`build`, `test`, `clean` and `gate` are the aggregated targets. They terminate and compose. `frontend` is a root shortcut for the dashboard's dev server and is not aggregated. Long-running or interactive modes live per component and are **not** aggregated. Discover and run them directly:
+`build`, `test`, `clean` and `gate` are the aggregated targets. They terminate and compose. `frontend` is a root shortcut that builds and serves the dashboard and is not aggregated. Long-running or interactive modes live per component and are **not** aggregated. Discover and run them directly:
 
 ```bash
 just -f <dir>/Justfile --list     # see a component's targets

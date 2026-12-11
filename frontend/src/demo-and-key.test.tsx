@@ -78,7 +78,12 @@ describe("the supplier secret key", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(screen.getByText(pub)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("link", { name: "Download key file" }));
+    // jsdom cannot follow a download link, so stop the click there.
+    const download = screen.getByRole("link", { name: "Download key file" });
+    download.addEventListener("click", (e) => {
+      e.preventDefault();
+    });
+    await user.click(download);
     await user.click(
       screen.getByRole("button", { name: "Generate a new key" }),
     );

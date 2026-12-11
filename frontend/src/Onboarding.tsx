@@ -13,7 +13,7 @@ import {
   type SupplierRow,
 } from "./SupplierEditor";
 import { message, useKept, useSession } from "./session";
-import { Card, Field } from "./ui";
+import { AMOUNT_ERROR, Card, Field } from "./ui";
 
 const DAY_MS = 86_400_000;
 
@@ -26,8 +26,6 @@ interface Form {
   assets: string;
   funds: string;
 }
-
-const AMOUNT_ERROR = "Enter a number in ADA, such as 2.5";
 
 function demoRow(): SupplierRow {
   const [first] = DEMO_SUPPLIERS;

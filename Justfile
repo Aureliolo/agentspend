@@ -52,8 +52,8 @@ test-frontend-smoke:
     @echo '{{BOLD + CYAN}}▶ frontend · browser smoke test · Playwright{{NORMAL}}'
     @just -f frontend/Justfile smoke
 
-# The one command that runs the dashboard (demo mode without a key in frontend/.env).
-# For hot reload while editing it, run: just -f frontend/Justfile dev
+# For hot reload while editing, run: just -f frontend/Justfile dev
+# Build and serve the dashboard, in demo mode without a key in frontend/.env.
 frontend:
     @just -f frontend/Justfile serve
 

@@ -33,7 +33,8 @@ export default defineConfig(({ mode }) => ({
       ),
     },
   },
-  build: { target: "es2022" },
+  // The Cardano libraries ship as one large chunk, so the default 500 kB warning is always on.
+  build: { target: "es2022", chunkSizeWarningLimit: 20_000 },
   // Vite would find these shims only while the page loads, then re-bundle and reload it.
   optimizeDeps: {
     include: [
