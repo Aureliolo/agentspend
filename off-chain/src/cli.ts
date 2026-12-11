@@ -22,7 +22,7 @@ import type { SignedInvoice } from "./types.js";
 // agent the wallet of AGENT_MNEMONIC. Accounts are saved under ../deployments.
 //
 //   npx tsx src/cli.ts open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--period-max n] ...
-//   npx tsx src/cli.ts deploy <name>
+//   npx tsx src/cli.ts deploy <name>     (only needed if a reference script is gone: `open` already deploys them)
 //   npx tsx src/cli.ts fund <name> <quantity> [unit]
 //   npx tsx src/cli.ts supplier-key
 //   npx tsx src/cli.ts invoice <name> <payee> <amount> <nonce> [--unit u] [--due ms]

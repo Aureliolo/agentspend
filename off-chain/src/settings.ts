@@ -235,7 +235,7 @@ export class ProtocolSettings {
     if (utxo === undefined) {
       throw new Error(
         `Settings UTxO not found at ${this.ref.address}. ` +
-          "Launch it first (`just settings-init`).",
+          "It is launched when an account is opened (`just open`).",
       );
     }
     return { utxo, ...decodeSettings(inlineDatum(utxo)) };

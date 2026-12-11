@@ -165,7 +165,9 @@ repeats the step for any script whose UTxO is gone.
 
 The reference UTxOs sit at the address of an always-failing script, so nobody
 can spend them and the reference scripts cannot be taken away. The ada they
-hold (about 2 ADA per KB) stays locked for good. A reference script is public
+hold stays locked for good. Each output must carry the ledger's min-UTxO, which
+is 4,310 lovelace per byte of the output, script included. That is about
+4.3 ADA per KB, so opening an account locks about 87.6 ADA on the test ledger. A reference script is public
 data, so this gives away nothing. The account's mint seed is a UTxO of its
 own, made just before the deploy transactions so that they never spend it.
 
