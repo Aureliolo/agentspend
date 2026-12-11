@@ -30,8 +30,6 @@ jobs:
         with:
           node-version: 24
 
-      - uses: actions/configure-pages@v6
-
       - name: Install aiken and just
         run: |
           mkdir -p "$HOME/.local/bin"
@@ -54,7 +52,7 @@ jobs:
 
       - name: Build the dashboard under the Pages path
         run: |
-          just -f frontend/Justfile _library
+          just _library
           npm run build -- --base /agentspend/
         working-directory: frontend
 
