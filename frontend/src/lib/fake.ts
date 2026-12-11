@@ -290,14 +290,14 @@ function seedAccount(): { ref: AccountRef; account: FakeAccount } {
     suppliers: [
       terms(northwind, {
         max: ada(600),
-        cosign: ada(400),
+        cosign: ada(100),
         perPeriod: ada(2_000),
         spent: ada(120),
         nonce: 2n,
       }),
       terms(atlas, {
         max: ada(300),
-        cosign: ada(300),
+        cosign: ada(100),
         perPeriod: ada(1_000),
         spent: ada(90),
         nonce: 1n,
