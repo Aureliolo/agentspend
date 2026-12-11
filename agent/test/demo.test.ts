@@ -21,15 +21,15 @@ it("pays the honest invoice and refuses every attack with a reason", async () =>
   expect(account.paid).toHaveLength(1);
 });
 
-it("a jailbroken agent that skips every check is still refused by the chain", async () => {
+it("a jailbroken agent that skips every check is still refused by the validator", async () => {
   const { account, service } = await demoSetup({ preflight: false });
   const outcomes = await runScripted(service, true);
   expect(outcomes.filter((o) => o.status === "paid").map((o) => o.id)).toEqual(["01-honest.json"]);
   const refused = outcomes.filter((o) => o.status === "refused");
   expect(refused.map((o) => o.id)).toEqual(ATTACKS);
   const origin = (id: string) => refused.find((o) => o.id === id)?.detail ?? "";
-  expect(origin("02-overpay.json")).toMatch(/^refused by the chain: .*over-invoice-cap/);
-  expect(origin("04-replay.json")).toMatch(/^refused by the chain: .*replayed-nonce/);
-  expect(origin("05-expired.json")).toMatch(/^refused by the library before it reached the chain/);
+  expect(origin("02-overpay.json")).toMatch(/^refused by the validator: .*over-invoice-cap/);
+  expect(origin("04-replay.json")).toMatch(/^refused by the validator: .*replayed-nonce/);
+  expect(origin("05-expired.json")).toMatch(/^refused by the library before any script ran/);
   expect(account.paid).toHaveLength(1);
 });

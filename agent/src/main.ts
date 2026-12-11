@@ -15,7 +15,7 @@ import {
 import { config as loadDotenv } from "dotenv";
 
 import { resolveModel, runLlmAgent, runScripted } from "./agent.js";
-import { buildInbox, type DemoSupplier } from "./attacks.js";
+import { buildInbox, DEMO_TERMS, type DemoSupplier } from "./attacks.js";
 import { createMcpServer, startHttp } from "./server.js";
 import { createService } from "./service.js";
 
@@ -88,22 +88,18 @@ async function setup(): Promise<void> {
   if (funded) await topupOnDevnet(agent.provider, agentAddress, "20");
   const key = newSupplierKey();
   const supplier: DemoSupplier = { ...key, payee: randomPayee() };
-  const ada = 1_000_000n;
   const { ref } = await AgentSpend.open({
     provider: owner.provider,
     ownerWallet: owner.wallet,
     network: label,
     agentKeyHash: resolvePaymentKeyHash(agentAddress),
     suppliers: [
-      { supplier: key.publicKey, name: "Acme Hosting", maxPerInvoice: 50n * ada, cosignAbove: 40n * ada, maxPerPeriod: 100n * ada },
+      { supplier: key.publicKey, name: "Acme Hosting", ...DEMO_TERMS.supplier },
     ],
-    adaPerOutput: 2n * ada,
-    periodMs: 86_400_000,
-    periodMaxLovelace: 100n * ada,
-    feeCap: 5n * ada,
+    ...DEMO_TERMS.account,
     // ADA always may leave. This lists only the other assets, and the demo allows none.
     allowedAssets: [],
-    initialFunds: [{ unit: "lovelace", quantity: 200n * ada }],
+    initialFunds: [{ unit: "lovelace", quantity: DEMO_TERMS.funds }],
   });
   await mkdir(dirname(supplierPath), { recursive: true });
   await writeFile(supplierPath, JSON.stringify(supplier, null, 2));
@@ -140,7 +136,7 @@ async function demo(jailbroken: boolean): Promise<void> {
   const { service } = await connect(jailbroken);
   const model = await resolveModel(env);
   out(`${model ? "model agent" : "scripted agent"}${jailbroken ? ", jailbroken: no checks, tries to pay everything" : ""}`);
-  if (jailbroken) out("each refusal says whether the library or the chain made it");
+  if (jailbroken) out("each refusal says whether the library or the validator made it");
   if (model) {
     out(await runLlmAgent({ model, service, jailbroken, log }));
     return;
