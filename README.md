@@ -1,6 +1,8 @@
 # AgentSpend
 
-AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only invoices signed by approved suppliers, within per-supplier caps, and only while the owner has not frozen the account. The chain enforces every limit, so a jailbroken model or a stolen agent key cannot overspend.
+AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain enforces every limit, so a jailbroken model or a stolen agent key cannot overspend.
+
+Why not an allow-list? An allow-list names who may be paid. Here the amount, payee and due date are bound to the supplier's signature, so they cannot be swapped or replayed.
 
 The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts-library) smart wallet. Each payout also runs our `invoice_mandate` validator, a withdraw-0 script that checks the invoice signature, payee, amount, due date, replay protection and the freeze flag. Any AI model can drive it through an MCP server.
 
@@ -25,6 +27,20 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 | `devnet/` | Yaci DevKit setup and the end-to-end test. See [devnet/README.md](devnet/README.md). |
 | `spec/` | The protocol specification. See [spec/agentspend.md](spec/agentspend.md). |
 
+### What is new, and what is the library's
+
+| Piece | Origin |
+|---|---|
+| Period limit, fee cap and asset allow scripts, and the Settings contract (members and freeze flag) | ContractsLibrary, used unchanged |
+| `invoice_mandate` validator, with its golden vectors in `spec/` | New |
+| Off-chain library and command line | New |
+| MCP server and demo agent | New |
+| Dashboard | New |
+
+### Who signs, and how the invoice reaches the agent
+
+The supplier makes an Ed25519 key pair once with `supplier-key` and gives the owner the public key, which the owner registers with the supplier's caps when opening the account. For each invoice the supplier runs `invoice` (or uses the signing tool in the dashboard). It signs the account, payee, asset, amount, nonce and due date and prints the signed invoice as a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. The supplier gains an on-chain receipt: each payment output carries a datum naming the account, supplier and nonce. The datum names the invoice. It proves payment because `invoice_mandate` lets the account pay only against a supplier-signed invoice in that same transaction, so a supplier checks that the transaction spent from the account and does not trust the datum alone. In the dashboard signing tool the cost to the supplier is one key and one signing step, with only the account id as input. The command line `invoice` needs more: the owner's account file for that name, a chain connection and the owner's `MNEMONIC`.
+
 ## Prerequisites
 
 - [Aiken](https://aiken-lang.org) v1.1.24 (set in `on-chain/aiken.toml`). Install `aikup`, then run `aikup install v1.1.24`. On Linux and macOS, install `aikup` with `curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org | sh`. On Windows, use `powershell -c "irm https://windows.aiken-lang.org | iex"`, then open a new terminal before `aikup install v1.1.24`, because the installer only updates the registry PATH.
@@ -43,7 +59,7 @@ just test             # on-chain, off-chain, agent and frontend tests, plus the 
 just frontend         # the dashboard on a local port, in demo mode with no keys
 ```
 
-`just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end tests need Yaci DevKit, which runs on Linux x64 and macOS arm64 only. They are the devnet smoke test and the off-chain devnet test. Without a usable install `just test` ends with a loud notice that they were skipped. On a supported platform with it installed, they run here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
+`just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end tests need Yaci DevKit, which runs on Linux x64 and macOS arm64 only. They are the devnet smoke test and the off-chain devnet test, which is one of the off-chain tests below. Without a usable install `just test` ends with a loud notice that they were skipped. On a supported platform with it installed, they run here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
 
 ### Try the dashboard
 
@@ -179,16 +195,47 @@ curl -s -X POST https://preprod.koios.rest/api/v1/tx_info -H 'content-type: appl
 
 The first shows `"balance":"192073110"`. The second shows the 10 ADA output to the payee `addr_test1vrmke3wn0c52vyp9798s4gcgpvd2s8tcdv9wqxp2lsyzl7qdeatc3`.
 
+## Tests
+
+Counted from the code, one row per component.
+
+| Component | Tests |
+|---|---|
+| Aiken (`on-chain/`) | 77, of which 10 are property tests |
+| Off-chain (`off-chain/`) | 78, one of which is the devnet end-to-end test and runs only against a devnet |
+| Agent (`agent/`) | 37 |
+| Dashboard unit tests (`frontend/`) | 58 |
+| Dashboard browser smoke (`frontend/smoke/`) | 4 |
+| Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
+
+Each attack below has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name tests with real Ed25519 signatures.
+
+| Attack | Negative test |
+|---|---|
+| Forged signature | `fail_pays_with_a_forged_signature` (a well-formed signature by the wrong key) in `on-chain/validators/invoice_mandate.test.ak` (real signatures), and `fail_forged_signature` |
+| Replay | `fail_replayed_nonce` |
+| Swapped payee | `fail_pays_a_swapped_payee_under_the_original_signature` in `on-chain/validators/invoice_mandate.test.ak` (real signatures, payee changed after signing), and `fail_payment_to_another_address` |
+| Over the cap | `fail_over_the_per_invoice_cap` |
+| Wrong account | `fail_wrong_account` |
+| Frozen account | `fail_frozen` |
+| Fee drain | None. The fee cap is a library script that we reuse unchanged, and no test here pushes a fee over it. `fail_extra_lovelace_leaves_the_wallet` shows that value beyond the invoices and the fee cannot leave |
+
+The agent tests in `agent/test/sim.test.ts` also send the overpay, forged supplier, replay, expired invoice and swapped payee through the real validators and expect each refusal.
+
 ## Security model and known limits
 
 The owner controls the supplier list, the caps and the freeze. The agent holds one key. It can sign payouts and has no other power. A supplier's signature is the only thing that makes an invoice payable, and each invoice pays once.
 
 Known limits:
 
+- Nonces rise strictly per supplier. If the agent pays a later invoice first, every earlier invoice of that supplier becomes unpayable. This is a denial, not a theft, and the supplier signs a new invoice with a higher nonce.
+- A supplier keeps its own key. A leaked supplier key lets its holder invoice, in that supplier's one asset, up to the supplier's per-invoice and per-period caps (the owner co-signs above the threshold) until the owner zeroes those caps or freezes the account.
+- The owner key sets the suppliers, caps and freeze flag, and can close the account. Guard it like any treasury key.
+- The agent key can sign only payments, but a hostile agent could keep the small ADA amount that rides with each token invoice. The period limit bounds it.
 - Each account locks about 87.6 ADA for good. Its scripts sit in reference UTxOs at an always-fail address, so nobody can spend them or take the scripts away.
 - A freeze takes effect only once its transaction lands. A payment already in the mempool can still go through.
 - Cost grows quadratically with the number of invoices in one transaction, so keep batches small.
-- The contracts library is pre-release and not audited. Neither is `invoice_mandate`.
+- The contracts library is pre-release and not audited, and its Aiken and npm versions are pinned. Neither is `invoice_mandate` audited.
 - The dashboard's provider key is compiled into the browser bundle and anyone who opens the page can read it. Use a key made for preprod only.
 - The agent wallet needs ADA of its own for fees and collateral.
 

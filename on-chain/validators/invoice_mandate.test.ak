@@ -3,8 +3,7 @@ use agentspend/fixtures.{
   pay_tx, start_value, supplier_a, wallet_hash, wallet_output,
   with_continuation_state, with_continuation_value,
 }
-use agentspend/types.{Action, Manage, MandateState, Pay, SignedInvoice}
-use aiken/primitive/bytearray
+use agentspend/types.{Action, Invoice, Manage, MandateState, Pay, SignedInvoice}
 use cardano/address.{Script}
 use cardano/certificate.{Certificate, RegisterCredential, UnregisterCredential}
 use cardano/transaction.{InlineDatum, Input, Output, Transaction, placeholder}
@@ -13,6 +12,10 @@ use helpers.{
   mock_output_reference, test_settings_policy, test_settings_token_name,
 }
 use invoice_mandate
+
+// A well-formed 64-byte signature over the same invoice, made with another key.
+const wrong_key_signature =
+  #"88d34c51578f6190b3d83bcdf052de753ebf3f11ae7f2ea5cf29607855cbe605b03d320dddc290e680d48045e2d6b3652adca9d76d8c7669a50b6b82e4bc360e"
 
 const real_signature =
   #"2362735a10e8f88e40d27aedf47c603fc20a3f38d19390d0b2a95239ad89b67bf4bf68455b82db0fcc9e5599f10dd3aa879203f6f99115b26280cb1bff08970f"
@@ -55,7 +58,21 @@ test pays_a_really_signed_invoice() {
 }
 
 test fail_pays_with_a_forged_signature() fail {
-  let invoice = real_invoice(bytearray.push(real_signature, 0))
+  let invoice = real_invoice(wrong_key_signature)
+  withdraw(Pay { invoices: [invoice] }, pay_tx([invoice], base_state()))
+}
+
+test fail_pays_a_swapped_payee_under_the_original_signature() fail {
+  let signed = ada_invoice(supplier_a, 11, 1_000_000)
+  let invoice = SignedInvoice {
+    invoice: Invoice {
+      ..signed,
+      payee: address.from_verification_key(
+        #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      ),
+    },
+    signature: real_signature,
+  }
   withdraw(Pay { invoices: [invoice] }, pay_tx([invoice], base_state()))
 }
 
