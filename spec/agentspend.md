@@ -204,9 +204,10 @@ a later invoice is paid first, every earlier invoice of that supplier becomes
 unpayable. That is a denial, not a theft: the supplier signs a new one. The
 owner key sets suppliers, caps and the freeze, and the contracts library is
 pre-release and not audited, as is `invoice_mandate`. The off-chain history
-lists receipt-shaped datums without reading redeemers, so a hostile agent can
-add a listed output for an invoice it did not pay. Suppliers check the Pay
-redeemer instead.
+lists a receipt only when the transaction's Pay redeemer holds the same
+invoice (account, supplier, nonce, payee, asset and amount). A receipt-shaped
+output without a matching Pay is dropped from the list, not shown as
+unverified. Suppliers still check the Pay redeemer themselves.
 
 ## Encoding
 

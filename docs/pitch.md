@@ -35,7 +35,7 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 - The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account
 - The supplier signs payee, amount, nonce and due date. The dashboard tool needs only the account id. The `invoice` command also needs the owner's account file, a chain connection and `MNEMONIC`
 - The signed JSON file reaches the agent through an inbox, a folder or an https address
-- Each payment carries a receipt datum naming the invoice. The datum alone is not proof. A supplier checks its invoice is in the Pay redeemer of a transaction that spent from the account, and that its payee got the full amount
+- Each payment carries a receipt datum naming the invoice. The datum alone is not proof, so the history lists a receipt only when the same transaction's Pay redeemer names that invoice. A supplier should check the same, and that its payee got the full amount
 - In the dashboard the price is one key and one signing step
 
 ---
