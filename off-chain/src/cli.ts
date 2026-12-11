@@ -76,6 +76,20 @@ async function agentWallet(provider: ReturnType<typeof createProvider>, networkI
   return wallet;
 }
 
+const USAGE = [
+  "usage:",
+  "  supplier-key",
+  "  open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>] [--per-output <lovelace>] [--period-ms <ms>] [--period-max <lovelace>] [--fee-cap <lovelace>] [--allow <unit>]",
+  "  deploy <name>",
+  "  fund <name> <quantity> [unit]",
+  "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
+  "  pay <name> <invoiceFile>...",
+  "  state <name>",
+  "  history <name>",
+  "  freeze <name>",
+  "  unfreeze <name>",
+].join("\n");
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -102,7 +116,7 @@ async function main(): Promise<void> {
     console.log(stringify(newSupplierKey()));
     return;
   }
-  if (name === undefined) throw new Error(`usage: ${command} <name> ...`);
+  if (name === undefined) throw new Error(USAGE);
 
   const c = await connect(name);
   if (command === "open") {
@@ -157,7 +171,7 @@ async function main(): Promise<void> {
       const [payee, amount, nonce] = rest;
       const secretKey = (values["key-file"] === undefined ? process.env.SUPPLIER_SECRET_KEY : readFileSync(values["key-file"], "utf-8")) ?? "";
       if (!secretKey.trim() || !payee || !amount || !nonce) {
-        throw new Error("usage: invoice <name> <payee> <amount> <nonce>, with the key in --key-file or SUPPLIER_SECRET_KEY");
+        throw new Error(`${USAGE}\n\ninvoice needs the supplier secret key in --key-file or SUPPLIER_SECRET_KEY`);
       }
       const unit = values.unit;
       const signed = signInvoice(

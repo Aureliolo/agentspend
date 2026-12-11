@@ -22,15 +22,14 @@ LOG=".yaci-devnet.log"
 # PID it names.
 YACI_PIDFILE="$HOME/.yaci-cli/yaci-cli.pid"
 
-if ! command -v yaci-devkit >/dev/null 2>&1; then
+if ! reason="$(sh scripts/yaci-usable.sh)"; then
   if [ -n "${CARDANO_INIT_REQUIRE_DEVNET:-}" ]; then
-    echo "✗ yaci-devkit is not installed, but CARDANO_INIT_REQUIRE_DEVNET is set."
-    echo "  Install it: npm install -g @bloxbean/yaci-devkit"
+    echo "✗ No usable Yaci DevKit, but CARDANO_INIT_REQUIRE_DEVNET is set."
+    echo "  $reason"
     exit 1
   fi
-  echo "• yaci-devkit not installed, running the test without a devnet (it will skip)."
-  echo "  Install it for the full integration test:"
-  echo "  npm install -g @bloxbean/yaci-devkit"
+  echo "• No usable Yaci DevKit, running the test without a devnet (it will skip)."
+  echo "  $reason"
   exec node integration.test.mjs
 fi
 

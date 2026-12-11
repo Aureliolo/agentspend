@@ -12,9 +12,11 @@ _library:
     @if [ ! -f ../blueprint/plutus.json ]; then just -f ../on-chain/Justfile build; fi
     @if [ ! -f ../off-chain/dist/index.js ] || [ -n "$(find ../off-chain/src ../blueprint -type f -newer ../off-chain/dist/index.js | head -n 1)" ]; then just -f ../off-chain/Justfile build; fi
 
+# Build the dashboard.
 build: _install _library
     @npm run --silent build
 
+# Run the dashboard unit tests.
 test: _install _library
     @npm run --silent test
 
@@ -24,12 +26,15 @@ smoke: _install _library
     @npx playwright install chromium
     @npm run --silent smoke
 
+# Run ESLint, tsc and Knip.
 lint: _install _library
     @npm run --silent lint
     @npx knip
 
+# Run the dashboard on a local port (demo mode without a key).
 dev: _install _library
     npm run dev
 
+# Remove node_modules and dist.
 clean:
     @rm -rf node_modules dist

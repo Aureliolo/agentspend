@@ -7,36 +7,47 @@
 # such a mode. Run one directly, e.g. `just -f <dir>/Justfile dev`. List a
 # component's targets with `just -f <dir>/Justfile --list`. See README.md.
 
+# List the recipes.
 default:
     @just --list
 
 # --- On-chain (Aiken) ---
+
+# Build the Aiken validators and write blueprint/plutus.json.
 build-on-chain:
     @echo '{{BOLD + CYAN}}▶ on-chain · building · Aiken{{NORMAL}}'
     @just -f on-chain/Justfile build
 
+# Run the Aiken tests.
 test-on-chain:
     @echo '{{BOLD + CYAN}}▶ on-chain · testing · Aiken{{NORMAL}}'
     @just -f on-chain/Justfile test
 
 # --- Off-chain (MeshJS) ---
+
+# Build the MeshJS library.
 build-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · building · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile build
 
+# Run the off-chain tests.
 test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test
 
 # --- Frontend (dashboard) ---
+
+# Build the dashboard.
 build-frontend:
     @echo '{{BOLD + CYAN}}▶ frontend · building · Vite{{NORMAL}}'
     @just -f frontend/Justfile build
 
+# Run the dashboard unit tests.
 test-frontend:
     @echo '{{BOLD + CYAN}}▶ frontend · testing · Vitest{{NORMAL}}'
     @just -f frontend/Justfile test
 
+# Walk the dashboard demo journey in headless Chromium.
 test-frontend-smoke:
     @echo '{{BOLD + CYAN}}▶ frontend · browser smoke test · Playwright{{NORMAL}}'
     @just -f frontend/Justfile smoke
@@ -46,47 +57,54 @@ frontend:
     @just -f frontend/Justfile dev
 
 # --- Agent (MCP server and demo agent) ---
+
+# Build the MCP server and demo agent.
 build-agent:
     @echo '{{BOLD + CYAN}}▶ agent · building · MCP server{{NORMAL}}'
     @just -f agent/Justfile build
 
+# Run the MCP server and demo agent tests.
 test-agent:
     @echo '{{BOLD + CYAN}}▶ agent · testing · MCP server{{NORMAL}}'
     @just -f agent/Justfile test
 
 # --- Devnet (Yaci DevKit) ---
+
+# Run the devnet end-to-end test (needs Yaci DevKit, skips without it).
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
+
+# Build every component, on-chain first so the blueprint exists.
 build: build-on-chain build-off-chain build-agent build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
-# Build the blueprint first (consumers read ../blueprint/plutus.json), then run
-# each component's tests in role order. A fullstack `protocol` component is the
-# blueprint producer, so it builds and tests first.
+# Run every component's tests, the browser smoke test and the devnet test where Yaci DevKit exists.
 test: build-on-chain test-on-chain test-off-chain test-agent test-frontend test-frontend-smoke test-integration
-    @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
+    @if sh devnet/scripts/yaci-usable.sh >/dev/null; then echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'; else echo '{{BOLD + BLACK + BG_YELLOW}}  !  Tests passed, but the devnet end-to-end test was SKIPPED: Yaci DevKit is not usable here  {{NORMAL}}'; sh devnet/scripts/yaci-usable.sh; echo 'Yaci DevKit supports Linux x64 and macOS arm64. CI runs the test on Linux on every push: https://github.com/Aureliolo/agentspend/actions/workflows/ci.yml'; fi
 
-# Lint every component that has a linter, then fail on any new exact clone against
-# the committed baseline. Refresh the baseline on purpose with: just clones-baseline
+# Lint every component that has a linter.
 lint:
     just -f on-chain/Justfile lint
     just -f off-chain/Justfile lint
     just -f agent/Justfile lint
     just -f frontend/Justfile lint
 
+# Fail on any new exact code clone against the committed baseline.
 clones:
     npx --yes jscpd@5.4.3 --kind exact --format typescript,javascript --baseline .jscpd-baseline.json --fail-on-new-clones=0 on-chain off-chain agent devnet
 
+# Accept the current clones as the new baseline.
 clones-baseline:
     npx --yes jscpd@5.4.3 --kind exact --format typescript,javascript --baseline .jscpd-baseline.json --update-baseline on-chain off-chain agent devnet
 
-# What CI runs: build, tests, lint and the clone check for every component.
+# Run what CI runs: build, tests, lint and the clone check.
 gate: build test lint clones
     @echo '{{BOLD + GREEN}}✓ Gate passed{{NORMAL}}'
 
+# Remove build artifacts and the blueprint.
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean

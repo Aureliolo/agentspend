@@ -10,9 +10,11 @@ _library:
     @if [ ! -f ../blueprint/plutus.json ]; then just -f ../on-chain/Justfile build; fi
     @just -f ../off-chain/Justfile build
 
+# Build the MCP server and demo agent.
 build: _install _library
     @npm run --silent build
 
+# Run the agent tests.
 test: _install _library
     @npm run --silent test
 
@@ -45,5 +47,6 @@ mcp-sim *args: _install _library
 lint: _install _library
     @npm run --silent lint
 
+# Remove node_modules and dist.
 clean:
     @rm -rf node_modules dist
