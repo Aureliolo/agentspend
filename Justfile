@@ -83,7 +83,7 @@ build: build-on-chain build-off-chain build-agent build-frontend
 
 # Run every component's tests, the browser smoke test and the devnet test where Yaci DevKit exists.
 test: build-on-chain test-on-chain test-off-chain test-agent test-frontend test-frontend-smoke test-integration
-    @if command -v yaci-devkit >/dev/null 2>&1; then echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'; else echo '{{BOLD + BLACK + BG_YELLOW}}  !  Tests passed, but the devnet end-to-end test was SKIPPED: Yaci DevKit is not installed  {{NORMAL}}'; echo 'It has no Windows build. CI runs it on Linux on every push: https://github.com/Aureliolo/agentspend/actions/workflows/ci.yml'; echo 'To run it here: npm install -g @bloxbean/yaci-devkit, then just test-integration (a persistent devnet: just -f devnet/Justfile dev).'; fi
+    @if sh devnet/scripts/yaci-usable.sh >/dev/null; then echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'; else echo '{{BOLD + BLACK + BG_YELLOW}}  !  Tests passed, but the devnet end-to-end test was SKIPPED: Yaci DevKit is not usable here  {{NORMAL}}'; sh devnet/scripts/yaci-usable.sh; echo 'Yaci DevKit supports Linux x64 and macOS arm64. CI runs the test on Linux on every push: https://github.com/Aureliolo/agentspend/actions/workflows/ci.yml'; fi
 
 # Lint every component that has a linter.
 lint:

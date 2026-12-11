@@ -27,10 +27,10 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 - [Aiken](https://aiken-lang.org) v1.1.24 (set in `on-chain/aiken.toml`)
 - [just](https://just.systems) 1.59.0
-- Node.js 24 or newer (CI runs 24), with npm.
+- Node.js 24.15 or newer on the 24 line, 22.22.2 or newer on the 22 line, or 26 and later (CI runs 24), with npm.
 - A POSIX shell for the Justfile recipes. On Windows, use Git Bash.
 - On Linux, Chromium's system libraries for the browser smoke test: `npx playwright install --with-deps chromium`
-- Yaci DevKit (`npm install -g @bloxbean/yaci-devkit`) for the devnet test and the devnet agent demo. It has no Windows build.
+- Yaci DevKit (`npm install -g @bloxbean/yaci-devkit`) for the devnet test and the devnet agent demo. It runs on Linux x64 and macOS arm64 only.
 
 ## Quick start
 
@@ -40,7 +40,7 @@ just test             # on-chain, off-chain, agent and frontend tests, plus the 
 just frontend         # the dashboard on a local port, in demo mode with no keys
 ```
 
-Where each test runs. `just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end test needs Yaci DevKit, which has no Windows build. Without it `just test` ends with a loud notice that the devnet test was skipped. With it installed the test runs here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
+Where each test runs. `just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end test needs Yaci DevKit, which runs on Linux x64 and macOS arm64 only. Without a usable install `just test` ends with a loud notice that the devnet test was skipped. On a supported platform with it installed, the test runs here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
 
 ### Try the dashboard
 

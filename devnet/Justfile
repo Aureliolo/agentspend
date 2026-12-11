@@ -27,6 +27,7 @@ build:
 
 # Start a throwaway devnet, run the integration test, tear it down.
 test:
+    @sh scripts/yaci-usable.test.sh
     @sh scripts/devnet-test.sh
 
 # Uses the npm-distributed CLI (`npm install -g @bloxbean/yaci-devkit`). If you

@@ -6,7 +6,7 @@
   "type": "module",
   "description": "MCP server and demo AI agent for AgentSpend spending accounts",
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "tsc --noEmit && tsc -p tsconfig.build.json",
