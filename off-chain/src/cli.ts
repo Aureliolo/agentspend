@@ -5,6 +5,7 @@ import { deserializeAddress } from "@meshsdk/core";
 
 import { AgentSpend } from "./account.js";
 import { hasBundledBlueprint } from "./blueprint.js";
+import { formatHistory, formatState } from "./format.js";
 import { newSupplierKey, publicKeyOf, signInvoice } from "./invoice.js";
 import {
   createProvider,
@@ -119,8 +120,8 @@ const USAGE = [
   "  fund <name> <quantity> [unit]",
   "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
   "  pay <name> <invoiceFile>...",
-  "  state <name>",
-  "  history <name>",
+  "  state <name> [--json]",
+  "  history <name> [--json]",
   "  freeze <name>",
   "  unfreeze <name>",
 ].join("\n");
@@ -139,6 +140,7 @@ async function main(): Promise<void> {
       due: { type: "string" },
       reference: { type: "string", default: "" },
       "key-file": { type: "string" },
+      json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -215,11 +217,13 @@ async function main(): Promise<void> {
   if (command === "state" || command === "history") {
     const r = readOnly(name);
     const account = AgentSpend.load(loadRef(r.path), r.provider);
-    console.log(
-      stringify(
-        command === "state" ? withoutScripts(await account.state()) : await account.history(),
-      ),
-    );
+    if (command === "state") {
+      const state = await account.state();
+      console.log(values.json ? stringify(withoutScripts(state)) : formatState(state));
+    } else {
+      const payments = await account.history();
+      console.log(values.json ? stringify(payments) : formatHistory(payments));
+    }
     return;
   }
 
