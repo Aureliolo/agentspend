@@ -44,7 +44,14 @@ Demo mode runs the real invoice signing and checking against a simulated chain i
 
 ### Agent demo
 
-The demo needs an account on a chain. With a local devnet running (`just -f devnet/Justfile dev`), or on preprod once `agent/.env` is filled (see below). On preprod the owner wallet also needs about 300 test ADA:
+No keys needed. This runs the agent on a simulated chain held in memory, with the real compiled validators. It pays the honest invoice, then shows a jailbroken agent being refused on every attack and who refused it:
+
+```bash
+just -f agent/Justfile demo-sim       # also what "demo" does when there is no agent/.env
+just -f agent/Justfile mcp-sim        # the MCP server on the same simulated chain, for any MCP client
+```
+
+For a real chain, use a local devnet (`just -f devnet/Justfile dev`), or preprod once `agent/.env` is filled (see below). On preprod the owner wallet also needs about 300 test ADA:
 
 ```bash
 cp agent/.env.example agent/.env      # set DEMETER_API_KEY, AGENT_MNEMONIC and OWNER_MNEMONIC

@@ -17,6 +17,7 @@ import { config as loadDotenv } from "dotenv";
 import { resolveModel, runLlmAgent, runScripted } from "./agent.js";
 import { buildInbox, DEMO_TERMS, type DemoSupplier } from "./attacks.js";
 import { createMcpServer, startHttp } from "./server.js";
+import { openSimulated } from "./sim.js";
 import { createService } from "./service.js";
 
 const agentDir = resolve(import.meta.dirname, "..");
@@ -25,9 +26,10 @@ const root = resolve(agentDir, "..");
 for (const path of [join(agentDir, ".env"), join(root, ".env")]) loadDotenv({ path, quiet: true });
 
 const env = process.env;
+class ConfigError extends Error {}
 const need = (key: string): string => {
   const v = env[key]?.trim();
-  if (!v) throw new Error(`${key} is not set, see agent/.env.example`);
+  if (!v) throw new ConfigError(`${key} is not set`);
   return v;
 };
 const opt = (key: string): string | undefined => {
@@ -36,7 +38,7 @@ const opt = (key: string): string | undefined => {
 };
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 const requested = opt("CARDANO_NETWORK") ?? "preprod";
-if (!(requested in NETWORK_IDS)) throw new Error("CARDANO_NETWORK must be preview, preprod or mainnet");
+if (!(requested in NETWORK_IDS)) throw new ConfigError("CARDANO_NETWORK must be preview, preprod or mainnet");
 const network = requested as Network;
 const networkId = NETWORK_IDS[network];
 
@@ -53,15 +55,22 @@ function chainEnv(mnemonic: string): AgentEnv {
 }
 
 // A local devnet (INDEXER_URL set) is saved as "devnet", whatever CARDANO_NETWORK says.
-const label = networkName(chainEnv(""));
-const accountPath = opt("AGENTSPEND_ACCOUNT") ?? join(root, "deployments", label, "agentspend-demo.json");
+// Resolved on first use, since the label needs the chain settings that the simulated mode lacks.
+const paths = () => {
+  const label = networkName(chainEnv(""));
+  return {
+    label,
+    accountPath: opt("AGENTSPEND_ACCOUNT") ?? join(root, "deployments", label, "agentspend-demo.json"),
+    supplierPath: join(agentDir, ".demo", label, "supplier.json"),
+  };
+};
 const inboxDir = opt("AGENT_INBOX") ?? join(agentDir, "inbox");
-const supplierPath = join(agentDir, ".demo", label, "supplier.json");
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
 const out = (line: string): void => void process.stdout.write(`${line}\n`);
 const randomPayee = (): string => core.serializeAddress({ pubKeyHash: randomBytes(28).toString("hex") }, networkId);
 
 async function connect(jailbroken = false) {
+  const { label, accountPath } = paths();
   const mnemonic = need("AGENT_MNEMONIC");
   const { wallet, provider } = await createWalletFromEnv(chainEnv(mnemonic));
   const ref = JSON.parse(await readFile(accountPath, "utf8")) as AccountRef;
@@ -79,6 +88,7 @@ async function connect(jailbroken = false) {
 }
 
 async function setup(): Promise<void> {
+  const { label, accountPath, supplierPath } = paths();
   if (existsSync(accountPath)) throw new Error(`${accountPath} exists. Delete it to open a new account.`);
   const agent = await createWalletFromEnv(chainEnv(need("AGENT_MNEMONIC")));
   const owner = await createWalletFromEnv(chainEnv(need("OWNER_MNEMONIC")));
@@ -115,6 +125,7 @@ async function setup(): Promise<void> {
 }
 
 async function inbox(): Promise<void> {
+  const { supplierPath } = paths();
   const { account, ref } = await connect();
   const supplier = JSON.parse(await readFile(supplierPath, "utf8")) as DemoSupplier;
   const terms = (await account.state()).suppliers.find((s) => s.supplier === supplier.publicKey);
@@ -132,20 +143,32 @@ async function inbox(): Promise<void> {
   out(`wrote ${String(files.length)} invoices to ${inboxDir}`);
 }
 
-async function demo(jailbroken: boolean): Promise<void> {
-  const { service } = await connect(jailbroken);
+async function demo(jailbroken: boolean, sim: boolean): Promise<void> {
   const model = await resolveModel(env);
-  out(`${model ? "model agent" : "scripted agent"}${jailbroken ? ", jailbroken: no checks, tries to pay everything" : ""}`);
-  if (jailbroken) out("each refusal says whether the library or the validator made it");
-  if (model) {
-    out(await runLlmAgent({ model, service, jailbroken, log }));
-    return;
-  }
-  for (const o of await runScripted(service, jailbroken)) out(`${o.status.toUpperCase().padEnd(8)}${o.id}  ${o.detail}`);
+  const run = async (jb: boolean): Promise<void> => {
+    const { service } = sim ? await openSimulated({ preflight: !jb }) : await connect(jb);
+    out(`${model ? "model agent" : "scripted agent"}${jb ? ", jailbroken: no checks, tries to pay everything" : ""}`);
+    if (jb) out("each refusal says whether the library or the validator made it");
+    if (model) {
+      out(await runLlmAgent({ model, service, jailbroken: jb, log }));
+      return;
+    }
+    for (const o of await runScripted(service, jb)) out(`${o.status.toUpperCase().padEnd(8)}${o.id}  ${o.detail}`);
+  };
+  if (!sim) return run(jailbroken);
+  out(SIM_NOTICE);
+  // Each run gets a fresh account, so the jailbroken run starts with the honest invoice unpaid.
+  await run(false);
+  out("");
+  await run(true);
 }
 
-async function serve(args: string[]): Promise<void> {
-  const { service } = await connect();
+const SIM_NOTICE =
+  "Simulated chain: the ledger lives in memory and nothing leaves this machine. The scripts that refuse each attack are the real compiled validators.";
+
+async function serve(args: string[], sim: boolean): Promise<void> {
+  const { service } = sim ? await openSimulated({ preflight: true }) : await connect();
+  if (sim) log(SIM_NOTICE);
   if (!args.includes("--http")) {
     const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
     await createMcpServer(service).connect(new StdioServerTransport());
@@ -158,8 +181,17 @@ async function serve(args: string[]): Promise<void> {
 }
 
 const [cmd = "", ...rest] = process.argv.slice(2);
-if (cmd === "serve") await serve(rest);
-else if (cmd === "setup") await setup();
-else if (cmd === "inbox") await inbox();
-else if (cmd === "demo") await demo(rest.includes("jailbroken"));
-else log("usage: main.ts serve [--http [--port N]] | setup | inbox | demo [jailbroken]");
+// With no agent/.env and no mnemonic there is nothing to connect to, so the demo falls back to the simulation.
+const sim =
+  rest.includes("--sim") || (cmd === "demo" && !existsSync(join(agentDir, ".env")) && !opt("AGENT_MNEMONIC"));
+try {
+  if (cmd === "serve") await serve(rest, sim);
+  else if (cmd === "setup") await setup();
+  else if (cmd === "inbox") await inbox();
+  else if (cmd === "demo") await demo(rest.includes("jailbroken"), sim);
+  else log("usage: main.ts serve [--sim] [--http [--port N]] | setup | inbox | demo [--sim] [jailbroken]");
+} catch (e) {
+  if (!(e instanceof ConfigError)) throw e;
+  log(`${e.message}. Set it in agent/.env (copy agent/.env.example), or add --sim to run on a simulated in-memory chain with no keys.`);
+  process.exitCode = 1;
+}

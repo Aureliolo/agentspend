@@ -16,7 +16,7 @@ build: _install _library
 test: _install _library
     @npm run --silent test
 
-# Run the MCP server on stdio. Add "--http" for Streamable HTTP on 127.0.0.1.
+# Run the MCP server on stdio. Add "--http" for Streamable HTTP on 127.0.0.1, "--sim" for a keyless simulated chain.
 dev *args: _install _library
     npx tsx src/main.ts serve {{args}}
 
@@ -29,8 +29,17 @@ inbox: _install _library
     npx tsx src/main.ts inbox
 
 # Run the demo agent over the inbox. "just demo jailbroken" makes it try to pay everything.
-demo mode="": _install _library
-    npx tsx src/main.ts demo {{mode}}
+# With no agent/.env it runs on the simulated chain, and "just demo --sim" forces that.
+demo *args: _install _library
+    npx tsx src/main.ts demo {{args}}
+
+# The demo on an in-memory chain with the real validators, honest and jailbroken. Needs no keys.
+demo-sim: _install _library
+    npx tsx src/main.ts demo --sim
+
+# The MCP server on an in-memory chain, for any MCP client. Needs no keys.
+mcp-sim *args: _install _library
+    npx tsx src/main.ts serve --sim {{args}}
 
 # ESLint (strict, type-checked), tsc and Knip.
 lint: _install _library
