@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
 
 import { config as loadDotenv } from "dotenv";
 import {
@@ -22,6 +22,18 @@ export const refPath = (network: string, name: string) =>
   `../deployments/${network}/${name}.json`;
 
 export function loadRef(path: string): AccountRef {
+  if (!existsSync(path)) {
+    const dir = dirname(path);
+    const names = existsSync(dir)
+      ? readdirSync(dir)
+          .filter((f) => f.endsWith(".json"))
+          .map((f) => f.slice(0, -5))
+          .sort()
+      : [];
+    throw new Error(
+      `No account named ${basename(path, ".json")}. Accounts here: ${names.length === 0 ? "none" : names.join(", ")}.`,
+    );
+  }
   return JSON.parse(readFileSync(path, "utf-8")) as AccountRef;
 }
 

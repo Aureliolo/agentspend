@@ -65,3 +65,9 @@ it.each([
   },
   60_000,
 );
+
+it("--json is refused on a command that does not print JSON", async () => {
+  const out = (await cliRun("freeze", "acct", "--json")) as { stderr: string; code: number };
+  expect(out.code).toBe(1);
+  expect(out.stderr).toMatch(/--json only works with state and history/);
+}, 60_000);

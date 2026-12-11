@@ -5,6 +5,7 @@ import { deserializeAddress } from "@meshsdk/core";
 
 import { AgentSpend } from "./account.js";
 import { hasBundledBlueprint } from "./blueprint.js";
+import { showHistory, showState, stringify } from "./format.js";
 import { newSupplierKey, publicKeyOf, signInvoice } from "./invoice.js";
 import {
   createProvider,
@@ -15,7 +16,6 @@ import {
   refPath,
   saveRef,
   topupOnDevnet,
-  withoutScripts,
 } from "./node.js";
 import type { SignedInvoice } from "./types.js";
 
@@ -32,10 +32,6 @@ import type { SignedInvoice } from "./types.js";
 //     the supplier secret key is read from --key-file, else from SUPPLIER_SECRET_KEY
 //   npx tsx src/cli.ts pay <name> <invoice.json>...
 //   npx tsx src/cli.ts state|history|freeze|unfreeze <name>
-
-const bigintToString = (_key: string, value: unknown) =>
-  typeof value === "bigint" ? value.toString() : value;
-const stringify = (value: unknown) => JSON.stringify(value, bigintToString, 2);
 
 function readInvoice(path: string): SignedInvoice {
   const raw = JSON.parse(readFileSync(path, "utf-8")) as {
@@ -119,8 +115,8 @@ const USAGE = [
   "  fund <name> <quantity> [unit]",
   "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
   "  pay <name> <invoiceFile>...",
-  "  state <name>",
-  "  history <name>",
+  "  state <name> [--json]",
+  "  history <name> [--json]",
   "  freeze <name>",
   "  unfreeze <name>",
 ].join("\n");
@@ -139,6 +135,7 @@ async function main(): Promise<void> {
       due: { type: "string" },
       reference: { type: "string", default: "" },
       "key-file": { type: "string" },
+      json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -177,6 +174,8 @@ async function main(): Promise<void> {
   };
   if (name === undefined || rest.length < (wordsNeeded[command] ?? 0))
     throw new Error(USAGE);
+  if (values.json && command !== "state" && command !== "history")
+    throw new Error(`--json only works with state and history\n${USAGE}`);
 
   // Arguments are checked before anything connects, so a typo never reads as a missing key.
   const suppliers =
@@ -215,11 +214,13 @@ async function main(): Promise<void> {
   if (command === "state" || command === "history") {
     const r = readOnly(name);
     const account = AgentSpend.load(loadRef(r.path), r.provider);
-    console.log(
-      stringify(
-        command === "state" ? withoutScripts(await account.state()) : await account.history(),
-      ),
-    );
+    if (command === "state") {
+      const state = await account.state();
+      console.log(showState(state, values.json));
+    } else {
+      const payments = await account.history();
+      console.log(showHistory(payments, values.json));
+    }
     return;
   }
 

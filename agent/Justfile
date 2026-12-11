@@ -2,7 +2,7 @@
 # Part of agentspend. Talks to the off-chain library, never to the on-chain source.
 
 _install:
-    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error >&2; fi
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then echo "Installing agent dependencies, the first run takes a few minutes." >&2; npm install --no-fund --no-audit --loglevel=error >&2; fi
 
 # The off-chain library is a dependency by path: its built types must exist first,
 # and it bundles the blueprint, so the blueprint is built first when it is missing.

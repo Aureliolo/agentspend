@@ -13,10 +13,10 @@
 # Install dependencies only when needed, node_modules is missing, or
 # package.json changed since the last install. Keeps repeat runs fast and quiet
 # (no npm output at all when deps are already up to date).
-#`--no-fund --no-audit --loglevel=error` trims npm's noise when it does run.
+#`--no-fund --no-audit` and `--loglevel=error` trim npm's noise. One line says what runs.
 # Delete node_modules (or `just clean`) to force a fresh install.
 _install:
-    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then echo "Installing off-chain dependencies, the first run takes a few minutes." >&2; npm install --no-fund --no-audit --loglevel=error; fi
 
 # Build the importable library into dist/.
 build: _install
@@ -62,11 +62,11 @@ invoice *args: _install
 pay *args: _install
     npx tsx src/cli.ts pay {{args}}
 
-# Print the account's limits and spending: state <name>.
+# Print the account's limits and spending: state <name> [--json].
 state *args: _install
     npx tsx src/cli.ts state {{args}}
 
-# Print the account's payments: history <name>.
+# Print the account's payments: history <name> [--json].
 history *args: _install
     npx tsx src/cli.ts history {{args}}
 

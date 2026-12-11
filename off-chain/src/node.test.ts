@@ -1,7 +1,11 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { YaciProvider } from "@meshsdk/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createProvider, selectProvider, StrictKoiosProvider, topupOnDevnet } from "./node.js";
+import { createProvider, loadRef, selectProvider, StrictKoiosProvider, topupOnDevnet } from "./node.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -98,4 +102,15 @@ describe("createProvider", () => {
     expect(createProvider({ kind: "koios", network: "preprod" })).toBeInstanceOf(StrictKoiosProvider);
     expect(createProvider({ kind: "yaci", url: "http://localhost:8080/api/v1/" })).toBeInstanceOf(YaciProvider);
   });
+});
+
+it("a missing account names the accounts that exist, sorted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "refs-"));
+  try {
+    writeFileSync(join(dir, "b-live.json"), "{}");
+    writeFileSync(join(dir, "a-demo.json"), "{}");
+    expect(() => loadRef(join(dir, "nosuch.json"))).toThrow("No account named nosuch. Accounts here: a-demo, b-live.");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
