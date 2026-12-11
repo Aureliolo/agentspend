@@ -1,7 +1,17 @@
 # AgentSpend
-On-chain spending accounts for AI agents
+The AI agent pays only invoices a known supplier signed
+On-chain spending accounts for AI agents on Cardano
 Cardano DevX Hackathon 2026
 AgentSpend Labs
+
+---
+
+# AgentSpend
+- The agent pays only an invoice that a known supplier signed. Each invoice pays once, to its named payee, before it is due
+- Why not an allow-list? Amount, payee and due date are bound to the supplier's signature and cannot be swapped or replayed
+- The business opens a smart account and gives its agent a key that can only pay
+- Caps per invoice and per period, owner co-sign above a threshold, and a freeze switch
+- The Cardano ledger enforces every rule, so a jailbroken model cannot overspend
 
 ---
 
@@ -14,19 +24,19 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 
 ---
 
-# AgentSpend
-- The business opens a smart account and gives its agent a key that can only pay
-- Suppliers sign each invoice. The agent can pay a signed invoice once, to the named payee, before it is due
-- Caps per invoice and per period, owner co-sign above a threshold, and a freeze switch
-- The Cardano ledger enforces every rule, so a jailbroken model cannot overspend
+# How it works
+- Built on the ContractsLibrary smart wallet. Its period limit, fee cap, asset allow and Settings scripts are used unchanged
+- New: the `invoice_mandate` validator, the off-chain library, the MCP server, the agent and the dashboard
+![How the parts fit](pitch/architecture.svg)
 
 ---
 
-# How it works
-- Built on the ContractsLibrary smart wallet: one account, many rules
-- New: the `invoice_mandate` validator checks supplier signatures, replay nonces, due dates, payees, caps and the owner co-sign
-- Every payment carries an on-chain receipt datum, which is the supplier's proof of payment
-![How the parts fit](pitch/architecture.svg)
+# Who signs, and how the invoice arrives
+- The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account
+- For each invoice the supplier runs `invoice`: payee, amount, nonce and due date, signed with the secret key. The dashboard has the same signing tool
+- The result is a small JSON file. The agent reads it from an inbox, a folder or an https address, and pays it through the MCP server
+- Supplier's benefit: every payment carries an on-chain receipt datum, a proof of payment nobody can fake
+- The price of adoption is one key and one signing step
 
 ---
 
@@ -78,23 +88,27 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 
 ---
 
-# Security
-- 76 validator tests pass: 10 property tests for the invariants and 66 unit tests, 44 of which expect a refusal
-- Feature branches get an adversarial review, and CI runs the end-to-end tests on a local devnet
+# Every attack has a negative test
+- 76 Aiken, 78 off-chain, 37 agent and 58 dashboard tests, 4 browser smoke tests and 2 devnet end-to-end tests that CI runs
+- Forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal. The agent demo then tries seven attacks on the real validators
+- Fee drain has no negative test of its own yet. The fee cap is a library script that we reuse unchanged
 - Double satisfaction is closed by per-invoice receipt datums
-- Supplier keys and caps live in the account's on-chain state, and only the owner can change them. A payment can only raise a supplier's nonce
-- Known limit: the contracts library is pre-release and not audited. Neither is `invoice_mandate`
+
+---
+
+# Known limits
+- Nonces rise strictly per supplier. Paying a later invoice first makes an earlier one unpayable: a denial, not a theft
+- A supplier's key is its own to guard. A leaked key can invoice up to that supplier's caps until the owner zeroes them or freezes the account
+- The owner key sets suppliers, caps and the freeze, so it needs care
+- The contracts library is pre-release and not audited, and neither is `invoice_mandate`. Library versions are pinned
 
 ---
 
 # Who pays, and how it could earn
-- Businesses running AI agents for procurement, subscriptions, cloud and API bills
-- Agent platforms that need spend controls their customers can verify
-- Cardano treasuries and DAOs paying contributors from signed invoices
-- Planned pricing, not built yet: 0.25% per paid invoice, at least $0.10 and at most $2, collected in the payment transaction
-- Planned: $49 a month per account for alerts and supplier onboarding on top of the dashboard
-- For scale, Ramp charges $15 for a domestic wire and $20 for an international one, and $0.59 for ACH, the same as BILL
-Sources: Ramp help centre, BILL pricing page
+- Buyer: a small business running an AI accounts-payable agent that pays supplier invoices
+- Price, an assumption and not built: 0.25% per paid invoice, at least $0.10 and at most $2, collected in the payment transaction
+- Provider-enforced agent payments (Coinbase AgentKit, Skyfire, Payman) apply their limits in the provider's service. Ethereum allowance modules limit the amount only. AgentSpend binds payee, amount and due date to a supplier's signature, on chain
+- Payment rails such as x402 and Masumi move the money. AgentSpend is the control layer on top
 
 ---
 

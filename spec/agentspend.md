@@ -195,7 +195,11 @@ cap) and anyone building transactions. Known limits: a supplier key leak lets
 the attacker invoice, in that supplier's one asset, up to its per-invoice cap
 and its per-period cap (the owner co-signs above its threshold), until the
 owner zeroes its caps or freezes the account. The library's lovelace period
-limit still bounds total ADA outflow.
+limit still bounds total ADA outflow. Nonces rise strictly per supplier, so if
+a later invoice is paid first, every earlier invoice of that supplier becomes
+unpayable. That is a denial, not a theft: the supplier signs a new one. The
+owner key sets suppliers, caps and the freeze, and the contracts library is
+pre-release and not audited, as is `invoice_mandate`.
 
 ## Encoding
 
