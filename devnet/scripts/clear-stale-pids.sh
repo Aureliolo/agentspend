@@ -3,5 +3,4 @@
 # holds PIDs that now belong to unrelated processes, such as the readiness probe.
 # Usage: sh clear-stale-pids.sh [yaci-home]   (default: $HOME/.yaci-cli)
 home="${1:-$HOME/.yaci-cli}"
-[ -d "$home" ] || exit 0
-find "$home" -type d -name pids -exec find {} -type f -name '*.pid' -delete \;
+rm -f "$home"/pids/*.pid
