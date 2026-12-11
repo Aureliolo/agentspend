@@ -180,7 +180,12 @@ export function SessionProvider({
   }, [storeKey]);
 
   const recordRefusal = useCallback((a: Attempt) => {
-    setLogged((l) => [a, ...l]);
+    // Checking and then submitting the same invoice is one refusal, not two.
+    const same = (b: Attempt) =>
+      b.supplier === a.supplier &&
+      b.nonce === a.nonce &&
+      b.reasons.join() === a.reasons.join();
+    setLogged((l) => [a, ...l.filter((b) => !same(b))]);
   }, []);
 
   const actOn = useCallback<Session["actOn"]>(

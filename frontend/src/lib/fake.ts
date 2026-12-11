@@ -18,6 +18,7 @@ import {
   type Backend,
   type OpenParams,
 } from "./backend";
+import { REASON_TEXT } from "./format";
 
 const DAY = 86_400_000;
 const ADA = 1_000_000n;
@@ -94,7 +95,7 @@ export class FakeAccount implements Account {
     if (refused.length > 0) {
       return Promise.reject(
         new Error(
-          `The demo account refuses this payment: ${refused.join(", ")}`,
+          `The demo account refuses this payment: ${refused.map((r) => REASON_TEXT[r]).join(". ")}`,
         ),
       );
     }

@@ -127,8 +127,13 @@ and the new state is well formed (non-negative caps, thresholds, nonces and
 ADA allowance, a positive period length, unique 32-byte supplier keys, an
 asset name only with a policy). `Manage` does not read the freeze
 flag, so the owner can still edit while frozen. Every supplier of the old state
-stays in the new state with a `last_nonce` that is not lower, so old invoices
-can never be reopened. To remove a supplier, set its three caps to 0.
+stays in the new state with a `last_nonce` that is not lower, so `Manage` can
+never reopen an old invoice. To remove a supplier, set its three caps to 0.
+The owner is the wallet's admin, so only the owner could replace the mandate
+outright, through the library's `UpdatePermissions` (the spenders and their
+datums), and that action does not run these rules. A replacement that restarts the nonces would make unexpired paid
+invoices payable again. The off-chain library never does that: every call that
+re-registers a supplier carries its counters forward.
 
 `publish`: registration validates the initial state the same way
 (`library withdrawal.reference_publish`).

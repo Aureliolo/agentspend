@@ -123,6 +123,19 @@ async function makeWallet(ledger: TestLedger) {
       lastNonce: 1n,
     });
 
+    // Re-registering a supplier that was cut to zero caps must not reset its nonce, or its paid invoices reopen.
+    await account.setSuppliers(
+      [
+        { supplier: supplier.publicKey, maxPerInvoice: 30n * ADA, cosignAbove: 50n * ADA, maxPerPeriod: 60n * ADA },
+        { supplier: tokenSupplier.publicKey, policy: POLICY, asset: "41", maxPerInvoice: 20n, cosignAbove: 20n, maxPerPeriod: 40n },
+      ],
+      2n * ADA,
+      owner,
+    );
+    const again = await account.state();
+    expect(again.suppliers.find((s) => s.supplier === tokenSupplier.publicKey)).toMatchObject({ lastNonce: 1n, maxPerInvoice: 20n });
+    expect((await account.check([ada, token])).perInvoice.map((p) => p.reasons)).toEqual([["replayed-nonce"], ["replayed-nonce"]]);
+
     const sizes = ledger.submitted.map((s) => s.size);
     expect(sizes.length).toBeGreaterThan(8);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(LIMIT);

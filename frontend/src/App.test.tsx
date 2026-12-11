@@ -112,4 +112,24 @@ describe("supplier tool and the activity feed", () => {
     const refused = (await screen.findByText("Refused")).closest("li");
     expect(refused).toHaveTextContent("Account is frozen");
   });
+
+  it("says why submitting a refused invoice failed and lists the refusal once", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "50");
+    await user.click(
+      await screen.findByRole("button", { name: "Check against the account" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Submit as the agent" }),
+    );
+    expect(await screen.findAllByText(/Account is frozen/)).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(await screen.findAllByText("Refused")).toHaveLength(1);
+  });
 });
