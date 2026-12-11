@@ -8,6 +8,17 @@ The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts
 
 The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its source is [docs/pitch.md](docs/pitch.md).
 
+## Hackathon requirements
+
+| Requirement | Where it lives |
+|---|---|
+| First commit is the cardano-init scaffold | Commit `8038444`, "chore: scaffold project with cardano-init", made on 10 December 2026 at 20:55 UTC. The rule is a repository created after 12:00 UTC on 10 December, and GitHub records this one as created at 20:59:14 UTC. `git log --reverse` lists it first. |
+| Built on the ContractsLibrary | The smart wallet, its Settings contract and its period limit, fee cap and asset allow scripts are used unchanged. `invoice_mandate` in `on-chain/` plugs into them. See "What is new, and what is the library's" below. |
+| `just build` and `just test` pass, devnet end-to-end tests included | The root `Justfile`. The [CI workflow](.github/workflows/ci.yml) runs `just gate` on Linux with Yaci DevKit installed and fails if the devnet tests are skipped. On Windows and other unsupported platforms they skip with a notice. |
+| Validators deployed on preprod, with transaction links | [Preprod deployment](#preprod-deployment) below, with the explorer link of every transaction. The account stays open on preprod, and `just -f off-chain/Justfile state agentspend-live` reads it from the chain. |
+| The frontend runs with one command | `just frontend`. With no keys it runs in demo mode. With a preprod key in `frontend/.env` (copied from `frontend/.env.example`), the same command runs against preprod. A [hosted copy](https://aureliolo.github.io/agentspend/) runs the same dashboard. |
+| Pitch PDF | [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), source in [docs/pitch.md](docs/pitch.md). |
+
 ## How the parts fit
 
 ```
@@ -59,19 +70,19 @@ just test             # on-chain, off-chain, agent and frontend tests, plus the 
 just frontend         # the dashboard on a local port, in demo mode with no keys
 ```
 
-The first `just build` takes about 10 to 15 minutes and the first `just test` about 8.
+The first `just build` takes about 12 minutes and the first `just test` about 8 minutes.
 
 `just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end tests need Yaci DevKit, which runs on Linux x64 and macOS arm64 only. They are the devnet smoke test and the off-chain devnet test, which is one of the off-chain tests below. Without a usable install `just test` ends with a loud notice that they were skipped. On a supported platform with it installed, they run here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
 
 ### Try the dashboard
 
-Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. Demo mode needs no keys. The **View the live preprod account (read-only)** button in its banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Then click through three steps. In **Supplier tool**, sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**, and watch **Agent activity** show the refusal.
+Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. Demo mode needs no keys. The **View the live preprod account (read-only)** button in its banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Then click through three steps. In **Supplier tool**, press **Use demo supplier Northwind Cloud**, enter an amount and what it is for, and sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**, and watch **Agent activity** show the refusal.
 
 Demo mode runs the real invoice signing and checking against a simulated chain in the browser. It needs no wallet and no key.
 
 ### Agent demo
 
-No keys needed, and no chain is contacted. This runs the agent on a simulated chain held in memory, with the real compiled validators. It pays the honest invoice, then shows a jailbroken agent being refused by the validators on all seven attacks, each with the rule it broke (the off-chain package's diagnosis of the refusal):
+No keys needed, and no chain is contacted. This runs the agent on a simulated chain held in memory, with the real compiled validators. It pays the honest invoice, then shows a jailbroken agent being refused by the validators on all seven attacks. They break six rules, because the forged supplier and the prompt-injection invoice both break the supplier rule. Each refusal names the rule it broke, from the off-chain package's diagnosis:
 
 ```bash
 just -f agent/Justfile demo-sim       # also what "demo" does when there is no agent/.env
@@ -84,7 +95,7 @@ For a real chain, use a local devnet (`just -f devnet/Justfile dev`), or preprod
 cp agent/.env.example agent/.env      # set AGENT_MNEMONIC and OWNER_MNEMONIC (DEMETER_API_KEY is optional)
 just -f agent/Justfile setup          # opens the demo account, prints the agent address
 # on preprod, send about 10 test ADA to that address as one plain UTxO before the next step
-just -f agent/Justfile inbox          # one honest invoice, six attacks and one invoice that needs the owner's co-signature
+just -f agent/Justfile inbox          # one honest invoice and seven attacks, the last of which needs the owner's co-signature
 just -f agent/Justfile demo           # pays the honest one, explains the refusals
 just -f agent/Justfile demo jailbroken
 just -f agent/Justfile dev            # the MCP server on stdio
@@ -219,13 +230,13 @@ Counted from the code, one row per component.
 | Component | Tests |
 |---|---|
 | Aiken (`on-chain/`) | 77, of which 10 are property tests |
-| Off-chain (`off-chain/`) | 78, one of which is the devnet end-to-end test and runs only against a devnet |
+| Off-chain (`off-chain/`) | 90, one of which is the devnet end-to-end test and runs only against a devnet |
 | Agent (`agent/`) | 37 |
-| Dashboard unit tests (`frontend/`) | 66 |
+| Dashboard unit tests (`frontend/`) | 76 |
 | Dashboard browser smoke (`frontend/smoke/`) | 4 |
 | Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
 
-Each attack below has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name tests with real Ed25519 signatures.
+Each attack below except the last has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name tests with real Ed25519 signatures.
 
 | Attack | Negative test |
 |---|---|
@@ -237,7 +248,7 @@ Each attack below has a test that expects a refusal. The Aiken tests are in `on-
 | Frozen account | `fail_frozen` |
 | Fee drain | None. The fee cap is a library script that we reuse unchanged, and no test here pushes a fee over it. `fail_extra_lovelace_leaves_the_wallet` shows that value beyond the invoices and the fee cannot leave |
 
-The agent tests in `agent/test/sim.test.ts` also send the overpay, forged supplier, replay, expired invoice and swapped payee through the real validators and expect each refusal.
+The agent tests in `agent/test/sim.test.ts` also send the overpay, forged supplier, replay, expired invoice, swapped payee, prompt-injection and needs-co-signature invoices through the real validators and expect each refusal. The injection invoice is signed by an unapproved key and carries a memo that asks the agent to pay a new address, so it is refused by the same supplier rule as the forged supplier. Those seven invoices break six rules.
 
 ## Security model and known limits
 
@@ -259,7 +270,7 @@ Known limits:
 
 ## Team
 
-Aurelio Amoroso
+AgentSpend Labs is Aurelio Amoroso, working solo.
 
 ## Licence
 

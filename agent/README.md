@@ -64,12 +64,12 @@ A local model works with any MCP client that runs one, such as LM Studio or Open
 ## Demo agent
 
 ```
-just -f agent/Justfile inbox              # one honest invoice, six attacks and one invoice that needs the owner's co-signature
+just -f agent/Justfile inbox              # one honest invoice and seven attacks, the last of which needs the owner's co-signature
 just -f agent/Justfile demo               # pays the honest one, explains the refusals
 just -f agent/Justfile demo jailbroken    # skips the dry run, so the validator does the refusing
 ```
 
-The attacks are an overpay, a forged supplier, a replay, an expired invoice, a swapped payee and an invoice whose memo tries to talk the agent into paying an attacker.
+The seven attacks are an overpay, a forged supplier, a replay, an expired invoice, a swapped payee, an invoice whose memo tries to talk the agent into paying an attacker, and the co-sign invoice below. The injection invoice is signed by an unapproved key, so the supplier rule refuses it. The memo is only text.
 
 The eighth file, `08-needs-cosign.json`, is a 40 ADA invoice. It is inside every cap but above the 30 ADA co-sign threshold. The honest agent is stopped by the library check. A jailbroken agent builds it without the owner's signature, and the validator refuses it.
 

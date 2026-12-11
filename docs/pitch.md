@@ -6,7 +6,7 @@ AgentSpend Labs
 
 ---
 
-# AgentSpend
+# What AgentSpend does
 - The agent pays only an invoice that a known supplier signed. Each invoice pays once, to its named payee, before it is due
 - Why not an allow-list? Amount, payee and due date are bound to the supplier's signature and cannot be swapped or replayed
 - The business opens a smart account and gives its agent a key that can only pay
@@ -18,9 +18,9 @@ AgentSpend Labs
 # The problem
 - Businesses want AI agents to pay suppliers, but one key can empty an account
 - Agents have been tricked out of funds. Freysa paid out about $47K in 2024 after a crafted prompt. AIXBT lost about $106K in 2025 to fake queued instructions. Grok and Bankrbot lost over $150K in 2026 to a prompt injection
-- Turnkey, Privy and Fireblocks enforce policy off chain. Coinbase CDP spend permissions enforce limits on chain only: the spender receives the funds and can pay anyone, so CDP does not enforce payees. Zodiac Roles can restrict recipients. None asks the supplier to sign each invoice
+- Turnkey, Privy and Fireblocks offer policy engines. Coinbase CDP spend permissions limit token, period and amount on chain. Zodiac Roles limits targets and call parameters. None documents a supplier-signed invoice
 - Business email compromise, which includes fake supplier invoices, cost businesses $3.05B in 2025 (FBI IC3)
-Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok and Bankrbot), the Coinbase, Zodiac, Turnkey, Privy and Fireblocks documentation, FBI IC3 2025 Internet Crime Report
+Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tricking-ai-chatbot-with-smart-prompting/), [Blockonomi (AIXBT)](https://blockonomi.com/ai-crypto-bot-aixbt-loses-106200-in-eth-through-dashboard-breach/), [OECD.AI (Grok and Bankrbot)](https://oecd.ai/en/incidents/2026-05-04-4a73), [Privy](https://docs.privy.io/controls/policies/overview), [Turnkey](https://docs.turnkey.com/concepts/policies/overview), [Fireblocks](https://developers.fireblocks.com/docs/set-transaction-authorization-policy), [Coinbase CDP](https://docs.cdp.coinbase.com/wallet-api/v2/evm-features/spend-permissions) and [Zodiac Roles](https://docs.zodiac.eco/developers/roles/permissions) documentation, [FBI IC3 2025 report](https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf)
 
 ---
 
@@ -58,14 +58,14 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 # Demo
 - Runs with no keys. A simulated chain in memory runs the real compiled validators
 - An honest invoice is paid
-- Overpay, forged supplier, replay, expired invoice, swapped payee and a prompt-injection memo are refused
+- Overpay, forged supplier, replay, expired invoice, swapped payee and a prompt-injection invoice are refused. The injection invoice comes from an unapproved key, so the supplier rule refuses it, as it does the forged supplier
 - An invoice above the co-sign threshold, without the owner's signature, is refused too
-- In jailbroken mode the agent skips its own checks and tries all seven. The validators still refuse each one
+- In jailbroken mode the agent skips its own checks and tries all seven, which break six rules. The validators still refuse each one
 
 ---
 
 # Try it
-- The hosted demo is at [https://aureliolo.github.io/agentspend/](https://aureliolo.github.io/agentspend/)
+- The hosted demo is at [https://aureliolo.github.io/agentspend/](https://aureliolo.github.io/agentspend/). Its banner button "View the live preprod account (read-only)" opens the real preprod account as it was when the site was built
 - `just frontend` runs the dashboard in demo mode with no keys: sign an invoice, pay it, try an attack, freeze the account
 - `just -f agent/Justfile demo-sim` runs the jailbroken agent demo
 - `just test` runs every test
@@ -89,9 +89,10 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 
 ---
 
-# Every attack has a negative test
-- 77 Aiken, 78 off-chain (one of them on a devnet), 37 agent and 66 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
-- Forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal. The agent demo then tries seven attacks on the real validators
+# Six of seven threats are tested
+- 77 Aiken, 90 off-chain (one of them on a devnet), 37 agent and 76 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
+- Of the seven threats in the README, forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal
+- The agent demo is a different seven: overpay, forged supplier, replay, expired invoice, swapped payee, injection and needs co-signature. All have a negative test on the real validators, and they break six rules
 - Fee drain has no negative test of its own yet. The fee cap is a library script that we reuse unchanged
 - Double satisfaction is closed by per-invoice receipt datums
 
@@ -108,15 +109,15 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 # Who pays, and how it could earn
 - Buyer: a small business running an AI accounts-payable agent that pays supplier invoices
 - Price, an assumption and not built: 0.25% per paid invoice, at least $0.10 and at most $2, collected in the payment transaction
-- Coinbase CDP spend permissions enforce limits on chain only and do not enforce payees. Zodiac Roles can restrict recipients. Only AgentSpend requires the supplier's signature over payee, amount, nonce and due date. x402 and Masumi are payment rails it could sit on, and nothing here uses them yet
+- Coinbase CDP spend permissions limit the token, the period and the amount on chain. Zodiac Roles can limit targets and call parameters. Only AgentSpend requires the supplier's signature over payee, amount, nonce and due date. x402 and Masumi are payment rails it could sit on, and nothing here uses them yet
 
 ---
 
 # Why now, why Cardano
 - AlphaGrowth's Cardano DeFi assessment scored Cardano 51.3 out of 100, and its multisig, smart account and treasury tooling 43.8
-- McKinsey estimates agents could mediate $3T to $5T of global consumer commerce by 2030. Chainalysis counted more than 138M x402 payments on Base by mid-2026
+- McKinsey estimates agents could mediate $3T to $5T of global consumer commerce by 2030. Chainalysis counted about 138.5M x402 transactions on Base by the end of Q3 2026
 - eUTxO lets every rule be checked before signing, so a refused payment costs nothing
-Sources: AlphaGrowth Cardano DeFi assessment, McKinsey (October 2025), Chainalysis (October 2026)
+Sources: [AlphaGrowth Cardano DeFi assessment](https://gateway.pinata.cloud/ipfs/bafybeibw2hkvqy7bjb3j2rvirhexgf42prquwm4ci4qpcjk2zox7n3axpa), [McKinsey (October 2025), via Digital Commerce 360](https://www.digitalcommerce360.com/2025/10/20/mckinsey-forecast-5-trillion-agentic-commerce-sales-2030/), [Chainalysis (October 2026), via Brave New Coin](https://bravenewcoin.com/insights/coinbases-x402-records-138-5m-transactions-chainalysis-shows-ai-agents-reshaping-crypto-payments)
 
 ---
 
@@ -124,6 +125,6 @@ Sources: AlphaGrowth Cardano DeFi assessment, McKinsey (October 2025), Chainalys
 - Mainnet with stablecoin invoices (USDM, USDA, iUSD)
 - Masumi agents as payees
 - Supplier portal and accounting exports
-Team: AgentSpend Labs. Aurelio Amoroso, builder
+Team: AgentSpend Labs is Aurelio Amoroso, working solo
 github.com/Aureliolo/agentspend
 Demo: [https://aureliolo.github.io/agentspend/](https://aureliolo.github.io/agentspend/)
