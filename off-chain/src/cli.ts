@@ -138,7 +138,7 @@ async function main(): Promise<void> {
       due: { type: "string" },
       reference: { type: "string", default: "" },
       "key-file": { type: "string" },
-      help: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
     },
   });
   const [command, name, ...rest] = positionals;
@@ -165,6 +165,8 @@ async function main(): Promise<void> {
     console.log(stringify(newSupplierKey()));
     return;
   }
+  const known = ["open", "fund", "pay", "invoice", "state", "history", "freeze", "unfreeze", "deploy"];
+  if (!known.includes(command)) throw new Error(`Unknown command "${command}"\n${USAGE}`);
   // The words each command needs after its name, checked before anything connects.
   const wordsNeeded: Record<string, number> = {
     open: 1,

@@ -23,6 +23,16 @@ it.each([[["--help"]], [[]], [["open", "--help"]]])(
   60_000,
 );
 
+it.each([[["-h"]], [["state", "-h"]]])("%j prints the usage", async (words) => {
+  expect((await cliRun(...words)).stdout).toMatch(/^usage:/);
+}, 60_000);
+
+it("an unknown command exits non-zero before it connects", async () => {
+  const out = (await cliRun("bogus", "acct")) as { stderr: string; code: number };
+  expect(out.code).toBe(1);
+  expect(out.stderr).toMatch(/^Unknown command "bogus"/);
+}, 60_000);
+
 it("reports a malformed supplier before a missing configuration", async () => {
   const out = (await cliRun("open", "demo", "notakey")) as {
     stderr: string;
