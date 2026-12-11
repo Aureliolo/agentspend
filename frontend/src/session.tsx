@@ -91,7 +91,11 @@ export function SessionProvider({
   const storeKey = `agentspend.ref.${backend.mode}`;
   const { wallet, connected } = useWallet();
   const [ref, setRef] = useState<AccountRef | undefined>(
-    () => backend.seed ?? readRef(storeKey),
+    // Live mode keeps an account the visitor adopted. Demo mode always starts from its seed.
+    () =>
+      backend.mode === "live"
+        ? (readRef(storeKey) ?? backend.seed)
+        : (backend.seed ?? readRef(storeKey)),
   );
   const [state, setState] = useState<AccountState>();
   const [payments, setPayments] = useState<Payment[]>([]);
