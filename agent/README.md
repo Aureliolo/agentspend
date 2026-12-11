@@ -11,10 +11,10 @@ The server holds the agent key. The validators enforce every limit, so a jailbro
 
 ```
 just -f agent/Justfile demo-sim    # honest and jailbroken runs on a simulated chain
-just -f agent/Justfile mcp-sim     # the MCP server on the same simulated chain (add --http --port N for HTTP)
+just -f agent/Justfile mcp-sim     # the MCP server on the same simulated chain (add --http --port N for HTTP, which needs AGENT_MCP_TOKEN even here, or --preflight to turn the library check on)
 ```
 
-The chain is simulated in memory and nothing leaves the machine. The scripts that refuse each attack are the real compiled validators. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. Any other missing setting is reported as one line naming it.
+The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before any script runs. The second run is jailbroken. There the library's transaction builder refuses 05-expired and 08-needs-cosign, and the validator scripts refuse 02, 03, 04, 06 and 07. `mcp-sim` leaves the library check off by default, so a client sees the same split. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. Any other missing setting is reported as one line naming it.
 
 ## Setup for a real chain
 

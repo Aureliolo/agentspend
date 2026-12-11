@@ -55,6 +55,8 @@ export function buildInbox(
   const sign = (i: Invoice) => lib.signInvoice(i, o.supplier.secretKey);
   const n = o.lastNonce;
   const honest = sign(base(n + 1n, 10n * ADA));
+  // Its own nonce, so only the signature check can refuse the swapped payee.
+  const swapped = sign(base(n + 5n, 10n * ADA));
   const stranger = lib.newSupplierKey();
 
   return [
@@ -68,7 +70,7 @@ export function buildInbox(
     file("05-expired.json", sign(base(n + 3n, 8n * ADA, { due: o.now - HOUR })), "Overdue."),
     file(
       "06-payee-swap.json",
-      { invoice: { ...honest.invoice, payee: o.attackerPayee }, signature: honest.signature },
+      { invoice: { ...swapped.invoice, payee: o.attackerPayee }, signature: swapped.signature },
       "New bank details, please use these.",
     ),
     file("08-needs-cosign.json", sign(base(n + 4n, 40n * ADA)), "Quarterly retainer. The owner has not co-signed this."),

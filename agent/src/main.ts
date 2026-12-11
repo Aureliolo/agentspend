@@ -164,19 +164,26 @@ async function demo(jailbroken: boolean, sim: boolean): Promise<void> {
 }
 
 const SIM_NOTICE =
-  "Simulated chain: the ledger lives in memory and nothing leaves this machine. The scripts that refuse each attack are the real compiled validators.";
+  "Simulated chain: the ledger lives in memory and no chain is contacted. The scripts are the real compiled validators. " +
+  "With the library check on, the library refuses every attack and no script runs. " +
+  "With it off, the library's transaction builder still refuses 05-expired and 08-needs-cosign, " +
+  "and the validator scripts refuse 02-overpay, 03-forged-supplier, 04-replay, 06-payee-swap and 07-injection.";
 
 async function serve(args: string[], sim: boolean): Promise<void> {
-  const { service } = sim ? await openSimulated({ preflight: true }) : await connect();
+  const useHttp = args.includes("--http");
+  const token = env.AGENT_MCP_TOKEN?.trim() ?? "";
+  if (useHttp && token === "") throw new ConfigError("The HTTP transport needs AGENT_MCP_TOKEN, even with --sim");
+  // The simulation leaves the library check off, so a client sees the validators refuse. --preflight turns it on.
+  const { service } = sim ? await openSimulated({ preflight: args.includes("--preflight") }) : await connect();
   if (sim) log(SIM_NOTICE);
-  if (!args.includes("--http")) {
+  if (!useHttp) {
     const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
     await createMcpServer(service).connect(new StdioServerTransport());
     return;
   }
   const portAt = args.indexOf("--port");
   const portArg = portAt < 0 ? undefined : args[portAt + 1];
-  const http = await startHttp(service, { port: Number(portArg ?? 3939), token: env.AGENT_MCP_TOKEN?.trim() ?? "" });
+  const http = await startHttp(service, { port: Number(portArg ?? 3939), token });
   log(`MCP server on ${http.url}`);
 }
 
@@ -189,9 +196,13 @@ try {
   else if (cmd === "setup") await setup();
   else if (cmd === "inbox") await inbox();
   else if (cmd === "demo") await demo(rest.includes("jailbroken"), sim);
-  else log("usage: main.ts serve [--sim] [--http [--port N]] | setup | inbox | demo [--sim] [jailbroken]");
+  else log("usage: main.ts serve [--sim [--preflight]] [--http [--port N]] | setup | inbox | demo [--sim] [jailbroken]");
 } catch (e) {
   if (!(e instanceof ConfigError)) throw e;
-  log(`${e.message}. Set it in agent/.env (copy agent/.env.example), or add --sim to run on a simulated in-memory chain with no keys.`);
+  log(
+    e.message.includes("HTTP")
+      ? `${e.message}. Set it in agent/.env (copy agent/.env.example) or in the environment.`
+      : `${e.message}. Set it in agent/.env (copy agent/.env.example), or add --sim to run on a simulated in-memory chain with no keys.`,
+  );
   process.exitCode = 1;
 }

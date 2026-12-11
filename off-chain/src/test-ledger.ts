@@ -39,6 +39,7 @@ export class TestLedger {
   readonly submitted: Submitted[] = [];
   readonly protocol: Protocol = DEFAULT_PROTOCOL_PARAMETERS;
   private readonly utxos = new Map<string, UTxO>();
+  private readonly txs = new Map<string, { time: number; spent: UTxO[] }>();
   private counter = 0;
 
   add(address: string, amount: Asset[]): UTxO {
@@ -95,11 +96,21 @@ export class TestLedger {
     return Promise.resolve({ hash });
   }
 
-  get(url: string): Promise<Record<string, number>> {
+  get(url: string): Promise<Record<string, unknown>> {
     if (url.includes("genesis")) return Promise.resolve({ slot_length: 1, epoch_length: 432_000, network_magic: 42 });
     if (url.includes("blocks/latest")) {
       const slot = Math.floor((Date.now() - SYSTEM_START) / 1000);
       return Promise.resolve({ slot, time: SYSTEM_START / 1000 + slot, epoch: 0 });
+    }
+    const tx = /^txs\/([0-9a-f]{64})(\/utxos)?$/.exec(url);
+    const known = tx?.[1] === undefined ? undefined : this.txs.get(tx[1]);
+    if (tx?.[1] !== undefined && known) {
+      if (tx[2] === undefined) return Promise.resolve({ hash: tx[1], block_time: known.time });
+      return Promise.resolve({
+        hash: tx[1],
+        inputs: known.spent.map((u) => ({ tx_hash: u.input.txHash, output_index: u.input.outputIndex, amount: u.output.amount })),
+        outputs: [],
+      });
     }
     return Promise.reject(new Error(`no route ${url}`));
   }
@@ -124,6 +135,8 @@ export class TestLedger {
       }
     });
     const outputs = getTransactionOutputs(cbor);
+    const spentUtxos = spent.flatMap((key) => this.utxos.get(key) ?? []);
+    this.txs.set(hash, { time: Math.floor(Date.now() / 1000), spent: spentUtxos });
     for (const key of spent) this.utxos.delete(key);
     for (const o of outputs) this.utxos.set(`${hash}#${o.input.outputIndex.toString()}`, o);
     this.submitted.push({ hash, size });
