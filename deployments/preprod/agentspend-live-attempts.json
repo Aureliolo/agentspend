@@ -1,0 +1,28 @@
+{
+  "account": "agentspend-live",
+  "network": "preprod",
+  "note": "Each attack was sent with the script-validity flag false. The ledger records it, takes only the collateral and leaves the account untouched. The rule is the off-chain package's own diagnosis, since the validator prints none.",
+  "attempts": [
+    {
+      "hash": "86ac82ae1ad2a85c31535cbe3f891730564195a4caeb28fd4e97613f6d3d90b1",
+      "attack": "60 ADA invoice (nonce 4), over the 50 ADA cap per invoice",
+      "rule": "over-invoice-cap, with needs-owner-cosign, over-supplier-period-cap and over-period-cap",
+      "time": "2026-12-11T22:28:46Z",
+      "collateralTaken": "1565375"
+    },
+    {
+      "hash": "46a33521ac3e45e6ec10fe50fc233a8405239b79427bc56d13b7e603b007e0a4",
+      "attack": "5 ADA invoice (nonce 4) naming the approved supplier, signed with another key",
+      "rule": "bad-signature",
+      "time": "2026-12-11T22:30:45Z",
+      "collateralTaken": "1565375"
+    },
+    {
+      "hash": "167a378a850f97f1114ef4168b7951597a1ed0ca9eef0c2e9db11a8ad323419f",
+      "attack": "5 ADA invoice with nonce 3, the number the last payment already used",
+      "rule": "replayed-nonce",
+      "time": "2026-12-11T22:31:53Z",
+      "collateralTaken": "1565375"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import type { UTxO } from "@meshsdk/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { chainTime, txRecord } from "./chain.js";
+import { chainTime, txRecord, withScriptsFailed } from "./chain.js";
 import { StrictKoiosProvider } from "./node.js";
 
 const koios = () => new StrictKoiosProvider("preprod");
@@ -43,4 +43,15 @@ describe("StrictKoiosProvider", () => {
     await expect(p.fetchAddressUTxOs("addr_test1x")).rejects.toThrow("429");
   });
 
+});
+
+describe("withScriptsFailed", () => {
+  it("clears the validity flag after skipping nested and indefinite items", () => {
+    // body {0: [1, 2]}, witnesses {0: indefinite list}, flag true, no auxiliary data
+    expect(withScriptsFailed("84a10082" + "0102" + "a100" + "9f0102ff" + "f5f6")).toBe("84a10082" + "0102" + "a100" + "9f0102ff" + "f4f6");
+  });
+
+  it("refuses bytes that are not a transaction", () => {
+    expect(() => withScriptsFailed("84a0a0f4f6")).toThrow(/validity flag/);
+  });
 });

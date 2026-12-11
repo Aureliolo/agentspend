@@ -71,3 +71,9 @@ it("--json is refused on a command that does not print JSON", async () => {
   expect(out.code).toBe(1);
   expect(out.stderr).toMatch(/--json only works with state and history/);
 }, 60_000);
+
+it("attempt needs an invoice file before it connects", async () => {
+  const out = (await cliRun("attempt", "acct")) as { stderr: string; code: number };
+  expect(out.code).toBe(1);
+  expect(out.stderr).toMatch(/^usage:/);
+}, 60_000);

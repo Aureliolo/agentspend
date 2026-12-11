@@ -133,7 +133,7 @@ just -f off-chain/Justfile open demo <supplierPublicKey>:<maxPerInvoice>:<cosign
 just -f off-chain/Justfile fund demo 50000000
 ```
 
-`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. A supplier makes an invoice with `just -f off-chain/Justfile invoice <name> <payee> <amount> <nonce> --key-file supplier.json`, which signs it with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints the signed invoice as JSON. Save that to a file and `pay` takes it. The remaining commands are `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name. `state` and `history` print a readable summary, and `--json` gives the full data as JSON instead. `just -f off-chain/Justfile --list` shows them all. `state` and `history` need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. The live preprod account's file is `deployments/preprod/agentspend-live.json`, so on a fresh clone, after `just build`, `just -f off-chain/Justfile state agentspend-live` and `just -f off-chain/Justfile history agentspend-live` read it from the chain with no keys.
+`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. A supplier makes an invoice with `just -f off-chain/Justfile invoice <name> <payee> <amount> <nonce> --key-file supplier.json`, which signs it with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints the signed invoice as JSON. Save that to a file and `pay` takes it. The remaining commands are `pay`, `attempt` (sends an invoice the validators refuse with the validity flag false, see "Refused on preprod"), `state`, `history`, `freeze` and `unfreeze`. Each takes the account name. `state` and `history` print a readable summary, and `--json` gives the full data as JSON instead. `just -f off-chain/Justfile --list` shows them all. `state` and `history` need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. The live preprod account's file is `deployments/preprod/agentspend-live.json`, so on a fresh clone, after `just build`, `just -f off-chain/Justfile state agentspend-live` and `just -f off-chain/Justfile history agentspend-live` read it from the chain with no keys.
 
 ### Preprod deployment
 
@@ -144,7 +144,7 @@ just -f off-chain/Justfile state agentspend-live
 just -f off-chain/Justfile history agentspend-live
 ```
 
-Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The refusals table and the jailbroken run further down are not on chain. They were local checks made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
+Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. Three attacks are on chain as failed-script transactions, listed under "Refused on preprod". The other refusals and the jailbroken run further down are not on chain. They were local checks made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one more.
 
 | What | Value |
 |---|---|
@@ -175,6 +175,18 @@ Demo transactions, in chain order:
 | Owner proposes the unfreeze (first of two owner transactions) | [`baee521ecb`](https://preprod.cardanoscan.io/transaction/baee521ecb783120e68e7cd8b31ad3a07df895dd76d7969864e399d5e511154f) |
 | Owner applies the unfreeze, so the account is not frozen | [`7c7a1b5326`](https://preprod.cardanoscan.io/transaction/7c7a1b5326d887a545228391f7ec105c598ee2bd02936e7786e0198ab1e1bdc8) |
 | Agent pays a 5 ADA invoice (nonce 3) after the unfreeze | [`681f433267`](https://preprod.cardanoscan.io/transaction/681f433267902f401bbb52bc034a4053e295d72d61ba600eb5fda7e84fb319dd) |
+
+#### Refused on preprod
+
+Each attack below was sent to the preprod node with the script-validity flag false. The ledger ran the scripts, saw them fail, recorded the transaction and took only its collateral from the agent wallet, 1.565375 ADA each. The account's own UTxO was not spent. The attempts are listed with their hashes in `deployments/preprod/agentspend-live-attempts.json`. `just -f off-chain/Justfile attempt <name> <invoiceFile>` sends one, and refuses unless the off-chain package's local run of the scripts fails first, because the node rejects a false flag on scripts that pass.
+
+| Attack | Transaction | Rule broken |
+|---|---|---|
+| 60 ADA invoice (nonce 4), over the 50 ADA cap per invoice | [`86ac82ae1a`](https://preprod.cardanoscan.io/transaction/86ac82ae1ad2a85c31535cbe3f891730564195a4caeb28fd4e97613f6d3d90b1) | over-invoice-cap, with needs-owner-cosign, over-supplier-period-cap and over-period-cap |
+| 5 ADA invoice (nonce 4) naming the approved supplier, signed with another key | [`46a33521ac`](https://preprod.cardanoscan.io/transaction/46a33521ac3e45e6ec10fe50fc233a8405239b79427bc56d13b7e603b007e0a4) | bad-signature |
+| 5 ADA invoice with nonce 3, the number the last payment already used | [`167a378a85`](https://preprod.cardanoscan.io/transaction/167a378a850f97f1114ef4168b7951597a1ed0ca9eef0c2e9db11a8ad323419f) | replayed-nonce |
+
+Koios `tx_info` lists each with the agent's collateral UTxO as its only input and the collateral return as its only output, and the fee field shows the collateral taken. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace in the same UTxO (`681f4332…19dd#1`) after all three. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. A swapped payee and a wrong-account invoice were not sent, because the agent wallet ran out of test ADA for collateral. The devnet test covers both.
 
 #### Refusals during these runs
 
@@ -230,7 +242,7 @@ Counted from the code, one row per component.
 | Component | Tests |
 |---|---|
 | Aiken (`on-chain/`) | 77, of which 10 are property tests |
-| Off-chain (`off-chain/`) | 90, one of which is the devnet end-to-end test and runs only against a devnet |
+| Off-chain (`off-chain/`) | 93, one of which is the devnet end-to-end test and runs only against a devnet |
 | Agent (`agent/`) | 37 |
 | Dashboard unit tests (`frontend/`) | 76 |
 | Dashboard browser smoke (`frontend/smoke/`) | 4 |

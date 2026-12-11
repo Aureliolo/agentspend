@@ -62,6 +62,10 @@ invoice *args: _install
 pay *args: _install
     npx tsx src/cli.ts pay {{args}}
 
+# Send an invoice the validators refuse with the validity flag false: attempt <name> <invoiceFile>...
+attempt *args: _install
+    npx tsx src/cli.ts attempt {{args}}
+
 # Print the account's limits and spending: state <name> [--json].
 state *args: _install
     npx tsx src/cli.ts state {{args}}

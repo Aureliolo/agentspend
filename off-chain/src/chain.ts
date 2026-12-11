@@ -137,3 +137,39 @@ export async function waitUntil(fetcher: IFetcher, time: number, timeoutMs = 600
     await wait(2000);
   }
 }
+
+/** The offset just past the CBOR item that starts at `at`. */
+function cborEnd(b: Uint8Array, at: number): number {
+  const head = b[at] ?? 0;
+  const major = head >> 5;
+  const info = head & 31;
+  let pos = at + 1;
+  if (info === 31) {
+    while (b[pos] !== 0xff) pos = cborEnd(b, pos);
+    return pos + 1;
+  }
+  let arg = info;
+  if (info >= 24) {
+    const width = 2 ** (info - 24);
+    arg = 0;
+    for (let i = 0; i < width; i++) arg = arg * 256 + (b[pos++] ?? 0);
+  }
+  if (major === 2 || major === 3) return pos + arg;
+  if (major === 4 || major === 5) {
+    for (let i = 0; i < arg * (major === 5 ? 2 : 1); i++) pos = cborEnd(b, pos);
+    return pos;
+  }
+  return major === 6 ? cborEnd(b, pos) : pos;
+}
+
+/**
+ * The transaction with its script-validity flag set false. The flag is outside the body, so the hash and
+ * the signatures stay valid. A node only accepts it when the scripts really fail.
+ */
+export function withScriptsFailed(txHex: string): string {
+  const bytes = Uint8Array.from(txHex.match(/../g) ?? [], (h) => parseInt(h, 16));
+  const flagAt = cborEnd(bytes, cborEnd(bytes, 1));
+  if (bytes[0] !== 0x84 || bytes[flagAt] !== 0xf5) throw new Error("Not a transaction with its script-validity flag set");
+  bytes[flagAt] = 0xf4;
+  return Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+}

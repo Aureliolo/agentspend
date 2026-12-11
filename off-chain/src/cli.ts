@@ -115,6 +115,7 @@ const USAGE = [
   "  fund <name> <quantity> [unit]",
   "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
   "  pay <name> <invoiceFile>...",
+  "  attempt <name> <invoiceFile>...",
   "  state <name> [--json]",
   "  history <name> [--json]",
   "  freeze <name>",
@@ -163,13 +164,14 @@ async function main(): Promise<void> {
     console.log(stringify(newSupplierKey()));
     return;
   }
-  const known = ["open", "fund", "pay", "invoice", "state", "history", "freeze", "unfreeze", "deploy"];
+  const known = ["open", "fund", "pay", "invoice", "state", "history", "freeze", "unfreeze", "deploy", "attempt"];
   if (!known.includes(command)) throw new Error(`Unknown command "${command}"\n${USAGE}`);
   // The words each command needs after its name, checked before anything connects.
   const wordsNeeded: Record<string, number> = {
     open: 1,
     fund: 1,
     pay: 1,
+    attempt: 1,
     invoice: 3,
   };
   if (name === undefined || rest.length < (wordsNeeded[command] ?? 0))
@@ -312,6 +314,13 @@ async function main(): Promise<void> {
       }
       const agent = await agentWallet(c.provider, c.env.networkId);
       console.log(await account.pay(invoices, agent, c.owner));
+      break;
+    }
+    case "attempt": {
+      const agent = await agentWallet(c.provider, c.env.networkId);
+      const { txHash, refusal } = await account.attempt(rest.map(readInvoice), agent);
+      console.log(`Sent ${txHash} with the validity flag false. The ledger records it and takes only the collateral.`);
+      console.log(refusal.message);
       break;
     }
     case "freeze":

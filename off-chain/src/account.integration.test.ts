@@ -9,11 +9,12 @@ import { hasBundledBlueprint } from "./blueprint.js";
 import { waitForTx } from "./chain.js";
 import { newSupplierKey, signInvoice } from "./invoice.js";
 import { topupOnDevnet } from "./node.js";
-import type { Invoice } from "./types.js";
+import type { CheckReason, Invoice, SignedInvoice } from "./types.js";
 
 // End-to-end against a local Yaci devnet: open an account, fund it, pay one valid
-// invoice, and show the chain rejecting a replay, a tampered payee, an invoice
-// over the supplier's cap and any payment while frozen. It runs only with a live
+// invoice, and show the chain refusing a replay, a forged signature, a swapped payee, an invoice
+// over the supplier's cap and any payment while frozen. A refused payment is sent with the
+// script-validity flag false, so the ledger records it and takes only its collateral. It runs only with a live
 // devnet (INDEXER_URL, from ../.env or the devnet component) and a bundled
 // blueprint, and otherwise skips.
 
@@ -38,9 +39,6 @@ if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
 const ADA = 1_000_000n;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// The builder runs every script, so a rejected payment fails there with the script's own verdict,
-// never with a funds or input error.
-const rejectedByValidator = /script|redeemer|evaluat|withdraw|phase/i;
 
 async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60): Promise<T> {
   let last!: T;
@@ -130,18 +128,40 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
 
     const nonceOf = async () => (await account.state()).suppliers[0]?.lastNonce;
     expect(await nonceOf()).toBe(1n);
-    await expect(account.pay([first], agent)).rejects.toThrow(rejectedByValidator);
+
+    const agentLovelace = async () =>
+      (await provider.fetchAddressUTxOs(agentAddress))
+        .flatMap((u) => u.output.amount)
+        .reduce((sum, a) => (a.unit === "lovelace" ? sum + BigInt(a.quantity) : sum), 0n);
+    // The tx is on chain as a failed-script tx: its collateral is gone, the account UTxO is untouched.
+    const refusedOnChain = async (signed: SignedInvoice[], rule: CheckReason) => {
+      const before = { agent: await agentLovelace(), account: await account.state() };
+      const { txHash, refusal } = await account.attempt(signed, agent);
+      expect(refusal.reasons).toContain(rule);
+      await poll(agentLovelace, (v) => v < before.agent);
+      expect(before.agent - (await agentLovelace())).toBeLessThan(5n * ADA);
+      const after = await account.state();
+      expect(after.balance).toEqual(before.account.balance);
+      expect(after.suppliers).toEqual(before.account.suppliers);
+      return txHash;
+    };
+
+    await refusedOnChain([first], "replayed-nonce");
 
     const tampered = { ...invoice(2n, 5n * ADA), invoice: { ...invoice(2n, 5n * ADA).invoice, payee: agentAddress } };
-    await expect(account.pay([tampered], agent)).rejects.toThrow(rejectedByValidator);
+    await refusedOnChain([tampered], "bad-signature");
 
-    await expect(account.pay([invoice(3n, 25n * ADA)], agent)).rejects.toThrow(rejectedByValidator);
+    const other = newSupplierKey();
+    const forged = { ...invoice(2n, 5n * ADA), signature: signInvoice({ ...invoice(2n, 5n * ADA).invoice }, other.secretKey).signature };
+    await refusedOnChain([forged], "bad-signature");
+
+    await refusedOnChain([invoice(3n, 25n * ADA)], "over-invoice-cap");
     expect(await nonceOf()).toBe(1n);
 
     const freezeTx = await account.freeze(owner);
     await waitForTx(provider, freezeTx, ownerAddress);
     expect((await account.state()).frozen).toBe(true);
-    await expect(account.pay([invoice(4n, 5n * ADA)], agent)).rejects.toThrow(rejectedByValidator);
+    await refusedOnChain([invoice(4n, 5n * ADA)], "frozen");
 
     await waitForTx(provider, await account.unfreeze(owner), ownerAddress);
     const again = await account.pay([invoice(4n, 5n * ADA)], agent);
