@@ -318,7 +318,8 @@ function seedAccount(): { ref: AccountRef; account: FakeAccount } {
     invoice: { supplier, nonce, payee: DEMO_PAYEE, unit: "", amount },
   });
   const payments = [
-    paid(northwind?.publicKey ?? "", 2n, ada(120), 1 / 3),
+    paid(northwind?.publicKey ?? "", 1n, ada(70), 1 / 4),
+    paid(northwind?.publicKey ?? "", 2n, ada(50), 1 / 3),
     paid(atlas?.publicKey ?? "", 1n, ada(90), 2 / 3),
   ];
   return { ref, account: new FakeAccount(state, index, payments) };

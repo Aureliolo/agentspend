@@ -77,6 +77,15 @@ describe("the demo account uses the library's own signing and checking", () => {
 });
 
 describe("the demo account applies the same rules as the chain", () => {
+  it("seeds no payment above its supplier's co-sign threshold", async () => {
+    const { account } = setup();
+    const { suppliers } = await account.state();
+    for (const p of await account.history()) {
+      const terms = suppliers.find((t) => t.supplier === p.invoice.supplier);
+      expect(p.invoice.amount).toBeLessThanOrEqual(terms?.cosignAbove ?? 0n);
+    }
+  });
+
   it("accepts a good invoice and then refuses it as a replay", async () => {
     const { account, sign } = setup();
     const signed = sign();
