@@ -131,7 +131,7 @@ just -f off-chain/Justfile state agentspend-live
 just -f off-chain/Justfile history agentspend-live
 ```
 
-Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The refusals table and the jailbroken run further down are not on chain. It was a local check made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
+Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The refusals table and the jailbroken run further down are not on chain. They were local checks made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
 
 | What | Value |
 |---|---|
@@ -169,7 +169,7 @@ The off-chain package refused both before anything was submitted, so there is no
 
 | Attempt | Refused | Reason |
 |---|---|---|
-| 40 ADA invoice (nonce 2) paid by the agent alone, which is over the 30 ADA co-sign threshold | before submission | `invoice 2: needs-owner-cosign`, then `An invoice above the cosign threshold needs the owner wallet` |
+| 40 ADA invoice (nonce 2) paid by the agent alone, which is over the 30 ADA co-sign threshold | before submission | `An invoice above the cosign threshold needs the owner wallet`, from the agent's payment call made without the owner wallet |
 | 5 ADA invoice (nonce 3) while the account was frozen | before submission | `invoice 3: frozen`, then `The account would reject these invoices.` |
 
 #### The jailbroken run, checked locally
@@ -193,7 +193,7 @@ ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid Tr
   Caused by: error ...
 ```
 
-The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's UTxO `c4fcd2e3…3f49#2`, which the transaction used as collateral, was still unspent when the attack was sent. The later payments spent it. The agent now holds one UTxO, `681f4332…19dd#2`, from the 5 ADA payment.
+The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's UTxO `c4fcd2e3…3f49#2`, which the transaction used as collateral, was still unspent when the attack was sent. Only the 40 ADA payment (`4dece4171b…`) spent it. The agent now holds one UTxO, `681f4332…19dd#2`, from the 5 ADA payment.
 
 #### State on chain
 
