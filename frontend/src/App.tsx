@@ -98,9 +98,11 @@ function Shell({ onViewLive, onViewDemo }: Switch) {
       ) : null}
       {backend.readOnly ? (
         <p role="note" className="demo-banner">
-          Read-only view of the real preprod account. Read from preprod at{" "}
-          {backend.readAt ? utcTime(backend.readAt) : "an earlier time"} when
-          this site was built. Nothing can be signed or submitted here.{" "}
+          Read-only view of the real preprod account, as read from preprod at{" "}
+          <strong>
+            {backend.readAt ? utcTime(backend.readAt) : "an earlier time"}
+          </strong>{" "}
+          when this site was built. Nothing can be signed or submitted here.{" "}
           {onViewDemo ? (
             <button type="button" className="btn" onClick={onViewDemo}>
               Back to the demo
@@ -109,20 +111,22 @@ function Shell({ onViewLive, onViewDemo }: Switch) {
         </p>
       ) : null}
       <nav className="tabs" aria-label="Sections">
-        {VIEWS.filter(([id]) => owned || !ownerViews.includes(id)).map(
-          ([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={shown === id ? "page" : undefined}
-              onClick={() => {
-                go(id);
-              }}
-            >
-              {label}
-            </button>
-          ),
-        )}
+        {VIEWS.filter(
+          ([id]) =>
+            (owned || !ownerViews.includes(id)) &&
+            !(backend.readOnly && id === "invoice"),
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={shown === id ? "page" : undefined}
+            onClick={() => {
+              go(id);
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </nav>
       <main id="main">
         <div role="status" className="notice-slot">

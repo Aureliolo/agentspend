@@ -22,7 +22,7 @@ import {
   supplierLabel,
 } from "./lib/format";
 import { message, useKept, useSession } from "./session";
-import { Card, Field } from "./ui";
+import { Card, Field, SupplierLimits } from "./ui";
 
 const WEEK_MS = 7 * 86_400_000;
 
@@ -270,7 +270,8 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
   };
 
   const json = signed ? signedInvoiceJson(signed) : "";
-  const known = state?.suppliers.some((s) => s.supplier === pair?.publicKey);
+  const terms = state?.suppliers.find((s) => s.supplier === pair?.publicKey);
+  const known = terms !== undefined;
 
   const pay = () => {
     if (!signed) return;
@@ -363,6 +364,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             {keyNote}
           </p>
         ) : null}
+        {terms ? <SupplierLimits terms={terms} /> : null}
         {pair && state && !known ? (
           <p className="muted">
             This key is not on the account's approved list yet.
@@ -491,12 +493,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             <button
               type="button"
               className="btn"
-              disabled={!signed || backend.readOnly === true}
-              title={
-                backend.readOnly
-                  ? "Read-only view: nothing is checked here"
-                  : undefined
-              }
+              disabled={!signed}
               onClick={() => void test(false)}
             >
               Check against the account

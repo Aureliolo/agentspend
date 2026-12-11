@@ -88,23 +88,25 @@ export function Overview() {
               : "The agent can pay approved suppliers within the limits below."}
           </p>
         </div>
-        <button
-          type="button"
-          className={state.frozen ? "btn big" : "btn big danger"}
-          disabled={busy || !canSign}
-          title={signHint}
-          onClick={() => {
-            void actOn(
-              state.frozen ? "Unfreeze" : "Freeze",
-              (wallet, account) =>
-                state.frozen
-                  ? account.unfreeze(wallet)
-                  : account.freeze(wallet),
-            );
-          }}
-        >
-          {state.frozen ? "Unfreeze account" : "Freeze account"}
-        </button>
+        {readOnly ? null : (
+          <button
+            type="button"
+            className={state.frozen ? "btn big" : "btn big danger"}
+            disabled={busy || !canSign}
+            title={signHint}
+            onClick={() => {
+              void actOn(
+                state.frozen ? "Unfreeze" : "Freeze",
+                (wallet, account) =>
+                  state.frozen
+                    ? account.unfreeze(wallet)
+                    : account.freeze(wallet),
+              );
+            }}
+          >
+            {state.frozen ? "Unfreeze account" : "Freeze account"}
+          </button>
+        )}
       </section>
 
       <div className="grid cards">
@@ -158,30 +160,35 @@ export function Overview() {
         </Card>
       </div>
 
-      <Card title="Fund the account">
-        <form className="inline-form" onSubmit={fund}>
-          <Field label="Amount (ADA)" error={fundError}>
-            <input
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-              }}
-            />
-          </Field>
-          <button
-            className="btn primary"
-            type="submit"
-            disabled={
-              busy || !canSign || lovelace === undefined || lovelace === 0n
-            }
-            title={signHint}
-          >
-            Fund account
-          </button>
-        </form>
+      {readOnly ? null : (
+        <Card title="Fund the account">
+          <form className="inline-form" onSubmit={fund}>
+            <Field label="Amount (ADA)" error={fundError}>
+              <input
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                }}
+              />
+            </Field>
+            <button
+              className="btn primary"
+              type="submit"
+              disabled={
+                busy || !canSign || lovelace === undefined || lovelace === 0n
+              }
+              title={signHint}
+            >
+              Fund account
+            </button>
+          </form>
+          <p className="muted mono">Address {ref.walletAddress}</p>
+        </Card>
+      )}
+      {readOnly ? (
         <p className="muted mono">Address {ref.walletAddress}</p>
-      </Card>
+      ) : null}
 
       <Card title="Reference scripts">
         <p className="muted">
@@ -204,7 +211,7 @@ export function Overview() {
             );
           })}
         </dl>
-        {missing.length > 0 ? (
+        {missing.length > 0 && !readOnly ? (
           <button
             type="button"
             className="btn"
