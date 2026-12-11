@@ -53,8 +53,9 @@ test-frontend-smoke:
     @just -f frontend/Justfile smoke
 
 # The one command that runs the dashboard (demo mode without a key in frontend/.env).
+# For hot reload while editing it, run: just -f frontend/Justfile dev
 frontend:
-    @just -f frontend/Justfile dev
+    @just -f frontend/Justfile serve
 
 # --- Agent (MCP server and demo agent) ---
 

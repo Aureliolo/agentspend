@@ -281,4 +281,33 @@ describe("supplier tool and the activity feed", () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/^Invoice number/)).toHaveValue("5");
   });
+
+  it("does not carry an invoice, a paid message or a refusal to another account", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "5");
+    await user.click(
+      await screen.findByRole("button", { name: "Submit as the agent" }),
+    );
+    await screen.findAllByText(/Account is frozen/);
+
+    await user.click(screen.getByRole("button", { name: "Account" }));
+    await user.click(screen.getByRole("button", { name: "Switch account" }));
+    await user.click(
+      await screen.findByRole("button", { name: /^Open account/ }),
+    );
+    await screen.findByText("Active");
+
+    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    expect(screen.queryByLabelText("Signed invoice JSON")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Submit as the agent" }),
+    ).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(screen.queryByText("Refused")).not.toBeInTheDocument();
+  });
 });

@@ -31,7 +31,12 @@ lint: _install _library
     @npm run --silent lint
     @npx knip
 
-# Run the dashboard on a local port (demo mode without a key).
+# Builds the app, then serves it, so the first visit loads in one go.
+serve: _install _library
+    @npx vite build
+    npx vite preview --port 5173 --strictPort
+
+# Hot reload for work on the dashboard. The first visit bundles every dependency and is slow.
 dev: _install _library
     npm run dev
 

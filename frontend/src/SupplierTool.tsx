@@ -72,11 +72,11 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     }),
   );
   const [signed, setSigned] = useKept<SignedInvoice | undefined>(
-    "invoice.signed",
+    `invoice.signed.${ref?.walletTokenName ?? ""}`,
     () => undefined,
   );
   const [paid, setPaid] = useKept<string | undefined>(
-    "invoice.paid",
+    `invoice.paid.${ref?.walletTokenName ?? ""}`,
     () => undefined,
   );
   const [verdict, setVerdict] = useState<CheckResult>();

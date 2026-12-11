@@ -173,6 +173,7 @@ export function SessionProvider({
       localStorage.setItem(storeKey, JSON.stringify(next));
       setState(undefined);
       setPayments([]);
+      setLogged([]);
       setRef(next);
     },
     [storeKey],
