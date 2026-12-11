@@ -45,6 +45,7 @@ export class FakeAccount implements Account {
     readonly account: string,
     suppliers: string[],
     private readonly maxPerInvoice = 50_000_000n,
+    private readonly cosignAbove = 30_000_000n,
   ) {
     for (const s of suppliers) this.nonces.set(s, 0n);
   }
@@ -68,6 +69,7 @@ export class FakeAccount implements Account {
         if (i.nonce <= last) reasons.push("replayed-nonce");
         if (i.due < at) reasons.push("expired");
         if (i.amount > this.maxPerInvoice) reasons.push("over-invoice-cap");
+        if (i.amount > this.cosignAbove) reasons.push("needs-owner-cosign");
       }
       return { invoice: i, ok: reasons.length === 0, reasons };
     });
@@ -77,6 +79,8 @@ export class FakeAccount implements Account {
   async pay(invoices: SignedInvoice[]): Promise<string> {
     // The library cannot build a transaction for a due date that has passed, so the chain never sees it.
     if (invoices.some((s) => s.invoice.due < Date.now())) throw new Error("No validity window left in this period or before the due dates");
+    // The library adds the owner as a required signer and refuses without one, before any script runs.
+    if (invoices.some((s) => s.invoice.amount > this.cosignAbove && s.invoice.amount <= this.maxPerInvoice)) throw new Error("An invoice above the cosign threshold needs the owner wallet");
     const result = await this.check(invoices);
     const bad = result.perInvoice.flatMap((p) => p.reasons);
     if (bad.length > 0) throw new Error(`script evaluation failed: ${bad.join(", ")}`);

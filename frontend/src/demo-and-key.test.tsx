@@ -149,6 +149,9 @@ describe("a demo account file", () => {
       target: { value: JSON.stringify(seed) },
     });
     await user.click(screen.getByRole("button", { name: "Load account" }));
-    expect(await screen.findByText(/demo account file/)).toBeInTheDocument();
+    expect(await screen.findByText(/demo account file/)).toHaveTextContent(
+      "This is a demo account file, it only works in demo mode.",
+    );
+    expect(document.body.textContent).not.toMatch(/not an account file/);
   });
 });

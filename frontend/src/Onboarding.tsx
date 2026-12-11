@@ -1,3 +1,4 @@
+import type { AccountRef } from "agentspend-off-chain";
 import { useState, type SubmitEvent } from "react";
 import { DEMO_NETWORK, LIVE_NETWORK } from "./lib/backend";
 import { parseAda } from "./lib/format";
@@ -88,23 +89,25 @@ export function Onboarding() {
   };
 
   const load = () => {
+    let ref: AccountRef;
     try {
-      const ref = parseAccountRef(pasted);
-      if (backend.mode === "live" && ref.network === DEMO_NETWORK) {
-        throw new Error(
-          "this is a demo account file, it only works in demo mode",
-        );
-      }
-      if (backend.mode === "live" && ref.network !== LIVE_NETWORK) {
-        throw new Error(
-          `this dashboard is on ${LIVE_NETWORK}, the account is on ${ref.network}`,
-        );
-      }
-      adopt(ref);
-      setError(undefined);
+      ref = parseAccountRef(pasted);
     } catch (e) {
       setError(`That is not an account file: ${message(e)}`);
+      return;
     }
+    if (backend.mode === "live" && ref.network === DEMO_NETWORK) {
+      setError("This is a demo account file, it only works in demo mode.");
+      return;
+    }
+    if (backend.mode === "live" && ref.network !== LIVE_NETWORK) {
+      setError(
+        `This dashboard is on ${LIVE_NETWORK}, but the account is on ${ref.network}.`,
+      );
+      return;
+    }
+    adopt(ref);
+    setError(undefined);
   };
 
   return (

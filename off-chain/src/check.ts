@@ -60,7 +60,9 @@ export function checkInvoices(
     }
 
     const lovelaceOut = unit === "" ? invoice.amount : state.adaPerOutput;
-    if (invoice.amount > 0n && lovelaceOut < payoutMinLovelace(invoice, state.coinsPerUtxoSize)) {
+    // An asset name without a policy is no unit the ledger can hold, so it has no min-UTxO to compute.
+    const malformedUnit = invoice.policy === "" && invoice.asset !== "";
+    if (!malformedUnit && invoice.amount > 0n && lovelaceOut < payoutMinLovelace(invoice, state.coinsPerUtxoSize)) {
       reasons.push("below-min-utxo");
     }
     periodLeft -= lovelaceOut;

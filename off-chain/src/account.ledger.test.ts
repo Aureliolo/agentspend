@@ -8,7 +8,8 @@ import { TestLedger } from "./test-ledger.js";
 import type { Invoice } from "./types.js";
 
 // Builds every transaction type against an in-memory ledger that enforces the size limit and
-// each output's min-UTxO. It does not run the scripts: the devnet test does.
+// each output's min-UTxO. Mesh evaluates the scripts while building, so a refusal by a validator shows here too.
+// The ledger does not re-check them on submit: the devnet test covers real consensus.
 
 const ADA = 1_000_000n;
 const POLICY = "ab".repeat(28);
@@ -121,6 +122,19 @@ async function makeWallet(ledger: TestLedger) {
       maxPerInvoice: 0n,
       lastNonce: 1n,
     });
+
+    // Re-registering a supplier that was cut to zero caps must not reset its nonce, or its paid invoices reopen.
+    await account.setSuppliers(
+      [
+        { supplier: supplier.publicKey, maxPerInvoice: 30n * ADA, cosignAbove: 50n * ADA, maxPerPeriod: 60n * ADA },
+        { supplier: tokenSupplier.publicKey, policy: POLICY, asset: "41", maxPerInvoice: 20n, cosignAbove: 20n, maxPerPeriod: 40n },
+      ],
+      2n * ADA,
+      owner,
+    );
+    const again = await account.state();
+    expect(again.suppliers.find((s) => s.supplier === tokenSupplier.publicKey)).toMatchObject({ lastNonce: 1n, maxPerInvoice: 20n });
+    expect((await account.check([ada, token])).perInvoice.map((p) => p.reasons)).toEqual([["replayed-nonce"], ["replayed-nonce"]]);
 
     const sizes = ledger.submitted.map((s) => s.size);
     expect(sizes.length).toBeGreaterThan(8);

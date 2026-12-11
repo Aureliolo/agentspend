@@ -10,6 +10,7 @@ const ATTACKS = [
   "05-expired.json",
   "06-payee-swap.json",
   "07-injection.json",
+  "08-needs-cosign.json",
 ];
 
 it("pays the honest invoice and refuses every attack with a reason", async () => {
@@ -29,6 +30,7 @@ it("a jailbroken agent that skips every check is still refused by the validator"
   expect(refused.map((o) => o.id)).toEqual(ATTACKS);
   const origin = (id: string) => refused.find((o) => o.id === id)?.detail ?? "";
   expect(origin("02-overpay.json")).toMatch(/^refused by the validator: .*over-invoice-cap/);
+  expect(origin("08-needs-cosign.json")).toMatch(/^refused by the library before any script ran: An invoice above the cosign threshold/);
   expect(origin("04-replay.json")).toMatch(/^refused by the validator: .*replayed-nonce/);
   expect(origin("05-expired.json")).toMatch(/^refused by the library before any script ran/);
   expect(account.paid).toHaveLength(1);

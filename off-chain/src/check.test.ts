@@ -92,6 +92,11 @@ describe("checkInvoices", () => {
     });
   }
 
+  it("refuses an asset name without a policy instead of throwing", () => {
+    const [refused] = reasons(state(), [signed({ asset: "544f4b" })]);
+    expect(refused).toContain("wrong-asset");
+  });
+
   it("charges a token invoice its ada per output and its token amount", () => {
     const token = signed({ policy: "ab".repeat(28), asset: "544f4b", amount: 51n });
     const tokens = withTerms({ policy: "ab".repeat(28), asset: "544f4b" });

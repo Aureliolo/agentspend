@@ -112,4 +112,44 @@ describe("supplier tool and the activity feed", () => {
     const refused = (await screen.findByText("Refused")).closest("li");
     expect(refused).toHaveTextContent("Account is frozen");
   });
+
+  it("says why submitting a refused invoice failed and lists the refusal once", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "50");
+    await user.click(
+      await screen.findByRole("button", { name: "Check against the account" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Submit as the agent" }),
+    );
+    expect(await screen.findAllByText(/Account is frozen/)).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(await screen.findAllByText("Refused")).toHaveLength(1);
+  });
+
+  it("explains and lists a refusal when the owner also signs", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "50");
+    await user.click(screen.getByLabelText(/Also sign as the owner/));
+    await user.click(
+      await screen.findByRole("button", { name: "Submit as the agent" }),
+    );
+    expect(await screen.findAllByText(/Account is frozen/)).not.toHaveLength(0);
+    expect(screen.queryByText(/refuses this payment: frozen/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    const refused = (await screen.findByText("Refused")).closest("li");
+    expect(refused).toHaveTextContent("Account is frozen");
+  });
 });

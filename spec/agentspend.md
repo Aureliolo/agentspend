@@ -127,8 +127,18 @@ and the new state is well formed (non-negative caps, thresholds, nonces and
 ADA allowance, a positive period length, unique 32-byte supplier keys, an
 asset name only with a policy). `Manage` does not read the freeze
 flag, so the owner can still edit while frozen. Every supplier of the old state
-stays in the new state with a `last_nonce` that is not lower, so old invoices
-can never be reopened. To remove a supplier, set its three caps to 0.
+stays in the new state with a `last_nonce` that is not lower, so `Manage` can
+never reopen an old invoice. To remove a supplier, set its three caps to 0.
+The owner is the wallet's admin, so only the owner could replace the mandate
+outright, through the library's `UpdatePermissions`. One `UpdatePermissions`
+cannot rewrite the kept mandate's data (the library's
+`withdrawals_kept_unchanged` refuses it), so the owner needs two transactions:
+remove the mandate, then register it again with new data. Between the two the
+account has no mandate, and the agent could pay anyone, limited only by the
+period, fee and asset caps. Registering again runs the `publish` rules above, but
+not the "nonce not lower" rule. A replacement that restarts the nonces would
+make unexpired paid invoices payable again. The off-chain library never does
+that: every call that re-registers a supplier carries its counters forward.
 
 `publish`: registration validates the initial state the same way
 (`library withdrawal.reference_publish`).
@@ -160,7 +170,11 @@ repeats the step for any script whose UTxO is gone.
 
 The reference UTxOs sit at the address of an always-failing script, so nobody
 can spend them and the reference scripts cannot be taken away. The ada they
-hold (about 2 ADA per KB) stays locked for good. A reference script is public
+hold stays locked for good. Each output must carry the ledger's min-UTxO, which
+is 4,310 lovelace per byte of the output, script included, plus a fixed 160
+bytes of overhead per output. 4,310 is the preprod and mainnet value, so the same
+sum locks there. That is about 4.3 ADA per KB, so opening an account locks about
+87.6 ADA over its five outputs, and more as the allowed-asset list grows. A reference script is public
 data, so this gives away nothing. The account's mint seed is a UTxO of its
 own, made just before the deploy transactions so that they never spend it.
 
