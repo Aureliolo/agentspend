@@ -82,10 +82,11 @@ export class FakeAccount implements Account {
     if (options.unguarded !== true) {
       // The library cannot build a transaction for a due date that has passed, so the chain never sees it.
       if (invoices.some((s) => s.invoice.due < Date.now())) throw new Error("No validity window left in this period or before the due dates");
-      // The library adds the owner as a required signer and refuses without one, before any script runs.
-      if (invoices.some((s) => s.invoice.amount > this.cosignAbove && s.invoice.amount <= this.maxPerInvoice)) throw new Error("An invoice above the cosign threshold needs the owner wallet");
     }
     const result = await this.check(invoices);
+    // The library adds the owner as a required signer, so it refuses before any script runs, but only when no other rule fails first.
+    const onlyCosign = result.perInvoice.every((p) => p.reasons.every((r) => r === "needs-owner-cosign"));
+    if (!result.ok && onlyCosign && options.unguarded !== true) throw new Error("An invoice above the cosign threshold needs the owner wallet");
     if (!result.ok) throw new ValidatorRefusal(result, { cause: new Error("script evaluation failed") });
     const txHash = `tx${String(this.paid.length + 1)}`;
     for (const { invoice: i } of invoices) {

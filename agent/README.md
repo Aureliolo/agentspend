@@ -38,7 +38,7 @@ HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must
 
 ## Plug it into a client
 
-Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings (`claude_desktop_config.json`, `.cursor/mcp.json`, `~/.gemini/settings.json`). Use absolute paths. Run `just -f agent/Justfile mcp-sim` once first, so the agent's own tsx is installed. The entry below needs no keys and does not fetch anything at launch. Drop `"--sim"` to use a real account. The server answers its first request after about five seconds, the time it takes to compile and open the in-memory chain.
+Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings (`claude_desktop_config.json`, `.cursor/mcp.json`, `~/.gemini/settings.json`). Use absolute paths. Run `just -f agent/Justfile build` once first, so the agent's own tsx is installed. The entry below needs no keys and does not fetch anything at launch. Drop `"--sim"` to use a real account. The server answers its first request after about five seconds, the time it takes to compile and open the in-memory chain.
 
 ```json
 {
