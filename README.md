@@ -11,7 +11,7 @@ supplier --signs invoice--> inbox ---> MCP server (agent key) --pay tx--> smart 
                                             ^                                |
         any AI model (MCP client) ----------+                  invoice_mandate + library scripts
                                                                              |
-owner --dashboard or CLI: open, fund, edit suppliers, freeze---------------> chain
+owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chain
 ```
 
 | Folder | What it holds |
@@ -27,8 +27,10 @@ owner --dashboard or CLI: open, fund, edit suppliers, freeze---------------> cha
 
 - [Aiken](https://aiken-lang.org) v1.1.24 (set in `on-chain/aiken.toml`)
 - [just](https://just.systems) 1.59.0
-- Node.js 22 or newer (CI runs 24) and npm
-- Yaci DevKit (`npm install -g @bloxbean/yaci-devkit`) for the devnet test only. It has no Windows build.
+- Node.js 22 or newer, as the `engines` fields say (`>=22`), and npm. The dev tools need 22.22.2 or newer on the 22 line, or 24 or newer. CI runs 24.
+- A POSIX shell for the Justfile recipes. On Windows, use Git Bash.
+- On Linux, Chromium's system libraries for the browser smoke test: `npx playwright install --with-deps chromium`
+- Yaci DevKit (`npm install -g @bloxbean/yaci-devkit`) for the devnet test and the devnet agent demo. It has no Windows build.
 
 ## Quick start
 
@@ -42,11 +44,12 @@ Demo mode runs the real invoice signing and checking against a simulated chain i
 
 ### Agent demo
 
-The demo needs an account on a chain. With a local devnet running (`just -f devnet/Justfile dev`), or on preprod once `off-chain/.env.local` and `agent/.env` are filled (see below):
+The demo needs an account on a chain. With a local devnet running (`just -f devnet/Justfile dev`), or on preprod once `agent/.env` is filled (see below). On preprod the owner wallet also needs about 300 test ADA:
 
 ```bash
-cp agent/.env.example agent/.env      # set AGENT_MNEMONIC and OWNER_MNEMONIC
-just -f agent/Justfile setup          # opens the demo account
+cp agent/.env.example agent/.env      # set DEMETER_API_KEY, AGENT_MNEMONIC and OWNER_MNEMONIC
+just -f agent/Justfile setup          # opens the demo account, prints the agent address
+# on preprod, send about 10 test ADA to that address as one plain UTxO before the next step
 just -f agent/Justfile inbox          # one honest invoice and six attacks
 just -f agent/Justfile demo           # pays the honest one, explains the refusals
 just -f agent/Justfile demo jailbroken
@@ -73,20 +76,19 @@ The network is set by `CARDANO_NETWORK` in the root `.env`. It is `preprod`. The
 
 | File | Holds |
 |---|---|
-| `off-chain/.env.local` | `DEMETER_API_KEY` (a Demeter key for preprod), `MNEMONIC` (the owner wallet), `AGENT_MNEMONIC` (the agent wallet). Copy it from `off-chain/.env.example`. |
+| `off-chain/.env.local` | For the off-chain command line: `DEMETER_API_KEY` (a Demeter key for preprod), `MNEMONIC` (the owner wallet), `AGENT_MNEMONIC` (the agent wallet). Copy it from `off-chain/.env.example`. |
 | `agent/.env` | `DEMETER_API_KEY`, `AGENT_MNEMONIC`, `OWNER_MNEMONIC`, the optional model settings and `AGENT_MCP_TOKEN`. Copy it from `agent/.env.example`. |
-| `frontend/.env` | `VITE_BLOCKFROST_KEY`, a Blockfrost preprod project id. Leave it blank for demo mode. Copy it from `frontend/.env.example`. |
+| `frontend/.env` | `VITE_BLOCKFROST_KEY`, a Blockfrost preprod project id. Leave it blank for demo mode. Live mode also needs a CIP-30 browser wallet extension on preprod, such as Lace or Eternl. Copy it from `frontend/.env.example`. |
 
 Use throwaway wallets funded from the preprod faucet. Run `just build` once first, since the commands read the built blueprint. They run from the repository root:
 
 ```bash
 just -f off-chain/Justfile supplier-key
-just -f off-chain/Justfile open demo <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod> --fund 100000000
-just -f off-chain/Justfile deploy demo
+just -f off-chain/Justfile open demo <supplierPublicKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod> --fund 100000000
 just -f off-chain/Justfile fund demo 50000000
 ```
 
-`supplier-key` makes an Ed25519 key pair for a supplier. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `deploy` puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. The remaining commands are `invoice`, `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name, and `just -f off-chain/Justfile --list` shows them all.
+`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. The remaining commands are `invoice`, `pay`, `state`, `history`, `freeze` and `unfreeze`. Each takes the account name, and `just -f off-chain/Justfile --list` shows them all.
 
 ### Preprod deployment
 
@@ -100,7 +102,7 @@ Known limits:
 
 - Each account locks about 87.6 ADA for good. Its scripts sit in reference UTxOs at an always-fail address, so nobody can spend them or take the scripts away.
 - A freeze takes effect only once its transaction lands. A payment already in the mempool can still go through.
-- Cost grows quadratically with the number of invoices in one transaction, so keep batches to about 10.
+- Cost grows quadratically with the number of invoices in one transaction, so keep batches small. The spec has the cost estimate.
 - The contracts library is pre-release and not audited. Neither is `invoice_mandate`.
 - The dashboard's provider key is compiled into the browser bundle and anyone who opens the page can read it. Use a key made for preprod only.
 - The agent wallet needs ADA of its own for fees and collateral.
@@ -111,4 +113,4 @@ Aurelio Amoroso
 
 ## Licence
 
-Apache-2.0, as declared in `on-chain/aiken.toml`.
+Apache-2.0, see `LICENSE`.

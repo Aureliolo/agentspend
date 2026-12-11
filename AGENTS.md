@@ -50,7 +50,7 @@ just clean    # Remove build artifacts (and blueprint/plutus.json)
 just gate     # What CI runs: build, test, lint for every component, then the exact-clone check
 just frontend # Start the dashboard (demo mode needs no keys)
 ```
-`build`, `test`, and `clean` are the only **aggregated** targets, they terminate and compose. Long-running or interactive modes live per component and are **not** aggregated. Discover and run them directly:
+`build`, `test`, `clean` and `gate` are the aggregated targets. They terminate and compose. `frontend` is a root shortcut for the dashboard's dev server and is not aggregated. Long-running or interactive modes live per component and are **not** aggregated. Discover and run them directly:
 
 ```bash
 just -f <dir>/Justfile --list     # see a component's targets
@@ -71,7 +71,7 @@ Transaction building & submission. It **consumes** `blueprint/plutus.json` and r
 
 ### Agent, MCP server (`agent/`, TypeScript)
 
-An MCP server and a demo agent that operate an account through the off-chain package. It holds the agent key, so the validators stay the only limit. Read `agent/README.md` before changing it.
+An MCP server and a demo agent that operate an account through the off-chain package. It holds the agent key, and nothing but the validators limits what that key can sign. Read `agent/README.md` before changing it.
 
 ### Frontend, dashboard (`frontend/`, TypeScript)
 

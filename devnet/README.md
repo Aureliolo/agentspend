@@ -61,7 +61,7 @@ devnet:default> topup addr_test1... 1000
 ```
 
 or fund programmatically from off-chain via the admin API at `YACI_ADMIN_URL`
-(MeshJS: `await provider.addressTopup(address, lovelace)`).
+(MeshJS: `await provider.addressTopup(address, ada)`, where the amount is in ADA).
 
 ## Extending the test
 
