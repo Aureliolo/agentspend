@@ -4,6 +4,8 @@ AgentSpend gives an AI agent a spending account on Cardano. The agent can pay on
 
 The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts-library) smart wallet. Each payout also runs our `invoice_mandate` validator, a withdraw-0 script that checks the invoice signature, payee, amount, due date, replay protection and the freeze flag. Any AI model can drive it through an MCP server.
 
+The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its source is [docs/pitch.md](docs/pitch.md).
+
 ## How the parts fit
 
 ```
@@ -105,7 +107,7 @@ just -f off-chain/Justfile fund demo 50000000
 
 ### Preprod deployment
 
-Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The jailbroken run further down is not on chain. It was a local check made before anything was submitted. The last part is the preprod node's own answer to one attack.
+Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. The jailbroken run further down is not on chain. It was a local check made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one attack.
 
 | What | Value |
 |---|---|
@@ -141,7 +143,7 @@ REFUSED 02-overpay.json  refused by the validator: script evaluation failed. Lib
 
 #### The same attack sent to the preprod node
 
-The overpay invoice (60 ADA, against a 50 ADA cap) was then built with the off-chain package's checks and script evaluation switched off, with fixed execution units and the script-validity flag left true. It was signed with the agent key and submitted to the preprod node through Koios on 11 December 2026. The node refused it. Its answer, with the long parts cut:
+The overpay invoice (60 ADA, which is over the 50 ADA cap and over the 30 ADA co-sign threshold) was then built with the off-chain package's checks and script evaluation switched off, with fixed execution units and the script-validity flag left true. It was signed with the agent key and submitted to the preprod node through Koios on 11 December 2026. The node refused it. Its answer, with the long parts cut:
 
 ```
 ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid True)
@@ -152,11 +154,11 @@ ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid Tr
   Caused by: error ...
 ```
 
-The script that failed is `invoice_mandate`. The node prints no reason, so the rule broken (60 ADA over the 50 ADA cap) is known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. Its hash was `25f3a57397c59c73e702161f6a4698878c0abdeea5815d1fdaf9aa42771745e6`. Koios shows no confirmations for it, and the agent's only UTxO, `c4fcd2e3…3f49#2`, which the transaction used as collateral, is still unspent.
+The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's only UTxO, `c4fcd2e3…3f49#2`, which the transaction used as collateral, is still unspent.
 
 #### State on chain
 
-The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 192073110 lovelace, as Koios shows it (192.07311 ADA). Its datum records 10 ADA spent in the current period and 1 as the supplier's last nonce. The freeze Settings datum has `paused` false, so the account is not frozen. Only three transactions touch the wallet: its mint, its funding and the one payment.
+The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 192073110 lovelace, as Koios shows it (192.07311 ADA). Its datum records 10 ADA spent in the 24-hour period that began on 11 December 2026 (UTC) and 1 as the supplier's last nonce. The freeze Settings datum has `paused` false, so the account is not frozen. Only three transactions touch the wallet: its mint, its funding and the one payment.
 
 To see the account yourself, with no keys, ask the public Koios API for the wallet address and for the payment transaction:
 
