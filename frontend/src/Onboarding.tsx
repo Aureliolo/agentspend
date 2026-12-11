@@ -40,8 +40,16 @@ function demoRow(): SupplierRow {
 }
 
 export function Onboarding() {
-  const { backend, adopt, canSign, act, busy, rememberNames, clearNotice } =
-    useSession();
+  const {
+    backend,
+    adopt,
+    reset,
+    canSign,
+    act,
+    busy,
+    rememberNames,
+    clearNotice,
+  } = useSession();
   const demo = backend.mode === "demo";
   const [problems, setProblems] = useState<string[]>([]);
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
@@ -153,7 +161,7 @@ export function Onboarding() {
             className="btn"
             onClick={() => {
               clearNotice();
-              if (backend.seed) adopt(backend.seed);
+              reset();
             }}
           >
             {backend.mode === "demo"

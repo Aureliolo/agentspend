@@ -34,8 +34,14 @@ export interface Session {
   notice: Notice | undefined;
   busy: boolean;
   canSign: boolean;
+  /** Why owner actions are off, for a button title. */
+  signHint: string | undefined;
+  /** True once reading the account has failed, so a page can stop saying it is reading. */
+  loadFailed: boolean;
   adopt: (ref: AccountRef) => void;
   forget: () => void;
+  /** Drops the saved account and goes back to the one the backend starts with. */
+  reset: () => void;
   /** Agent submissions the dashboard itself made, which no chain or log holds in demo mode. */
   recordRefusal: (a: Attempt) => void;
   /** When this page opened, so earlier demo payments can be told apart from the visitor's. */
@@ -66,6 +72,9 @@ export function useSession(): Session {
   if (!s) throw new Error("useSession needs a SessionProvider");
   return s;
 }
+
+const KEY_REFUSED =
+  "The Blockfrost or Demeter key was refused. Check VITE_BLOCKFROST_KEY or VITE_DEMETER_API_KEY.";
 
 const NAMES_KEY = "agentspend.names";
 
@@ -103,6 +112,7 @@ export function SessionProvider({
   const [startedAt] = useState(Date.now);
   const [remote, setRemote] = useState<Attempt[]>([]);
   const [notice, setNotice] = useState<Notice>();
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [names, setNames] = useState(readNames);
   const [kept] = useState(() => new Map<string, unknown>());
@@ -129,6 +139,7 @@ export function SessionProvider({
           attemptsUrl ? fetchAttempts(attemptsUrl) : Promise.resolve([]),
         ]);
         if (!live) return;
+        setFailed(false);
         setState({
           ...s,
           suppliers: s.suppliers.map((t) => {
@@ -139,11 +150,15 @@ export function SessionProvider({
         setPayments(p);
         setRemote(r);
       } catch (e) {
-        if (live)
-          setNotice({
-            kind: "error",
-            text: `Could not read the ${backend.mode === "demo" ? "demo account" : "chain"}: ${message(e)}`,
-          });
+        const refused = backend.keyRefused ? await backend.keyRefused() : false;
+        if (!live) return;
+        setFailed(true);
+        setNotice({
+          kind: "error",
+          text: refused
+            ? KEY_REFUSED
+            : `Could not read the ${backend.mode === "demo" ? "demo account" : "chain"}: ${message(e)}`,
+        });
       }
     };
     void load();
@@ -152,9 +167,11 @@ export function SessionProvider({
       live = false;
       clearInterval(id);
     };
-  }, [account, attemptsUrl, tick, backend.mode, names]);
+  }, [account, attemptsUrl, tick, backend, names]);
 
   const canSign = backend.mode === "demo" || connected;
+  const signHint = canSign ? undefined : "Connect the owner wallet to act";
+  const loadFailed = failed || (ref !== undefined && account === undefined);
 
   const act = useCallback<Session["act"]>(
     async (label, fn) => {
@@ -190,6 +207,14 @@ export function SessionProvider({
     setState(undefined);
     setRef(undefined);
   }, [storeKey]);
+
+  const reset = useCallback(() => {
+    localStorage.removeItem(storeKey);
+    setState(undefined);
+    setPayments([]);
+    setFailed(false);
+    setRef(backend.seed);
+  }, [storeKey, backend.seed]);
 
   const owner = ref?.walletTokenName ?? "";
   const recordRefusal = useCallback(
@@ -247,8 +272,11 @@ export function SessionProvider({
     notice,
     busy,
     canSign,
+    signHint,
+    loadFailed,
     adopt,
     forget,
+    reset,
     recordRefusal,
     startedAt,
     clearNotice,

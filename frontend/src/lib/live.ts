@@ -22,6 +22,23 @@ export function providerEndpoint({
     : undefined;
 }
 
+const BLOCKFROST_BASE = `https://cardano-${LIVE_NETWORK}.blockfrost.io/api/v0`;
+
+/** One cheap request whose 401 or 403 status shows a refused key. Any other outcome is not the key's fault. */
+export async function keyRefused(keys: ProviderKeys): Promise<boolean> {
+  const project = keys.blockfrost?.trim();
+  const endpoint = project ? BLOCKFROST_BASE : providerEndpoint(keys);
+  if (!endpoint) return false;
+  try {
+    const res = await fetch(`${endpoint}/blocks/latest`, {
+      headers: project ? { project_id: project } : {},
+    });
+    return res.status === 401 || res.status === 403;
+  } catch {
+    return false;
+  }
+}
+
 export function createLiveBackend(keys: ProviderKeys): Backend {
   const endpoint = providerEndpoint(keys);
   if (!endpoint) throw new Error("Live mode needs a provider key");
@@ -39,5 +56,6 @@ export function createLiveBackend(keys: ProviderKeys): Backend {
       }),
     deploy: (ref, ownerWallet) => AgentSpend.deploy(ref, provider, ownerWallet),
     load: (ref) => AgentSpend.load(ref, provider),
+    keyRefused: () => keyRefused(keys),
   };
 }

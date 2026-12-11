@@ -11,9 +11,9 @@ import { useSession } from "./session";
 import { Card } from "./ui";
 
 export function Suppliers() {
-  const { state, backend } = useSession();
+  const { state, backend, loadFailed } = useSession();
   if (!state)
-    return (
+    return loadFailed ? null : (
       <p role="status">
         {backend.mode === "demo"
           ? "Loading the demo account…"
@@ -30,7 +30,7 @@ export function Suppliers() {
 }
 
 function SuppliersForm() {
-  const { state, actOn, busy, canSign, rememberNames, clearNotice } =
+  const { state, actOn, busy, canSign, signHint, rememberNames, clearNotice } =
     useSession();
   const [saved] = useState(() => rowsFrom(state?.suppliers ?? []));
   const [rows, setRows] = useState<SupplierRow[]>(saved);
@@ -82,6 +82,7 @@ function SuppliersForm() {
           type="button"
           onClick={save}
           disabled={busy || !canSign || !dirty}
+          title={signHint}
         >
           Save changes
         </button>
