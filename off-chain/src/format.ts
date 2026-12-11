@@ -1,4 +1,8 @@
+import { withoutScripts } from "./node.js";
 import type { AccountState, Payment } from "./types.js";
+
+const bigintToString = (_key: string, value: unknown) => (typeof value === "bigint" ? value.toString() : value);
+export const stringify = (value: unknown) => JSON.stringify(value, bigintToString, 2);
 
 /** Lovelace as ADA with the decimals it has, at least one. */
 export function ada(lovelace: bigint): string {
@@ -14,7 +18,9 @@ function amount(unit: string, quantity: bigint): string {
   return unit === "" || unit === "lovelace" ? ada(quantity) : `${quantity.toString()} ${short(unit)}`;
 }
 
-export function formatState(s: AccountState): string {
+/** A supplier counts spending only in the period its datum names, as check.ts does. */
+export function formatState(s: AccountState, now = Date.now()): string {
+  const periodIndex = BigInt(Math.floor(now / s.periodCap.periodMs));
   const lines = [
     `Account:  ${s.ref.walletScriptHash}${s.ref.walletTokenName}`,
     `Address:  ${s.ref.walletAddress}`,
@@ -27,8 +33,9 @@ export function formatState(s: AccountState): string {
   ];
   for (const t of s.suppliers) {
     const unit = t.policy + t.asset;
+    const spent = t.period === periodIndex ? t.spentInPeriod : 0n;
     lines.push(
-      `  ${t.name ?? short(t.supplier)}: up to ${amount(unit, t.maxPerInvoice)} per invoice, owner co-signs above ${amount(unit, t.cosignAbove)}, ${amount(unit, t.spentInPeriod)} of ${amount(unit, t.maxPerPeriod)} per period used`,
+      `  ${t.name ?? short(t.supplier)}: up to ${amount(unit, t.maxPerInvoice)} per invoice, owner co-signs above ${amount(unit, t.cosignAbove)}, ${amount(unit, spent)} of ${amount(unit, t.maxPerPeriod)} per period used, last nonce ${t.lastNonce.toString()}`,
     );
   }
   return lines.join("\n");
@@ -43,3 +50,8 @@ export function formatHistory(payments: Payment[]): string {
     })
     .join("\n");
 }
+
+export const showState = (state: AccountState, json: boolean, now = Date.now()) =>
+  json ? stringify(withoutScripts(state)) : formatState(state, now);
+
+export const showHistory = (payments: Payment[], json: boolean) => (json ? stringify(payments) : formatHistory(payments));

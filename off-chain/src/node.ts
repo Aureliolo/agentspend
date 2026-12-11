@@ -28,6 +28,7 @@ export function loadRef(path: string): AccountRef {
       ? readdirSync(dir)
           .filter((f) => f.endsWith(".json"))
           .map((f) => f.slice(0, -5))
+          .sort()
       : [];
     throw new Error(
       `No account named ${basename(path, ".json")}. Accounts here: ${names.length === 0 ? "none" : names.join(", ")}.`,

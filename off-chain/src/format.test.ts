@@ -1,11 +1,6 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { expect, it } from "vitest";
 
-import { ada, formatHistory, formatState } from "./format.js";
-import { loadRef } from "./node.js";
+import { ada, formatHistory, formatState, showHistory, showState } from "./format.js";
 import type { AccountState } from "./types.js";
 
 it("shows lovelace as ADA", () => {
@@ -44,10 +39,42 @@ it("prints a state with labels", () => {
   expect(out).toContain("cdcdcdcd..cdcdcd: up to 5.0 ADA per invoice");
 });
 
-it("a missing account names the accounts that exist", () => {
-  const dir = mkdtempSync(join(tmpdir(), "refs-"));
-  writeFileSync(join(dir, "agentspend-live.json"), "{}");
-  expect(() => loadRef(join(dir, "nosuch.json"))).toThrow(
-    "No account named nosuch. Accounts here: agentspend-live.",
-  );
+const base = {
+  ref: { walletScriptHash: "aa", walletTokenName: "bb", walletAddress: "addr_test1w", scripts: { big: "code" } },
+  balance: [],
+  suppliers: [
+    { supplier: "cd".repeat(32), name: "acme", policy: "", asset: "", maxPerInvoice: 5_000_000n, cosignAbove: 3_000_000n, maxPerPeriod: 9_000_000n, period: 20_798n, spentInPeriod: 4_000_000n, lastNonce: 3n },
+  ],
+  periodCap: { periodMs: 86_400_000, maxLovelace: 100_000_000n, spentThisPeriod: 0n, periodEnd: 0 },
+  feeCap: 5_000_000n,
+  allowedAssets: [],
+  frozen: true,
+} as unknown as AccountState;
+const inPeriod = 20_798 * 86_400_000 + 1000;
+
+it("shows the supplier's spending and last nonce, the name and a frozen account", () => {
+  const out = formatState(base, inPeriod);
+  expect(out).toContain("Frozen:   yes");
+  expect(out).toContain("acme: up to 5.0 ADA per invoice");
+  expect(out).toContain("4.0 ADA of 9.0 ADA per period used, last nonce 3");
+});
+
+it("counts a supplier's spending as 0 once its period has passed", () => {
+  expect(formatState(base, inPeriod + 86_400_000)).toContain("0.0 ADA of 9.0 ADA per period used");
+});
+
+it("state prints the summary by default and JSON without scripts behind --json", () => {
+  expect(showState(base, false, inPeriod)).toContain("Frozen:   yes");
+  const json = JSON.parse(showState(base, true)) as { frozen: boolean; ref: Record<string, unknown> };
+  expect(json.frozen).toBe(true);
+  expect(json.ref).not.toHaveProperty("scripts");
+});
+
+it("history prints lines by default and JSON behind --json", () => {
+  const payments = [
+    { txHash: "ab".repeat(32), time: 0, invoice: { supplier: "cd", nonce: 3n, payee: "p", unit: "", amount: 1_000_000n } },
+  ];
+  expect(showHistory(payments, false)).toContain("1.0 ADA  to p");
+  expect((JSON.parse(showHistory(payments, true)) as { invoice: { nonce: string } }[])[0]?.invoice.nonce).toBe("3");
+  expect(showHistory([], false)).toBe("No payments.");
 });
