@@ -1,5 +1,6 @@
 import type { SupplierSetup, SupplierTerms } from "agentspend-off-chain";
 import { assetText, formatAda, parseAmount, parseAsset } from "./lib/format";
+import { Field } from "./ui";
 
 export interface SupplierRow {
   supplier: string;
@@ -9,7 +10,24 @@ export interface SupplierRow {
   max: string;
   cosign: string;
   period: string;
+  /** Already on the account, so it cannot be deleted, only stopped. */
+  existing?: boolean;
 }
+
+export type RowErrors = Partial<
+  Record<"supplier" | "asset" | "max" | "cosign" | "period", string>
+>;
+
+const isZero = (v: string): boolean => /^0+(\.0*)?$/.test(v.trim());
+
+export const blankRow = (): SupplierRow => ({
+  supplier: "",
+  name: "",
+  asset: "",
+  max: "",
+  cosign: "",
+  period: "",
+});
 
 const show = (ada: boolean, v: bigint) =>
   ada ? formatAda(v).replaceAll(",", "") : v.toString();
@@ -24,28 +42,48 @@ export function rowsFrom(terms: SupplierTerms[]): SupplierRow[] {
       max: show(ada, t.maxPerInvoice),
       cosign: show(ada, t.cosignAbove),
       period: show(ada, t.maxPerPeriod),
+      existing: true,
     };
   });
 }
 
-export function termsFrom(rows: SupplierRow[]): SupplierSetup[] | string {
-  const out: SupplierSetup[] = [];
-  for (const [n, r] of rows.entries()) {
-    const who = `Supplier ${(n + 1).toString()}`;
+export function checkRows(rows: SupplierRow[]): RowErrors[] {
+  return rows.map((r, n) => {
+    const errors: RowErrors = {};
     const asset = parseAsset(r.asset);
     if (!/^[0-9a-f]{64}$/.test(r.supplier))
-      return `${who}: the key must be 64 hex characters`;
+      errors.supplier = "The key must be 64 hex characters";
+    else if (rows.findIndex((o) => o.supplier === r.supplier) !== n)
+      errors.supplier = "This key is listed twice";
     if (asset === undefined)
-      return `${who}: write the asset as policyId.assetNameHex, or leave it blank for ADA`;
-    const ada = asset.policy === "";
-    const [max, cosign, period] = [r.max, r.cosign, r.period].map((v) =>
-      parseAmount(v, ada),
-    );
-    if (max === undefined || cosign === undefined || period === undefined) {
-      return `Supplier ${(n + 1).toString()}: enter the three limits as ${ada ? "amounts in ADA" : "whole token amounts"}`;
+      errors.asset = "Write policyId.assetNameHex, or leave blank for ADA";
+    const ada = asset?.policy === "";
+    for (const k of ["max", "cosign", "period"] as const) {
+      if (asset !== undefined && parseAmount(r[k], ada) === undefined)
+        errors[k] = ada ? "Enter an amount in ADA" : "Enter a whole number";
     }
-    if (out.some((t) => t.supplier === r.supplier))
-      return `${who}: key listed twice`;
+    return errors;
+  });
+}
+
+/** The terms, or the first problem as a sentence. */
+export function termsFrom(rows: SupplierRow[]): SupplierSetup[] | string {
+  const out: SupplierSetup[] = [];
+  const all = checkRows(rows);
+  for (const [n, r] of rows.entries()) {
+    const first = Object.values(all[n] ?? {})[0];
+    if (first !== undefined) return `Supplier ${(n + 1).toString()}: ${first}`;
+    const asset = parseAsset(r.asset);
+    const [max, cosign, period] = [r.max, r.cosign, r.period].map((v) =>
+      parseAmount(v, asset?.policy === ""),
+    );
+    if (
+      asset === undefined ||
+      max === undefined ||
+      cosign === undefined ||
+      period === undefined
+    )
+      return "Check the supplier fields";
     out.push({
       supplier: r.supplier,
       name: r.name,
@@ -61,9 +99,11 @@ export function termsFrom(rows: SupplierRow[]): SupplierSetup[] | string {
 
 export function SupplierEditor({
   rows,
+  errors = [],
   onChange,
 }: {
   rows: SupplierRow[];
+  errors?: RowErrors[];
   onChange: (rows: SupplierRow[]) => void;
 }) {
   const edit = (i: number, patch: Partial<SupplierRow>) => {
@@ -76,10 +116,11 @@ export function SupplierEditor({
     label: string,
     hint?: string,
   ) => (
-    <label className="field">
-      <span className="field-label">
-        {label} ({r.asset.trim() === "" ? "ADA" : "token units"})
-      </span>
+    <Field
+      label={`${label} (${r.asset.trim() === "" ? "ADA" : "token units"})`}
+      {...(hint ? { hint } : {})}
+      error={errors[i]?.[key]}
+    >
       <input
         inputMode="decimal"
         value={r[key]}
@@ -87,25 +128,26 @@ export function SupplierEditor({
           edit(i, { [key]: e.target.value });
         }}
       />
-      {hint ? <span className="field-hint">{hint}</span> : null}
-    </label>
+    </Field>
   );
   return (
     <div className="supplier-editor">
       {rows.map((r, i) => (
         <fieldset key={i} className="supplier-row">
           <legend>Supplier {i + 1}</legend>
-          <label className="field">
-            <span className="field-label">Name (a label only you see)</span>
+          <Field label="Name (a label only you see)">
             <input
               value={r.name}
               onChange={(e) => {
                 edit(i, { name: e.target.value });
               }}
             />
-          </label>
-          <label className="field wide">
-            <span className="field-label">Public key (Ed25519, hex)</span>
+          </Field>
+          <Field
+            label="Public key (Ed25519, hex)"
+            wide
+            error={errors[i]?.supplier}
+          >
             <input
               className="mono"
               value={r.supplier}
@@ -114,9 +156,13 @@ export function SupplierEditor({
                 edit(i, { supplier: e.target.value.trim().toLowerCase() });
               }}
             />
-          </label>
-          <label className="field wide">
-            <span className="field-label">Asset</span>
+          </Field>
+          <Field
+            label="Asset"
+            wide
+            hint="The one asset this supplier invoices in. Blank is ADA, otherwise policyId.assetNameHex."
+            error={errors[i]?.asset}
+          >
             <input
               className="mono"
               value={r.asset}
@@ -125,11 +171,7 @@ export function SupplierEditor({
                 edit(i, { asset: e.target.value.trim().toLowerCase() });
               }}
             />
-            <span className="field-hint">
-              The one asset this supplier invoices in. Blank is ADA, otherwise
-              policyId.assetNameHex.
-            </span>
-          </label>
+          </Field>
           {field(i, r, "max", "Max per invoice")}
           {field(
             i,
@@ -139,11 +181,18 @@ export function SupplierEditor({
             "An invoice above this needs your signature too.",
           )}
           {field(i, r, "period", "Max per period")}
+          {r.existing && [r.max, r.cosign, r.period].every(isZero) ? (
+            <p className="muted wide">
+              Stopped: every limit is zero, so no invoice from this supplier can
+              be paid.
+            </p>
+          ) : null}
           <button
             type="button"
             className="btn quiet"
             onClick={() => {
-              onChange(rows.filter((_, n) => n !== i));
+              if (r.existing) edit(i, { max: "0", cosign: "0", period: "0" });
+              else onChange(rows.filter((_, n) => n !== i));
             }}
           >
             Remove supplier {i + 1}
@@ -154,17 +203,7 @@ export function SupplierEditor({
         type="button"
         className="btn"
         onClick={() => {
-          onChange([
-            ...rows,
-            {
-              supplier: "",
-              name: "",
-              asset: "",
-              max: "",
-              cosign: "",
-              period: "",
-            },
-          ]);
+          onChange([...rows, blankRow()]);
         }}
       >
         Add a supplier

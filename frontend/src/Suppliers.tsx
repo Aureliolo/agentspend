@@ -1,8 +1,10 @@
 import { useState } from "react";
 import {
+  checkRows,
   rowsFrom,
   SupplierEditor,
   termsFrom,
+  type RowErrors,
   type SupplierRow,
 } from "./SupplierEditor";
 import { useSession } from "./session";
@@ -28,14 +30,17 @@ export function Suppliers() {
 }
 
 function SuppliersForm() {
-  const { state, actOn, busy, canSign, rememberNames } = useSession();
-  const [rows, setRows] = useState<SupplierRow[]>(() =>
-    rowsFrom(state?.suppliers ?? []),
-  );
+  const { state, actOn, busy, canSign, rememberNames, clearNotice } =
+    useSession();
+  const [saved] = useState(() => rowsFrom(state?.suppliers ?? []));
+  const [rows, setRows] = useState<SupplierRow[]>(saved);
+  const [errors, setErrors] = useState<RowErrors[]>([]);
   const [error, setError] = useState<string>();
+  const dirty = JSON.stringify(rows) !== JSON.stringify(saved);
 
   const save = () => {
     const terms = termsFrom(rows);
+    setErrors(checkRows(rows));
     if (typeof terms === "string") {
       setError(terms);
       return;
@@ -54,10 +59,17 @@ function SuppliersForm() {
         <p className="muted">
           Only invoices signed by these keys can be paid, each in its own asset
           and within its own limits. A supplier cannot be deleted from the
-          account. Removing one sets its limits to zero, which stops its
-          invoices.
+          account. Removing one sets its limits to zero here, and the change
+          takes effect when you save it.
         </p>
-        <SupplierEditor rows={rows} onChange={setRows} />
+        <SupplierEditor
+          rows={rows}
+          errors={errors}
+          onChange={(next) => {
+            clearNotice();
+            setRows(next);
+          }}
+        />
       </Card>
       {error ? (
         <p role="alert" className="error">
@@ -69,10 +81,11 @@ function SuppliersForm() {
           className="btn primary"
           type="button"
           onClick={save}
-          disabled={busy || !canSign}
+          disabled={busy || !canSign || !dirty}
         >
           Save changes
         </button>
+        {dirty ? <span className="muted"> Not saved yet.</span> : null}
       </p>
     </div>
   );

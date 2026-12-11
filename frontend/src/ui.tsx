@@ -3,17 +3,25 @@ import type { ReactNode } from "react";
 export function Field({
   label,
   hint,
+  error,
+  wide,
   children,
 }: {
   label: string;
   hint?: string;
+  error?: string | undefined;
+  wide?: boolean;
   children: ReactNode;
 }) {
+  const cls = ["field", wide ? "wide" : "", error ? "invalid" : ""]
+    .filter((c) => c !== "")
+    .join(" ");
   return (
-    <label className="field">
+    <label className={cls}>
       <span className="field-label">{label}</span>
       {children}
       {hint ? <span className="field-hint">{hint}</span> : null}
+      {error ? <span className="field-error">{error}</span> : null}
     </label>
   );
 }

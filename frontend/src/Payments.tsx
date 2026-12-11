@@ -1,6 +1,7 @@
 import {
   explorerTx,
   formatAmount,
+  formatTime,
   shortHex,
   supplierLabel,
 } from "./lib/format";
@@ -35,7 +36,7 @@ export function Payments() {
                 <tr
                   key={`${p.txHash}-${p.invoice.supplier}-${p.invoice.nonce.toString()}`}
                 >
-                  <td>{new Date(p.time).toLocaleString()}</td>
+                  <td>{formatTime(p.time)}</td>
                   <td>{name(p.invoice.supplier)}</td>
                   <td>#{p.invoice.nonce.toString()}</td>
                   <td>{formatAmount(p.invoice.unit, p.invoice.amount)}</td>

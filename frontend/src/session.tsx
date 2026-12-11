@@ -36,7 +36,11 @@ export interface Session {
   canSign: boolean;
   adopt: (ref: AccountRef) => void;
   forget: () => void;
+  /** Agent submissions the dashboard itself made, which no chain or log holds in demo mode. */
   recordRefusal: (a: Attempt) => void;
+  clearNotice: () => void;
+  /** Form state that outlives a tab, in memory only. */
+  kept: Map<string, unknown>;
   /** Supplier names are labels the chain does not hold, so they stay in this browser. */
   rememberNames: (
     suppliers: Pick<SupplierSetup, "supplier" | "name">[],
@@ -94,6 +98,7 @@ export function SessionProvider({
   const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState(false);
   const [names, setNames] = useState(readNames);
+  const [kept] = useState(() => new Map<string, unknown>());
 
   const account = useMemo(() => {
     if (!ref) return undefined;
@@ -180,12 +185,11 @@ export function SessionProvider({
   }, [storeKey]);
 
   const recordRefusal = useCallback((a: Attempt) => {
-    // Checking and then submitting the same invoice is one refusal, not two.
-    const same = (b: Attempt) =>
-      b.supplier === a.supplier &&
-      b.nonce === a.nonce &&
-      b.reasons.join() === a.reasons.join();
-    setLogged((l) => [a, ...l.filter((b) => !same(b))]);
+    setLogged((l) => [a, ...l]);
+  }, []);
+
+  const clearNotice = useCallback(() => {
+    setNotice(undefined);
   }, []);
 
   const actOn = useCallback<Session["actOn"]>(
@@ -223,11 +227,28 @@ export function SessionProvider({
     adopt,
     forget,
     recordRefusal,
+    clearNotice,
+    kept,
     rememberNames,
     act,
     actOn,
   };
   return <SessionContext value={value}>{children}</SessionContext>;
+}
+
+/** Like useState, but the value is still there when the tab is opened again. */
+export function useKept<T>(
+  name: string,
+  initial: () => T,
+): [T, (next: T | ((prev: T) => T)) => void] {
+  const { kept } = useSession();
+  const [value, setValue] = useState<T>(() =>
+    kept.has(name) ? (kept.get(name) as T) : initial(),
+  );
+  useEffect(() => {
+    kept.set(name, value);
+  }, [kept, name, value]);
+  return [value, setValue];
 }
 
 export function message(e: unknown): string {

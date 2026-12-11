@@ -1,6 +1,7 @@
 import { CardanoWallet } from "@meshsdk/react";
 import { useEffect, useState } from "react";
 import { Activity } from "./Activity";
+import { Guide } from "./Guide";
 import type { Backend } from "./lib/backend";
 import { Onboarding } from "./Onboarding";
 import { Overview } from "./Overview";
@@ -26,7 +27,7 @@ function systemTheme(): Theme {
 }
 
 function Shell() {
-  const { backend, ref, notice } = useSession();
+  const { backend, ref, notice, clearNotice } = useSession();
   const [view, setView] = useState<View>("overview");
   const [theme, setTheme] = useState<Theme>(systemTheme);
   const [key, setKey] = useState<{ pair?: KeyPair; saved: boolean }>({
@@ -35,6 +36,11 @@ function Shell() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  const go = (next: View) => {
+    clearNotice();
+    setView(next);
+  };
 
   const owned = ref !== undefined;
   const ownerViews: View[] = ["suppliers", "payments", "activity"];
@@ -85,7 +91,7 @@ function Shell() {
               type="button"
               aria-current={shown === id ? "page" : undefined}
               onClick={() => {
-                setView(id);
+                go(id);
               }}
             >
               {label}
@@ -95,10 +101,13 @@ function Shell() {
       </nav>
       <main id="main">
         <div role="status" className="notice-slot">
-          {notice ? (
+          {notice && shown !== "invoice" ? (
             <p className={`notice ${notice.kind}`}>{notice.text}</p>
           ) : null}
         </div>
+        {shown === "overview" && owned && backend.mode === "demo" ? (
+          <Guide go={go} />
+        ) : null}
         {shown === "overview" ? owned ? <Overview /> : <Onboarding /> : null}
         {shown === "suppliers" ? <Suppliers /> : null}
         {shown === "payments" ? <Payments /> : null}

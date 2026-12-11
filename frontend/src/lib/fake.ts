@@ -239,6 +239,9 @@ function demoState(
   };
 }
 
+/** A made-up agent key hash, so a demo account can open without the visitor inventing one. */
+export const DEMO_AGENT = randomHash().slice(0, 56);
+
 /** Two demo suppliers whose secret keys the supplier view can offer to use. */
 export const DEMO_SUPPLIERS = [
   { name: "Northwind Cloud", ...newSupplierKey() },
@@ -248,6 +251,8 @@ export const DEMO_SUPPLIERS = [
 function seedAccount(): { ref: AccountRef; account: FakeAccount } {
   const now = Date.now();
   const index = Math.floor(now / DAY);
+  // Spaced inside the current period, so the spent figure matches the payments at any hour.
+  const elapsed = now - index * DAY;
   const ada = (n: number): bigint => BigInt(n) * ADA;
   const ref = demoRef(
     randomHash().slice(0, 32),
@@ -306,15 +311,15 @@ function seedAccount(): { ref: AccountRef; account: FakeAccount } {
     supplier: Hex,
     nonce: bigint,
     amount: bigint,
-    ago: number,
+    portion: number,
   ): Payment => ({
     txHash: randomHash(),
-    time: now - ago,
+    time: index * DAY + Math.floor(elapsed * portion),
     invoice: { supplier, nonce, payee: DEMO_PAYEE, unit: "", amount },
   });
   const payments = [
-    paid(northwind?.publicKey ?? "", 2n, ada(120), 5 * 3_600_000),
-    paid(atlas?.publicKey ?? "", 1n, ada(90), 3 * 3_600_000),
+    paid(northwind?.publicKey ?? "", 2n, ada(120), 1 / 3),
+    paid(atlas?.publicKey ?? "", 1n, ada(90), 2 / 3),
   ];
   return { ref, account: new FakeAccount(state, index, payments) };
 }

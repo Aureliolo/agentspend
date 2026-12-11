@@ -1,35 +1,74 @@
 import type { AccountRef } from "agentspend-off-chain";
 import { useState, type SubmitEvent } from "react";
+import { DEMO_AGENT, DEMO_SUPPLIERS } from "./lib/fake";
 import { DEMO_NETWORK, LIVE_NETWORK } from "./lib/backend";
 import { parseAda } from "./lib/format";
 import { parseAccountRef } from "./lib/ref";
-import { SupplierEditor, termsFrom, type SupplierRow } from "./SupplierEditor";
-import { message, useSession } from "./session";
+import {
+  blankRow,
+  checkRows,
+  SupplierEditor,
+  termsFrom,
+  type RowErrors,
+  type SupplierRow,
+} from "./SupplierEditor";
+import { message, useKept, useSession } from "./session";
 import { Card, Field } from "./ui";
 
 const DAY_MS = 86_400_000;
 
+interface Form {
+  agent: string;
+  ada: string;
+  days: string;
+  period: string;
+  fee: string;
+  assets: string;
+  funds: string;
+}
+
+const AMOUNT_ERROR = "Enter a number in ADA, such as 2.5";
+
+function demoRow(): SupplierRow {
+  const [first] = DEMO_SUPPLIERS;
+  return {
+    ...blankRow(),
+    supplier: first?.publicKey ?? "",
+    name: first?.name ?? "",
+    max: "300",
+    cosign: "200",
+    period: "1000",
+  };
+}
+
 export function Onboarding() {
-  const { backend, adopt, canSign, act, busy, rememberNames } = useSession();
-  const [error, setError] = useState<string>();
-  const [pasted, setPasted] = useState("");
-  const [rows, setRows] = useState<SupplierRow[]>([]);
-  const [f, setF] = useState({
-    agent: "",
+  const { backend, adopt, canSign, act, busy, rememberNames, clearNotice } =
+    useSession();
+  const demo = backend.mode === "demo";
+  const [problems, setProblems] = useState<string[]>([]);
+  const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
+  const [rowErrors, setRowErrors] = useState<RowErrors[]>([]);
+  const [pasted, setPasted] = useKept("onboarding.pasted", () => "");
+  const [rows, setRows] = useKept<SupplierRow[]>("onboarding.rows", () =>
+    demo ? [demoRow()] : [],
+  );
+  const [f, setF] = useKept<Form>("onboarding.form", () => ({
+    agent: demo ? DEMO_AGENT : "",
     ada: "1.2",
     days: "1",
     period: "1000",
     fee: "2",
     assets: "",
-    funds: "0",
-  });
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
+    funds: demo ? "1000" : "0",
+  }));
+  const set = (k: keyof Form) => (e: { target: { value: string } }) => {
     setF({ ...f, [k]: e.target.value });
   };
 
   const open = async (e: SubmitEvent) => {
     e.preventDefault();
     const suppliers = termsFrom(rows);
+    const checkedRows = checkRows(rows);
     const [perOutput, period, fee, funds] = [
       f.ada,
       f.period,
@@ -37,34 +76,34 @@ export function Onboarding() {
       f.funds,
     ].map(parseAda);
     const days = Number(f.days);
-    if (!/^[0-9a-f]{56}$/.test(f.agent)) {
-      setError("The agent key hash must be 56 hex characters");
-      return;
-    }
-    if (typeof suppliers === "string") {
-      setError(suppliers);
-      return;
-    }
-    if (suppliers.length === 0) {
-      setError("Add at least one supplier");
-      return;
-    }
+    const found: Partial<Record<keyof Form, string>> = {};
+    if (!/^[0-9a-f]{56}$/.test(f.agent))
+      found.agent = "The agent key hash must be 56 hex characters";
+    if (perOutput === undefined) found.ada = AMOUNT_ERROR;
+    if (period === undefined) found.period = AMOUNT_ERROR;
+    if (fee === undefined) found.fee = AMOUNT_ERROR;
+    if (funds === undefined) found.funds = AMOUNT_ERROR;
+    if (!Number.isFinite(days) || days <= 0)
+      found.days = "Enter a number of days above zero";
+    const all = [
+      ...Object.values(found),
+      ...(rows.length === 0 ? ["Add at least one supplier"] : []),
+      ...checkedRows.flatMap((r, n) =>
+        Object.values(r).map((m) => `Supplier ${(n + 1).toString()}: ${m}`),
+      ),
+    ];
+    setErrors(found);
+    setRowErrors(checkedRows);
+    setProblems(all);
     if (
+      all.length > 0 ||
+      typeof suppliers === "string" ||
       perOutput === undefined ||
       period === undefined ||
       fee === undefined ||
       funds === undefined
-    ) {
-      {
-        setError("Amounts must be numbers in ADA");
-        return;
-      }
-    }
-    if (!Number.isFinite(days) || days <= 0) {
-      setError("The period must be a positive number of days");
+    )
       return;
-    }
-    setError(undefined);
     await act("Open account", async (owner) => {
       const { ref } = await backend.open(
         {
@@ -93,25 +132,39 @@ export function Onboarding() {
     try {
       ref = parseAccountRef(pasted);
     } catch (e) {
-      setError(`That is not an account file: ${message(e)}`);
+      setProblems([`That is not an account file: ${message(e)}`]);
       return;
     }
     if (backend.mode === "live" && ref.network === DEMO_NETWORK) {
-      setError("This is a demo account file, it only works in demo mode.");
+      setProblems(["This is a demo account file, it only works in demo mode."]);
       return;
     }
     if (backend.mode === "live" && ref.network !== LIVE_NETWORK) {
-      setError(
+      setProblems([
         `This dashboard is on ${LIVE_NETWORK}, but the account is on ${ref.network}.`,
-      );
+      ]);
       return;
     }
     adopt(ref);
-    setError(undefined);
+    setProblems([]);
   };
 
   return (
     <div className="stack">
+      {backend.seed ? (
+        <p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              clearNotice();
+              if (backend.seed) adopt(backend.seed);
+            }}
+          >
+            Go back to the demo account
+          </button>
+        </p>
+      ) : null}
       <Card title="Open an account">
         <p className="muted">
           The account holds the funds. Your agent can spend from it only as the
@@ -123,7 +176,12 @@ export function Onboarding() {
         <form className="form" onSubmit={(e) => void open(e)}>
           <Field
             label="Agent key hash"
-            hint="The payment key hash of the key your agent signs with."
+            hint={
+              demo
+                ? "A made-up key for the demo agent. Keep it or paste your own."
+                : "The payment key hash of the key your agent signs with."
+            }
+            error={errors.agent}
           >
             <input
               className="mono"
@@ -133,27 +191,27 @@ export function Onboarding() {
             />
           </Field>
           <h3>Approved suppliers</h3>
-          <SupplierEditor rows={rows} onChange={setRows} />
+          <SupplierEditor rows={rows} errors={rowErrors} onChange={setRows} />
           <h3>Limits</h3>
           <div className="grid">
-            <Field label="Spending cap per period (ADA)">
+            <Field label="Spending cap per period (ADA)" error={errors.period}>
               <input
                 inputMode="decimal"
                 value={f.period}
                 onChange={set("period")}
               />
             </Field>
-            <Field label="Period length (days)">
+            <Field label="Period length (days)" error={errors.days}>
               <input
                 inputMode="decimal"
                 value={f.days}
                 onChange={set("days")}
               />
             </Field>
-            <Field label="Fee cap (ADA)">
+            <Field label="Fee cap (ADA)" error={errors.fee}>
               <input inputMode="decimal" value={f.fee} onChange={set("fee")} />
             </Field>
-            <Field label="ADA sent with a token payment">
+            <Field label="ADA sent with a token payment" error={errors.ada}>
               <input inputMode="decimal" value={f.ada} onChange={set("ada")} />
             </Field>
             <Field
@@ -162,7 +220,7 @@ export function Onboarding() {
             >
               <input value={f.assets} onChange={set("assets")} />
             </Field>
-            <Field label="Fund it now (ADA)">
+            <Field label="Fund it now (ADA)" error={errors.funds}>
               <input
                 inputMode="decimal"
                 value={f.funds}
@@ -170,10 +228,14 @@ export function Onboarding() {
               />
             </Field>
           </div>
-          {error ? (
-            <p role="alert" className="error">
-              {error}
-            </p>
+          {problems.length > 0 ? (
+            <div role="alert" className="error">
+              <ul>
+                {problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           <button
             className="btn primary"

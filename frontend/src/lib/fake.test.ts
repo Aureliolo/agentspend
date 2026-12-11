@@ -157,3 +157,26 @@ describe("the demo account applies the same rules as the chain", () => {
     expect(over.perInvoice[0]?.reasons).toEqual(["over-period-cap"]);
   });
 });
+
+describe("the seeded payments and the spent figure agree at any hour", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    "2026-12-11T00:05:00Z",
+    "2026-12-11T12:00:00Z",
+    "2026-12-11T23:55:00Z",
+  ])("at %s", async (at) => {
+    vi.useFakeTimers({ now: new Date(at) });
+    const { account } = setup();
+    const state = await account.state();
+    const start = state.periodCap.periodEnd - state.periodCap.periodMs;
+    const payments = await account.history();
+    expect(payments.every((p) => p.time >= start && p.time <= Date.now())).toBe(
+      true,
+    );
+    const total = payments.reduce((sum, p) => sum + p.invoice.amount, 0n);
+    expect(total).toBe(state.periodCap.spentThisPeriod);
+  });
+});

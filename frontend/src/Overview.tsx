@@ -1,6 +1,12 @@
 import { Fragment, useState, type SubmitEvent } from "react";
-import { missingScripts, SCRIPT_NAMES } from "./lib/ref";
-import { formatAda, formatAmount, parseAda, shortHex } from "./lib/format";
+import { missingScripts, SCRIPT_LABELS, SCRIPT_NAMES } from "./lib/ref";
+import {
+  formatAda,
+  formatAmount,
+  formatTime,
+  parseAda,
+  shortHex,
+} from "./lib/format";
 import { useSession } from "./session";
 import { Card, Field } from "./ui";
 
@@ -24,9 +30,17 @@ export function Overview() {
     cap.maxLovelace === 0n
       ? 0
       : Number((cap.spentThisPeriod * 100n) / cap.maxLovelace);
+  const lovelace = parseAda(amount);
+  const fundError =
+    amount.trim() === ""
+      ? undefined
+      : lovelace === undefined
+        ? "Enter a number in ADA, such as 25 or 2.5"
+        : lovelace === 0n
+          ? "Enter an amount above zero"
+          : undefined;
   const fund = (e: SubmitEvent) => {
     e.preventDefault();
-    const lovelace = parseAda(amount);
     if (lovelace === undefined || lovelace === 0n) return;
     void actOn("Fund account", (wallet, account) =>
       account.fund([{ unit: "lovelace", quantity: lovelace }], wallet),
@@ -41,6 +55,7 @@ export function Overview() {
       <section
         className={state.frozen ? "banner frozen" : "banner live"}
         aria-label="Account status"
+        id="account-status"
       >
         <div>
           <p className="eyebrow">{state.frozen ? "Frozen" : "Active"}</p>
@@ -97,9 +112,7 @@ export function Overview() {
           >
             <div style={{ width: `${Math.min(pct, 100).toString()}%` }} />
           </div>
-          <p className="muted">
-            Resets {new Date(cap.periodEnd).toLocaleString()}
-          </p>
+          <p className="muted">Resets {formatTime(cap.periodEnd)}</p>
         </Card>
         <Card title="Rules">
           <dl className="facts">
@@ -119,7 +132,7 @@ export function Overview() {
 
       <Card title="Fund the account">
         <form className="inline-form" onSubmit={fund}>
-          <Field label="Amount (ADA)">
+          <Field label="Amount (ADA)" error={fundError}>
             <input
               inputMode="decimal"
               value={amount}
@@ -131,7 +144,9 @@ export function Overview() {
           <button
             className="btn primary"
             type="submit"
-            disabled={busy || !canSign || parseAda(amount) === undefined}
+            disabled={
+              busy || !canSign || lovelace === undefined || lovelace === 0n
+            }
           >
             Fund account
           </button>
@@ -150,7 +165,7 @@ export function Overview() {
             const at = ref.refScripts[n];
             return (
               <Fragment key={n}>
-                <dt>{n}</dt>
+                <dt>{SCRIPT_LABELS[n]}</dt>
                 <dd className="mono">
                   {at
                     ? `${shortHex(at.txHash, 6)}#${at.outputIndex.toString()}`
