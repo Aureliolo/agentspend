@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { runScripted } from "../src/agent.js";
 import { demoSetup, inboxItem } from "./helpers.js";
 
 it("explains each refusal reason in plain words", async () => {
@@ -17,12 +18,21 @@ it("explains each refusal reason in plain words", async () => {
   expect(check.results.every((r) => r.explanations[0]?.endsWith("."))).toBe(true);
 });
 
-it("keeps secrets out of chain errors", async () => {
+it("keeps secrets out of validator refusals", async () => {
   const { service } = await demoSetup({ preflight: false, secrets: ["over-invoice-cap"] });
   const result = await service.payInvoices([await inboxItem(service, 1)]);
-  expect(result).toMatchObject({ status: "rejected", by: "chain" });
+  expect(result).toMatchObject({ status: "rejected", by: "validator" });
   expect(JSON.stringify(result)).toContain("[redacted]");
   expect(JSON.stringify(result)).not.toContain("over-invoice-cap");
+});
+
+it("labels an unrecognised failure as an error, not a refusal", async () => {
+  const { service, account } = await demoSetup({ preflight: false });
+  account.pay = () => Promise.reject(new Error("no UTxOs are given for the payer"));
+  expect(await service.payInvoices([await inboxItem(service, 0)])).toMatchObject({ status: "rejected", by: "error" });
+  const outcomes = await runScripted(service, true);
+  expect(outcomes[0]).toMatchObject({ status: "error" });
+  expect(outcomes[0]?.detail).toMatch(/^error, not a refusal: /);
 });
 
 it("refuses an empty payment", async () => {

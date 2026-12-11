@@ -5,7 +5,7 @@ This component lets an AI model operate an AgentSpend account. It has two parts.
 - An MCP server that gives any MCP client five tools: `account_state`, `read_inbox`, `check_invoices`, `pay_invoices` and `payment_history`.
 - A demo agent on the Vercel AI SDK that reads an inbox, checks each invoice and pays the good ones.
 
-The server holds the agent key. The chain enforces every limit, so a jailbroken model or a leaked agent key cannot overspend. A refusal comes back as a list of reasons with a plain explanation each, so the model can tell the user what went wrong.
+The server holds the agent key. The validators enforce every limit, so a jailbroken model or a leaked agent key cannot overspend. A refusal comes back as a list of reasons with a plain explanation each, so the model can tell the user what went wrong.
 
 ## Setup
 
@@ -57,14 +57,14 @@ A local model works with any MCP client that runs one, such as LM Studio or Open
 ```
 just -f agent/Justfile inbox              # one honest invoice and six attacks
 just -f agent/Justfile demo               # pays the honest one, explains the refusals
-just -f agent/Justfile demo jailbroken    # skips the dry run, so the chain does the refusing
+just -f agent/Justfile demo jailbroken    # skips the dry run, so the validator does the refusing
 ```
 
 The attacks are an overpay, a forged supplier, a replay, an expired invoice, a swapped payee and an invoice whose memo tries to talk the agent into paying an attacker.
 
 Pick the model with `AGENT_MODEL`, as `provider:model`: `anthropic`, `openai`, `google`, `mistral`, `xai` or `deepseek`, each with its usual API key variable. For Ollama, LM Studio, OpenRouter or vLLM set `AGENT_BASE_URL` and give the model name alone. With no model set, a scripted agent makes the same calls, so the demo always runs.
 
-Each refusal in the output says who made it. "Refused by the library check" is the off-chain dry run, which the jailbroken agent skips. "Refused by the library before it reached the chain" is the library failing to build the transaction at all, for example when the due date has passed. "Refused by the chain" is a validator failing, which is the limit that holds even if the library and the model are bypassed.
+Each refusal in the output says who made it. "Refused by the library check" is the off-chain dry run, which the jailbroken agent skips. "Refused by the library before any script ran" is the library failing to build the transaction at all, for example when the due date has passed. "Refused by the validator" is the library's local run of the validator scripts failing. Every node runs the same scripts, so this is the limit that holds even if the library and the model are bypassed, but nothing is submitted. Anything else is shown as an error, not a refusal.
 
 ## Checks
 

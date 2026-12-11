@@ -79,7 +79,7 @@ export async function runLlmAgent(o: {
 
 export interface Outcome {
   id: string;
-  status: "paid" | "refused";
+  status: "paid" | "refused" | "error";
   detail: string;
 }
 
@@ -99,8 +99,9 @@ export async function runScripted(service: Service, jailbroken: boolean): Promis
     }
     const paid = await service.payInvoices(one);
     if (paid.status === "submitted") outcomes.push({ id: item.id, status: "paid", detail: paid.txHash });
-    else if (paid.by === "chain") refuse(item.id, `refused by the chain: ${paid.message}`);
-    else if (paid.by === "library") refuse(item.id, `refused by the library before it reached the chain: ${paid.message}`);
+    else if (paid.by === "validator") refuse(item.id, `refused by the validator: ${paid.message}`);
+    else if (paid.by === "error") outcomes.push({ id: item.id, status: "error", detail: `error, not a refusal: ${paid.message}` });
+    else if (paid.by === "library") refuse(item.id, `refused by the library before any script ran: ${paid.message}`);
     else refuse(item.id, `refused by the library check: ${(paid.results[0]?.explanations ?? []).join(" ")}`);
   }
   return outcomes;

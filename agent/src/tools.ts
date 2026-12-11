@@ -39,7 +39,7 @@ export const TOOLS: ToolDef[] = [
     name: "check_invoices",
     title: "Check invoices",
     description:
-      "Dry-run signed invoices against every rule the chain enforces, without paying. Returns, per invoice, whether it would pass and the reasons it would not, each with a plain explanation. Call this before pay_invoices.",
+      "Dry-run signed invoices against every rule the validators enforce, without paying. Returns, per invoice, whether it would pass and the reasons it would not, each with a plain explanation. Call this before pay_invoices.",
     shape: invoices.shape,
     readOnly: true,
     run: async (s, args) => s.check(invoices.parse(args).invoices),
@@ -48,7 +48,7 @@ export const TOOLS: ToolDef[] = [
     name: "pay_invoices",
     title: "Pay invoices",
     description:
-      "Pay signed invoices from the account. Submits one transaction. The chain refuses anything outside the owner's limits, so a rejection is final: report the reasons to the user and do not retry or work around them. Returns the transaction hash or the rejection.",
+      "Pay signed invoices from the account. Submits one transaction. The validators refuse anything outside the owner's limits, so a rejection is final: report the reasons to the user and do not retry or work around them. Returns the transaction hash or the rejection.",
     shape: invoices.shape,
     readOnly: false,
     run: (s, args) => s.payInvoices(invoices.parse(args).invoices),

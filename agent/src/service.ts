@@ -26,8 +26,9 @@ export type Account = Pick<AgentSpend, "state" | "check" | "pay" | "history">;
 export type AgentWallet = Parameters<AgentSpend["pay"]>[1];
 
 /**
- * Failures the library raises itself while building a payment, before the chain sees anything.
- * Any other failure is the chain's: a validator that failed in evaluation or a node that refused it.
+ * Failures the library raises itself while building a payment, before any script runs.
+ * A failed local script evaluation is the validator's refusal, the same run every node makes.
+ * Anything else is an error, not a refusal.
  */
 const LIBRARY_REFUSALS = [
   /^No validity window left/,
@@ -95,9 +96,10 @@ export function createService(deps: ServiceDeps) {
         return { status: "submitted" as const, txHash };
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
-        if (LIBRARY_REFUSALS.some((re) => re.test(message)))
-          return { status: "rejected" as const, by: "library" as const, message: redact(message) };
-        return { status: "rejected" as const, by: "chain" as const, message: redact(message) };
+        const text = redact(message);
+        if (LIBRARY_REFUSALS.some((re) => re.test(message))) return { status: "rejected" as const, by: "library" as const, message: text };
+        if (message.includes("script evaluation failed")) return { status: "rejected" as const, by: "validator" as const, message: text };
+        return { status: "rejected" as const, by: "error" as const, message: text };
       }
     },
 

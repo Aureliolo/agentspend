@@ -5,7 +5,7 @@ import type { SignedInvoice } from "agentspend-off-chain";
 const hex = z.string().regex(/^([0-9a-fA-F]{2})*$/, "must be hex");
 
 const wireInvoiceSchema = z.object({
-  account: hex.describe("Wallet NFT asset name (hex) of the account this invoice is for"),
+  account: hex.describe("The account this invoice is for: the wallet's full NFT unit, the policy id followed by the asset name (hex)"),
   supplier: hex.describe("Supplier Ed25519 public key (hex)"),
   nonce: z.string().regex(/^\d+$/).describe("Supplier invoice number as a decimal string"),
   payee: z.string().min(1).describe("Bech32 address that receives the payment"),
