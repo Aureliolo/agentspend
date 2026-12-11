@@ -40,7 +40,8 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 ```bash
 just build            # on-chain first, so the blueprint exists, then every component
 just test             # on-chain, off-chain, agent and frontend tests, plus the browser smoke test
-just frontend         # the dashboard on a local port, in demo mode with no keys```
+just frontend         # the dashboard on a local port, in demo mode with no keys
+```
 
 `just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end tests need Yaci DevKit, which runs on Linux x64 and macOS arm64 only. They are the devnet smoke test and the off-chain devnet test. Without a usable install `just test` ends with a loud notice that they were skipped. On a supported platform with it installed, they run here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
 
