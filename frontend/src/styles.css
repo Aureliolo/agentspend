@@ -246,7 +246,7 @@ main {
   color: var(--ink);
   cursor: pointer;
   text-decoration: none;
-  white-space: nowrap;
+  max-width: 100%;
 }
 .btn:focus-within {
   outline: 3px solid var(--accent);
