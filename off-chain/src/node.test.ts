@@ -1,7 +1,7 @@
-import { KoiosProvider, YaciProvider } from "@meshsdk/core";
+import { YaciProvider } from "@meshsdk/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createProvider, selectProvider, topupOnDevnet } from "./node.js";
+import { createProvider, selectProvider, StrictKoiosProvider, topupOnDevnet } from "./node.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -60,7 +60,7 @@ describe("selectProvider", () => {
 
 describe("createProvider", () => {
   it("builds the provider each config names", () => {
-    expect(createProvider({ kind: "koios", network: "preprod" })).toBeInstanceOf(KoiosProvider);
+    expect(createProvider({ kind: "koios", network: "preprod" })).toBeInstanceOf(StrictKoiosProvider);
     expect(createProvider({ kind: "yaci", url: "http://localhost:8080/api/v1/" })).toBeInstanceOf(YaciProvider);
   });
 });
