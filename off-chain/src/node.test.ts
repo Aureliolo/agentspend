@@ -72,6 +72,27 @@ describe("StrictKoiosProvider tx lookup", () => {
   });
 });
 
+describe("StrictKoiosProvider tx lookup, bad answers", () => {
+  it("does not read a Koios 404 as not found", async () => {
+    const p = new StrictKoiosProvider("preprod");
+    vi.spyOn(p, "post").mockRejectedValue(JSON.stringify({ status: 404 }));
+    const error: unknown = await p.fetchUTxOs("aa").then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(Error);
+  });
+
+  it.each([["html", "<html>bad gateway</html>"], ["object", { error: "x" }], ["empty body", ""], ["no outputs", [{ tx_hash: "aa" }]]])(
+    "throws on a 200 with %s",
+    async (_name, body) => {
+      const p = new StrictKoiosProvider("preprod");
+      vi.spyOn(p, "post").mockResolvedValue(body);
+      await expect(p.fetchUTxOs("aa")).rejects.toThrow(/Koios/);
+    },
+  );
+});
+
 describe("createProvider", () => {
   it("builds the provider each config names", () => {
     expect(createProvider({ kind: "koios", network: "preprod" })).toBeInstanceOf(StrictKoiosProvider);

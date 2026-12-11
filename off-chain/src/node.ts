@@ -63,14 +63,24 @@ export class StrictKoiosProvider extends KoiosProvider {
     return asset === undefined ? utxos : utxos.filter((u) => u.output.amount.some((a: Asset) => a.unit === asset));
   }
 
-  /** Mesh fails with a TypeError on an unknown transaction. Here it is an empty list, and a real failure still throws. */
+  /**
+   * Mesh throws the string "{}" on an unknown transaction. Koios answers that with 200 and an empty list, which is
+   * the only not-found here. Any failure, a 404 included, becomes an Error, and so does a body that is not a list of transactions.
+   */
   override async fetchUTxOs(hash: string, index?: number): Promise<UTxO[]> {
-    const data = (await this.post("tx_info", { _tx_hashes: [hash], _assets: true, _scripts: true, _bytecode: true })) as {
-      outputs: { payment_addr: { bech32: string } }[];
-    }[];
+    let data: unknown;
+    try {
+      data = await this.post("tx_info", { _tx_hashes: [hash], _assets: true, _scripts: true, _bytecode: true });
+    } catch (cause) {
+      throw new Error(`Koios transaction lookup failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    }
+    if (!Array.isArray(data)) throw new Error("Koios transaction lookup returned something other than a list");
     if (data.length === 0) return [];
+    const first = data[0] as { outputs?: unknown } | null;
+    if (typeof first !== "object" || first === null || !Array.isArray(first.outputs))
+      throw new Error("Koios transaction lookup returned a record without outputs");
     const convert = (this as unknown as { toUTxO(u: unknown, a: string): UTxO }).toUTxO.bind(this);
-    const utxos = (data[0]?.outputs ?? []).map((u) => convert(u, u.payment_addr.bech32));
+    const utxos = (first.outputs as { payment_addr: { bech32: string } }[]).map((u) => convert(u, u.payment_addr.bech32));
     return index === undefined ? utxos : utxos.filter((u) => u.input.outputIndex === index);
   }
 }
