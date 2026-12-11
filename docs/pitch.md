@@ -35,7 +35,7 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 - The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account
 - The supplier signs payee, amount, nonce and due date. The dashboard tool needs only the account id. The `invoice` command also needs the owner's account file, a chain connection and `MNEMONIC`
 - The signed JSON file reaches the agent through an inbox, a folder or an https address
-- Each payment carries a receipt datum naming the invoice. It proves payment because the account only pays against a supplier-signed invoice in that transaction. Check the transaction spent from the account, not the datum alone
+- Each payment carries a receipt datum naming the invoice. The datum alone is not proof. A supplier checks its invoice is in the Pay redeemer of a transaction that spent from the account, and that its payee got the full amount
 - In the dashboard the price is one key and one signing step
 
 ---
@@ -65,7 +65,7 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 ---
 
 # Try it
-- The hosted demo is at https://aureliolo.github.io/agentspend/
+- The hosted demo is at [https://aureliolo.github.io/agentspend/](https://aureliolo.github.io/agentspend/)
 - `just frontend` runs the dashboard in demo mode with no keys: sign an invoice, pay it, try an attack, freeze the account
 - `just -f agent/Justfile demo-sim` runs the jailbroken agent demo
 - `just test` runs every test
@@ -90,7 +90,7 @@ Sources: The Block (Freysa), AI Incident Database 1003 (AIXBT), BeInCrypto (Grok
 ---
 
 # Every attack has a negative test
-- 77 Aiken, 78 off-chain (one of them on a devnet), 37 agent and 58 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
+- 77 Aiken, 78 off-chain (one of them on a devnet), 37 agent and 66 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
 - Forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal. The agent demo then tries seven attacks on the real validators
 - Fee drain has no negative test of its own yet. The fee cap is a library script that we reuse unchanged
 - Double satisfaction is closed by per-invoice receipt datums
@@ -126,4 +126,4 @@ Sources: AlphaGrowth Cardano DeFi assessment, McKinsey (October 2025), Chainalys
 - Supplier portal and accounting exports
 Team: AgentSpend Labs. Aurelio Amoroso, builder
 github.com/Aureliolo/agentspend
-Demo: https://aureliolo.github.io/agentspend/
+Demo: [https://aureliolo.github.io/agentspend/](https://aureliolo.github.io/agentspend/)

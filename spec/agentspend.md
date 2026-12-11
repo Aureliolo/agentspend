@@ -112,10 +112,11 @@ Rules for `Pay`. All must hold:
    outputs together hold at least `amount` of the invoice's asset. The tag is
    unique per invoice, so an output cannot satisfy two invoices, nor another
    script in the same transaction (double satisfaction). The receipt also
-   gives the supplier an on-chain proof of payment. It proves payment because
-   `invoice_mandate` lets the account pay only against a supplier-signed invoice
-   in that same transaction, so a supplier checks that the transaction spent from
-   the account and does not trust the datum alone.
+   gives the supplier a record of payment, not proof on its own: nothing stops
+   another output in the same transaction from carrying a receipt-shaped datum.
+   A supplier confirms payment by checking that its invoice is in the Pay
+   redeemer of a transaction that spent from the account, and that the outputs
+   to its payee hold the full amount.
 9. Outflow: the wallet's net outflow (NFT-bearing wallet input minus the
    continuation), per non-ADA asset, is at most the sum of the invoices in that
    asset. Net lovelace outflow is at most the ADA invoices' sum plus
@@ -202,7 +203,10 @@ limit still bounds total ADA outflow. Nonces rise strictly per supplier, so if
 a later invoice is paid first, every earlier invoice of that supplier becomes
 unpayable. That is a denial, not a theft: the supplier signs a new one. The
 owner key sets suppliers, caps and the freeze, and the contracts library is
-pre-release and not audited, as is `invoice_mandate`.
+pre-release and not audited, as is `invoice_mandate`. The off-chain history
+lists receipt-shaped datums without reading redeemers, so a hostile agent can
+add a listed output for an invoice it did not pay. Suppliers check the Pay
+redeemer instead.
 
 ## Encoding
 
