@@ -152,6 +152,35 @@ const newTerms = (s: SupplierSetup): SupplierTerms => ({
 });
 
 const SCRIPT_NAMES = ["wallet", "mandate", "periodLimit", "feeCap", "assetAllow"] as const;
+
+// Mesh providers throw the HTTP error as a JSON string, so a 404 is the only sign the transaction is unknown.
+const isNotFound = (e: unknown): boolean => {
+  try {
+    return typeof e === "string" && (JSON.parse(e) as { status?: unknown }).status === 404;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The scripts whose reference UTxO is not on chain. Only a definite "not found" counts: any other
+ * lookup failure, a rate limit included, throws, since redeploying locks another reference UTxO for good.
+ */
+export async function missingScripts(ref: AccountRef, provider: Provider): Promise<ScriptName[]> {
+  const missing: ScriptName[] = [];
+  for (const name of SCRIPT_NAMES) {
+    const known = ref.refScripts[name];
+    const onChain =
+      known === undefined
+        ? []
+        : await provider.fetchUTxOs(known.txHash, known.outputIndex).catch((e: unknown) => {
+            if (isNotFound(e)) return [];
+            throw new Error(`Could not check whether the ${name} reference script is on chain, nothing was deployed`, { cause: e });
+          });
+    if (onChain.length === 0) missing.push(name);
+  }
+  return missing;
+}
 type ScriptName = (typeof SCRIPT_NAMES)[number];
 
 /** Total script bytes one deploy transaction carries, well under the 16,384-byte limit. */
@@ -319,15 +348,7 @@ export class AgentSpend {
       ScriptName,
       PlutusScript
     >;
-    const missing: ScriptName[] = [];
-    for (const name of SCRIPT_NAMES) {
-      const known = ref.refScripts[name];
-      const onChain =
-        known === undefined
-          ? []
-          : await provider.fetchUTxOs(known.txHash, known.outputIndex).catch(() => []);
-      if (onChain.length === 0) missing.push(name);
-    }
+    const missing = await missingScripts(ref, provider);
     if (missing.length === 0) return { txHashes: [], ref };
     const { refs, txHashes } = await deployScripts({
       provider,

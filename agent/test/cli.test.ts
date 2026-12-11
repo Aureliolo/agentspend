@@ -61,6 +61,15 @@ describe("a config error is one plain line, chosen by its type and true for the 
   }, 60_000);
 });
 
+it("an unknown command prints the usage and exits 1", async () => {
+  const failed = await execFileAsync(process.execPath, [tsx, main, "bogus"], { env: env({}) }).then(
+    () => undefined,
+    (e: unknown) => e as { stdout: string; stderr: string; code: number },
+  );
+  expect(failed?.code).toBe(1);
+  expect((failed?.stdout ?? "") + (failed?.stderr ?? "")).toContain("usage:");
+}, 60_000);
+
 it("the stdio server writes only JSON-RPC to stdout, ignores a bad network in the simulation, and removes its temp inbox", async () => {
   const child = spawn(process.execPath, [tsx, main, "serve", "--sim"], { env: env({ CARDANO_NETWORK: "preveiw" }) });
   let stdout = "";

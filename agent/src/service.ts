@@ -7,7 +7,7 @@ export type Account = Pick<AgentSpend, "state" | "check" | "pay" | "history">;
 export type AgentWallet = Parameters<AgentSpend["pay"]>[1];
 
 /**
- * Failures the library raises itself while building a payment, before any script runs.
+ * Failures the library raises itself while building a payment, before anything is submitted.
  * A failed local script evaluation is the validator's refusal, the same run every node makes.
  * Anything else is an error, not a refusal.
  */

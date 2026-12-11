@@ -58,6 +58,20 @@ describe("selectProvider", () => {
   });
 });
 
+describe("StrictKoiosProvider tx lookup", () => {
+  it("reads an unknown transaction as no outputs", async () => {
+    const p = new StrictKoiosProvider("preprod");
+    vi.spyOn(p, "post").mockResolvedValue([] as never);
+    expect(await p.fetchUTxOs("aa")).toEqual([]);
+  });
+
+  it("throws on a failed lookup", async () => {
+    const p = new StrictKoiosProvider("preprod");
+    vi.spyOn(p, "post").mockRejectedValue(new Error("429"));
+    await expect(p.fetchUTxOs("aa")).rejects.toThrow("429");
+  });
+});
+
 describe("createProvider", () => {
   it("builds the provider each config names", () => {
     expect(createProvider({ kind: "koios", network: "preprod" })).toBeInstanceOf(StrictKoiosProvider);
