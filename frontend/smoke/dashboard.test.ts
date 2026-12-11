@@ -1,4 +1,6 @@
+import { writeFileSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
+import { snapshotFixture } from "../src/lib/snapshot-fixture";
 import { preview, type PreviewServer } from "vite";
 
 // Loads the production build (run "vite build" first) in headless Chromium and walks the demo journey.
@@ -8,6 +10,11 @@ let page: Page;
 const problems: string[] = [];
 
 beforeAll(async () => {
+  // The Pages build writes this file from the chain. Here a saved one stands in.
+  writeFileSync(
+    new URL("../dist/live-snapshot.json", import.meta.url),
+    await snapshotFixture(),
+  );
   server = await preview({ preview: { port: 0, host: "127.0.0.1" } });
   browser = await chromium.launch({ headless: true });
   page = await browser.newPage();
@@ -28,6 +35,9 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
   await page.goto(url, { waitUntil: "load" });
   await page.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
   await page.getByRole("region", { name: "How to try AgentSpend" }).waitFor();
+  await page
+    .getByRole("button", { name: "View the live preprod account (read-only)" })
+    .waitFor();
 
   await page.getByRole("button", { name: "Supplier tool" }).click();
   await page

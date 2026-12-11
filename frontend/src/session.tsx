@@ -97,7 +97,7 @@ export function SessionProvider({
   attemptsUrl?: string | undefined;
   children: ReactNode;
 }) {
-  const storeKey = `agentspend.ref.${backend.mode}`;
+  const storeKey = `agentspend.ref.${backend.readOnly ? "readonly" : backend.mode}`;
   const { wallet, connected } = useWallet();
   const [ref, setRef] = useState<AccountRef | undefined>(
     // Live mode keeps an account the visitor adopted. Demo mode always starts from its seed.
@@ -169,8 +169,12 @@ export function SessionProvider({
     };
   }, [account, attemptsUrl, tick, backend, names]);
 
-  const canSign = backend.mode === "demo" || connected;
-  const signHint = canSign ? undefined : "Connect the owner wallet to act";
+  const canSign = !backend.readOnly && (backend.mode === "demo" || connected);
+  const signHint = canSign
+    ? undefined
+    : backend.readOnly
+      ? "Read-only view: nothing is signed or submitted here"
+      : "Connect the owner wallet to act";
   const loadFailed = failed || (ref !== undefined && account === undefined);
 
   const act = useCallback<Session["act"]>(

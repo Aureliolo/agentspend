@@ -1,10 +1,17 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { AgentSpend } from "agentspend-off-chain";
 import { App } from "./App";
 import { createFakeBackend } from "./lib/fake";
 import type { Account, Backend } from "./lib/backend";
 import { createLiveBackend, keyRefused, providerEndpoint } from "./lib/live";
+import {
+  createSnapshotBackend,
+  fetchSnapshot,
+  parseSnapshot,
+} from "./lib/snapshot";
+import { snapshotFixture } from "./lib/snapshot-fixture";
 
 vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: {}, connected: false }),
@@ -143,5 +150,83 @@ describe("a saved account in live mode", () => {
     expect(
       screen.getByRole("button", { name: "Freeze account" }),
     ).toHaveAttribute("title", "Connect the owner wallet to act");
+  });
+});
+
+describe("the snapshot read-only view", () => {
+  it("restores bigints and shows the account with receipts linked and nothing signable", async () => {
+    const user = userEvent.setup();
+    const snapshot = parseSnapshot(await snapshotFixture());
+    expect(typeof snapshot.state.periodCap.spentThisPeriod).toBe("bigint");
+    render(<App backend={createSnapshotBackend(snapshot)} />);
+
+    expect(await screen.findByText("Preprod, read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Read from preprod at \d{4}-\d\d-\d\d \d\d:\d\d UTC when this site was built/,
+      ),
+    ).toBeInTheDocument();
+    const freeze = await screen.findByRole("button", {
+      name: "Freeze account",
+    });
+    expect(freeze).toBeDisabled();
+    expect(freeze).toHaveAttribute(
+      "title",
+      "Read-only view: nothing is signed or submitted here",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Payments" }));
+    const links = await screen.findAllByRole("link", {
+      name: /opens the explorer/,
+    });
+    expect(links).toHaveLength(snapshot.payments.length);
+    expect(links.map((l) => l.getAttribute("href")).sort()).toEqual(
+      snapshot.payments
+        .map((p) => `https://preprod.cardanoscan.io/transaction/${p.txHash}`)
+        .sort(),
+    );
+  });
+
+  it("is offered from the demo and leads back to it", async () => {
+    const user = userEvent.setup();
+    const demo = createFakeBackend();
+    const live = createSnapshotBackend(parseSnapshot(await snapshotFixture()));
+    function Host() {
+      const [b, setB] = useState<Backend>(demo);
+      return (
+        <App
+          backend={b}
+          onViewLive={() => {
+            setB(live);
+          }}
+          onViewDemo={() => {
+            setB(demo);
+          }}
+        />
+      );
+    }
+    render(<Host />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: "View the live preprod account (read-only)",
+      }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Back to the demo" }),
+    );
+    expect(await screen.findAllByText("Demo mode")).not.toHaveLength(0);
+  });
+
+  it("offers no snapshot when the build made none", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve({ ok: false }));
+    expect(await fetchSnapshot("/live-snapshot.json")).toBeUndefined();
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve({
+        ok: true,
+        text: () => Promise.resolve("<!doctype html>"),
+      }),
+    );
+    expect(await fetchSnapshot("/live-snapshot.json")).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 });
