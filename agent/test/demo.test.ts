@@ -30,7 +30,7 @@ it("a jailbroken agent that skips every check is still refused by the validator"
   expect(refused.map((o) => o.id)).toEqual(ATTACKS);
   const origin = (id: string) => refused.find((o) => o.id === id)?.detail ?? "";
   expect(origin("02-overpay.json")).toMatch(/^refused by the validator: .*over-invoice-cap/);
-  expect(origin("08-needs-cosign.json")).toMatch(/^refused by the validator: .*needs-owner-cosign/);
+  expect(origin("08-needs-cosign.json")).toMatch(/^refused by the library before any script ran: An invoice above the cosign threshold/);
   expect(origin("04-replay.json")).toMatch(/^refused by the validator: .*replayed-nonce/);
   expect(origin("05-expired.json")).toMatch(/^refused by the library before any script ran/);
   expect(account.paid).toHaveLength(1);

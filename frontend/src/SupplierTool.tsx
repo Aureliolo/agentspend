@@ -148,7 +148,20 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
   const test = async (): Promise<CheckResult | undefined> => {
     if (!signed || !account) return undefined;
     try {
-      const result = await account.check([signed]);
+      const checked = await account.check([signed]);
+      // The owner's signature answers the co-sign rule, as in the fake account's pay.
+      const result: CheckResult = cosign
+        ? {
+            ...checked,
+            perInvoice: checked.perInvoice.map((p) => {
+              const reasons = p.reasons.filter(
+                (r) => r !== "needs-owner-cosign",
+              );
+              return { ...p, reasons, ok: reasons.length === 0 };
+            }),
+          }
+        : checked;
+      result.ok = result.perInvoice.every((p) => p.ok);
       setVerdict(result);
       const refused = result.perInvoice[0];
       if (refused && !refused.ok) {
@@ -371,15 +384,12 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                 className="btn primary"
                 disabled={busy}
                 onClick={() => {
-                  const pay = () =>
-                    actOn("Pay invoice", (wallet, acc) =>
-                      acc.pay([signed], wallet, cosign ? wallet : undefined),
-                    );
-                  if (cosign) void pay();
-                  else
-                    void test().then((r) => {
-                      if (r?.ok) void pay();
-                    });
+                  void test().then((r) => {
+                    if (r?.ok)
+                      void actOn("Pay invoice", (wallet, acc) =>
+                        acc.pay([signed], wallet, cosign ? wallet : undefined),
+                      );
+                  });
                 }}
               >
                 Submit as the agent

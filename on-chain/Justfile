@@ -4,8 +4,8 @@
 # The Settings validator invoice_mandate reads is not built here: it ships
 # precompiled in @contracts-library/meshjs. The off-chain component launches it
 # when an account is opened, and flips the freeze flag (from the project root):
-#   just -f off-chain/Justfile freeze
-#   just -f off-chain/Justfile unfreeze
+#   just -f off-chain/Justfile freeze <name>
+#   just -f off-chain/Justfile unfreeze <name>
 
 build:
     @aiken build
