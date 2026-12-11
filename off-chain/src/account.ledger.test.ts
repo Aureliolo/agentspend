@@ -8,7 +8,8 @@ import { TestLedger } from "./test-ledger.js";
 import type { Invoice } from "./types.js";
 
 // Builds every transaction type against an in-memory ledger that enforces the size limit and
-// each output's min-UTxO. It does not run the scripts: the devnet test does.
+// each output's min-UTxO. Mesh evaluates the scripts while building, so a refusal by a validator shows here too.
+// The ledger does not re-check them on submit: the devnet test covers real consensus.
 
 const ADA = 1_000_000n;
 const POLICY = "ab".repeat(28);

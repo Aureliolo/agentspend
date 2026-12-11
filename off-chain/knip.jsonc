@@ -3,5 +3,6 @@
   "entry": ["src/index.ts", "src/node.ts", "src/test-ledger.ts", "src/**/*.test.ts"],
   "project": ["src/**/*.ts", "scripts/*.mjs"],
   "ignore": ["dist/**"],
+  // Blueprint is used only by the generated blueprint module, which is git-ignored and not analysed.
   "ignoreIssues": { "src/blueprint.ts": ["types"] }
 }

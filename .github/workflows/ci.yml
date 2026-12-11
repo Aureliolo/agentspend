@@ -35,6 +35,11 @@ jobs:
       - name: Install Yaci DevKit
         run: npm install -g @bloxbean/yaci-devkit
 
+      - name: Install the frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      # The frontend's own pinned Playwright, so the browser matches its version.
       - name: Install the browser for the frontend smoke test
         run: npx playwright install --with-deps chromium
         working-directory: frontend

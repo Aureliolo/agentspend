@@ -33,7 +33,7 @@ interface Submitted {
 
 /**
  * An in-memory chain for the transaction builders: it holds UTxOs, checks that inputs exist, that
- * every output meets its min-UTxO and that the transaction fits the size limit. It runs no scripts.
+ * every output meets its min-UTxO and that the transaction fits the size limit. It does not re-run scripts on submit: Mesh evaluates them when the transaction is built.
  */
 export class TestLedger {
   readonly submitted: Submitted[] = [];
