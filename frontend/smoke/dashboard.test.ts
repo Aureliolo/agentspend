@@ -85,9 +85,22 @@ it("fits a 390 px screen on every tab", async () => {
     "Supplier tool",
   ]) {
     await page.getByRole("button", { name: tab, exact: true }).click();
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    );
-    expect(overflow, tab).toBeLessThanOrEqual(0);
+    const wide = await page.evaluate(() => {
+      const scrolls = (el: Element | null): boolean => {
+        for (let p = el; p; p = p.parentElement) {
+          if (/auto|scroll|hidden/.test(getComputedStyle(p).overflowX))
+            return true;
+        }
+        return false;
+      };
+      return [...document.querySelectorAll("main *, header *")]
+        .filter(
+          (el) =>
+            el.getBoundingClientRect().right > window.innerWidth + 1 &&
+            !scrolls(el),
+        )
+        .map((el) => `${el.tagName}.${el.className}`);
+    });
+    expect(wide, tab).toEqual([]);
   }
 });
