@@ -35,7 +35,7 @@ it("public mode serves the real validators and the site on PORT, for the configu
   child.stderr.on("data", (c: Buffer) => void (stderr += c.toString()));
   const exited = new Promise<void>((done) => child.on("close", () => { done(); }));
   try {
-    while (!stderr.includes("Public mode")) {
+    while (!stderr.includes("Chain ready")) {
       if (child.exitCode !== null) throw new Error(stderr);
       await new Promise((r) => setTimeout(r, 200));
     }

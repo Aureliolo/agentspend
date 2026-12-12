@@ -1,10 +1,11 @@
 
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { signInvoice } from "agentspend-off-chain";
+import { TestLedger } from "agentspend-off-chain/test-ledger";
 
 import { runScripted } from "../src/agent.js";
-import { openSimulated } from "../src/sim.js";
+import { openSimulated, prepareSimulated } from "../src/sim.js";
 import { toWire } from "../src/wire.js";
 
 const open: { close: () => void }[] = [];
@@ -17,12 +18,12 @@ const sim = async (o: Parameters<typeof openSimulated>[0]) => {
   return s;
 };
 
-const validator = (diagnosis: RegExp) => new RegExp(`^refused by the validator: script evaluation failed\\. Library diagnosis.*${diagnosis.source}`);
+const validator = (diagnosis: RegExp) => new RegExp(`^refused by the validator: script evaluation failed\\. Off-chain diagnosis.*${diagnosis.source}`);
 
 it("the simulated demo pays the honest invoice and each attack is refused by its real refuser", async () => {
   const honest = await runScripted((await sim({ preflight: true })).service, false);
   expect(honest.filter((o) => o.status === "paid").map((o) => o.id)).toEqual(["01-honest.json"]);
-  expect(honest.slice(1).every((o) => o.status === "refused" && o.detail.startsWith("refused by the library check: "))).toBe(true);
+  expect(honest.slice(1).every((o) => o.status === "refused" && o.detail.startsWith("refused by the off-chain check: "))).toBe(true);
 
   const jb = await sim({ preflight: false, jailbroken: true });
   expect(await jb.service.accountState()).toMatchObject({ ref: { network: "simulated" } });
@@ -48,7 +49,7 @@ it("the simulated demo pays the honest invoice and each attack is refused by its
   expect(history).toHaveLength(1);
 }, 600_000);
 
-it("a server with the library check off still builds with the guards, so it pays an invoice due soon", async () => {
+it("a server with the off-chain check off still builds with the guards, so it pays an invoice due soon", async () => {
   const s = await sim({ preflight: false });
   const signed = signInvoice(
     {
@@ -67,10 +68,39 @@ it("a server with the library check off still builds with the guards, so it pays
   expect(await s.service.payInvoices([toWire(signed)])).toMatchObject({ status: "submitted" });
 }, 300_000);
 
-it("the default simulated server is refused by the library builder for 05 and 08 and by the validators for the rest", async () => {
+it("the default simulated server is refused by the off-chain builder for 05 and 08 and by the validators for the rest", async () => {
   const outcomes = await runScripted((await sim({ preflight: false })).service, true);
   const refuser = (id: string) => outcomes.find((o) => o.id === id)?.detail ?? "";
-  for (const id of ["05-expired.json", "08-needs-cosign.json"]) expect(refuser(id), id).toMatch(/^refused by the library while building the payment/);
+  for (const id of ["05-expired.json", "08-needs-cosign.json"]) expect(refuser(id), id).toMatch(/^refused by the off-chain builder while building the payment/);
   for (const id of ["02-overpay.json", "03-forged-supplier.json", "04-replay.json", "06-payee-swap.json", "07-injection.json"])
     expect(refuser(id), id).toMatch(/^refused by the validator/);
+}, 300_000);
+
+it("opens each session on a copy of one prepared chain: cheap, and nothing one pays shows in another", async () => {
+  // Every private map of the base ledger as text, to compare after the copies have paid.
+  const fork = vi.spyOn(TestLedger.prototype, "fork");
+  const snapshot = (): string =>
+    JSON.stringify(
+      Object.entries(fork.mock.contexts[0] as object).map(([k, v]: [string, unknown]) => [k, v instanceof Map ? [...(v as Map<unknown, unknown>)] : v]),
+      (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v),
+    );
+  const base = await prepareSimulated();
+  const before = process.cpuUsage();
+  const [a, b] = [await base.open({ preflight: false }), await base.open({ preflight: false })];
+  open.push(a, b);
+  const used = process.cpuUsage(before);
+  const baseBefore = snapshot();
+  expect(baseBefore).toContain("utxos");
+  expect((used.user + used.system) / 2000).toBeLessThan(1000);
+  expect(a.account).toBe(b.account);
+
+  const honest = async (s: typeof a) => (await s.service.readInbox()).items[0]?.signed ?? [];
+  expect(await a.service.payInvoices([await honest(a)] as never)).toMatchObject({ status: "submitted" });
+  expect(await a.service.paymentHistory()).toHaveLength(1);
+  expect(await b.service.paymentHistory()).toHaveLength(0);
+  // The same nonce is still unspent in b.
+  expect(await b.service.payInvoices([await honest(b)] as never)).toMatchObject({ status: "submitted" });
+  // The base keeps no trace of either payment, in its UTxOs or its history maps.
+  expect(snapshot()).toBe(baseBefore);
+  fork.mockRestore();
 }, 300_000);

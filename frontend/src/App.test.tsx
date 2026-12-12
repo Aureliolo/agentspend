@@ -35,6 +35,17 @@ describe("owner dashboard in demo mode", () => {
     ).toBeInTheDocument();
   });
 
+  it("links no activity row to the explorer, since demo hashes are random", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await screen.findByText("Active");
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(screen.queryAllByText("Paid").length).toBeGreaterThan(0);
+    expect(
+      screen.queryAllByRole("link", { name: /opens the explorer/ }),
+    ).toHaveLength(0);
+  });
+
   it("opens a demo account from the filled-in defaults", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend({ seed: false })} />);

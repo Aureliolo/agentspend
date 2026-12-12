@@ -9,11 +9,11 @@ export type Account = Pick<AgentSpend, "state" | "check" | "pay" | "history">;
 export type AgentWallet = Parameters<AgentSpend["pay"]>[1];
 
 /**
- * Failures the library raises itself while building a payment, before anything is submitted.
+ * Failures the off-chain package raises itself while building a payment, before anything is submitted.
  * A failed local script evaluation is the validator's refusal, the same run every node makes.
  * Anything else is an error, not a refusal.
  */
-const LIBRARY_REFUSALS = [
+const OFFCHAIN_REFUSALS = [
   /^No validity window left/,
   /^An invoice above the cosign threshold/,
   /^The wallet would keep/,
@@ -26,7 +26,7 @@ export interface ServiceDeps {
   inbox: string;
   /** Off for a server that lets the validators refuse first. */
   preflight: boolean;
-  /** Only the jailbreak demo: builds payments as a malicious agent would, without the library's guards. */
+  /** Only the jailbreak demo: builds payments as a malicious agent would, without the off-chain guards. */
   jailbroken?: boolean;
   secrets?: string[];
   now?: () => number;
@@ -105,7 +105,7 @@ export function createService(deps: ServiceDeps) {
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         const text = redact(message);
-        if (LIBRARY_REFUSALS.some((re) => re.test(message))) return { status: "rejected" as const, by: "library" as const, message: text };
+        if (OFFCHAIN_REFUSALS.some((re) => re.test(message))) return { status: "rejected" as const, by: "offchain" as const, message: text };
         if (message.includes("script evaluation failed")) return {
             status: "rejected" as const,
             by: "validator" as const,

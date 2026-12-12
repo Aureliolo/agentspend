@@ -46,7 +46,7 @@ export function explainCheck(result: CheckResult): string[] {
   return lines;
 }
 
-/** Mirrors every rule invoice_mandate and the library spenders enforce, in batch order, and the ledger's min-UTxO. */
+/** Mirrors every rule invoice_mandate and the ContractsLibrary spenders enforce, in batch order, and the ledger's min-UTxO. */
 function evaluate(state: AccountState, invoices: SignedInvoice[], at: number) {
   const walletUnit = state.ref.walletScriptHash + state.ref.walletTokenName;
   const periodIndex = BigInt(Math.floor(at / state.periodCap.periodMs));

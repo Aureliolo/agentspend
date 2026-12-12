@@ -63,7 +63,7 @@ export interface AccountRef {
   refScripts: Record<string, ScriptRef>;
   /** What the freeze flag's Settings instance is derived from. */
   freezeSettings: SettingsDeployment;
-  /** Script parameters of the library spenders, which the datum does not carry. */
+  /** Script parameters of the ContractsLibrary spenders, which the datum does not carry. */
   caps: { periodMs: number; periodMaxLovelace: number; feeCap: number; allowedAssets: string[] };
 }
 

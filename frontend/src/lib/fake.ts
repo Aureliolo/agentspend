@@ -157,7 +157,7 @@ export class FakeAccount implements Account {
     return Promise.resolve(randomHash());
   }
 
-  /** Like the library: a supplier left out keeps its counters with zero caps, and one kept keeps its counters. */
+  /** Like the off-chain account: a supplier left out keeps its counters with zero caps, and one kept keeps its counters. */
   setSuppliers(suppliers: SupplierSetup[], adaPerOutput: bigint): Promise<Hex> {
     const next = this.s.suppliers.map((old) => {
       const set = suppliers.find((x) => x.supplier === old.supplier);
