@@ -88,7 +88,7 @@ import type {
 /** How long a pay transaction stays valid, within its period and every invoice's due date. */
 const PAY_TTL_MS = 120_000;
 
-/** The validator scripts failed. The reasons are the library's own check of the same rules, never the script's output. */
+/** The validator scripts failed. The reasons are AgentSpend's own off-chain check of the same rules, never the script's output. */
 export class ValidatorRefusal extends Error {
   readonly reasons: CheckReason[];
 
@@ -97,8 +97,8 @@ export class ValidatorRefusal extends Error {
     super(
       "script evaluation failed. " +
         (lines.length > 0
-          ? `Library diagnosis, from its own check of the same rules: ${lines.join(" ")}`
-          : "The library's own check of the same rules finds none broken, so it cannot name the rule the validator refused."),
+          ? `Off-chain diagnosis, from AgentSpend's own check of the same rules: ${lines.join(" ")}`
+          : "AgentSpend's own off-chain check of the same rules finds none broken, so it cannot name the rule the validator refused."),
       options,
     );
     this.name = "ValidatorRefusal";
@@ -143,7 +143,7 @@ export interface OpenOptions {
 const asAssets = (a: { unit: string; quantity: bigint }[]): Asset[] =>
   a.map((x) => ({ unit: x.unit, quantity: x.quantity.toString() }));
 
-/** The library's asset list: each policy id once, with every asset name allowed under it. */
+/** The ContractsLibrary asset list: each policy id once, with every asset name allowed under it. */
 export function assetList(units: string[]): [string, string[]][] {
   const byPolicy = new Map<string, string[]>();
   for (const u of units) {

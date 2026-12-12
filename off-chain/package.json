@@ -2,7 +2,7 @@
   "name": "agentspend-off-chain",
   "version": "0.0.0",
   "license": "Apache-2.0",
-  "description": "Off-chain library for AgentSpend: invoice-gated spending accounts on the contracts-library smart wallet",
+  "description": "Off-chain package for AgentSpend: invoice-gated spending accounts on the contracts-library smart wallet",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
