@@ -283,7 +283,7 @@ main {
   text-decoration: none;
   max-width: 100%;
 }
-.btn:focus-within {
+.btn:has(:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -319,6 +319,10 @@ main {
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: progress;
 }
 .btn.primary {
   background: var(--accent);
@@ -922,9 +926,6 @@ details > textarea {
   padding: 3rem 1rem;
   text-align: center;
   color: var(--muted);
-}
-.fund-address {
-  overflow-wrap: anywhere;
 }
 @media (max-width: 40rem) {
   .top-actions {

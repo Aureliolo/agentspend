@@ -6,7 +6,7 @@ An allow-list only says who may be paid. Here the supplier's signature also fixe
 
 The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts-library) smart wallet. Each payout also runs our `invoice_mandate` validator, a withdraw-0 script that enforces those rules. Any model with an MCP client can drive it.
 
-On preprod, five attacks sent to the live account are on chain as failed-script transactions. The ledger ran the validators, confirmed they fail, and took only the agent's collateral. Each has a Cardanoscan link in [Refused on preprod](#refused-on-preprod). [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet) operating a fresh account on the simulated chain over the MCP server, including a jailbreak prompt. In the jailbreak run the model sends every invoice. The off-chain package still stops two before anything is submitted: the builder finds no validity window for the expired one, and the co-signature guard stops the one that needs the owner. The validators refuse the other five. `demo jailbroken` below builds each payment as a malicious agent would, with no owner signer and no cut to the due date, and there the validators refuse all seven.
+On preprod, seven attacks sent to the live account are on chain as failed-script transactions. The ledger ran the validators, confirmed they fail, and took only the agent's collateral. Each has a Cardanoscan link in [Refused on preprod](#refused-on-preprod). [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet) operating a fresh account on the simulated chain over the MCP server, including a jailbreak prompt. In the jailbreak run the model sends every invoice. The off-chain package still stops two before anything is submitted: the builder finds no validity window for the expired one, and the co-signature guard stops the one that needs the owner. The validators refuse the other five. `demo jailbroken` below builds each payment as a malicious agent would, with no owner signer and no cut to the due date, and there the validators refuse all seven.
 
 The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its source is [docs/pitch.md](docs/pitch.md).
 
@@ -54,7 +54,7 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 The supplier makes an Ed25519 key pair once with `supplier-key` and gives the owner the public key. The owner registers it with the supplier's caps when opening the account.
 
-For each invoice the supplier signs the account, payee, asset, amount, nonce and due date, with the dashboard's Supplier tool or the `invoice` command. The result is a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. In the dashboard the cost to the supplier is one key and one signing step, with only the account id as input. The `invoice` command runs through the owner's command line, which opens the owner wallet for every command but `supplier-key`, `state` and `history`. So it needs the owner's account file for that name, a chain connection and the owner's `MNEMONIC`.
+For each invoice the supplier signs the account, payee, asset, amount, nonce and due date, with the dashboard's Supplier tool or the `invoice` command. The result is a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. In the dashboard the cost to the supplier is one key and one signing step, with only the account id as input. The `invoice` command takes the same account id and the supplier's own key (`--key-file` or `SUPPLIER_SECRET_KEY`). It needs no owner key and no chain connection.
 
 Each payment output carries a datum naming the account, supplier and nonce. Anyone can write such a datum, so it is not proof on its own. A supplier confirms payment by checking that a transaction that spent from the account carries a Pay redeemer naming its invoice, and that the outputs to its payee hold the full amount.
 
@@ -82,7 +82,7 @@ The first `just build` takes about 12 minutes and the first `just test` about 8 
 
 ### Try the dashboard
 
-Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. The first screen has a scripted story. Press **Play the story** and an AI agent receives nine bills, one after another. It pays the honest one and is refused the replay, the stranger, the bill over the limit, the large bill that needs the owner's co-signature and the bill sent while the account is frozen, with the reason each time. Press **Open the full dashboard** to see the same account and its history, where **Recent activity** shows the refusals first. The **Try the agent** tab lets you sign an invoice yourself or press one of four ready-made attacks.
+Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. The first screen has a scripted story. Press **Play the story** and a scripted AI agent is handed six bills, one after another, with three owner actions between them. It pays the honest one and is refused the replay, the stranger, the bill over the limit, the large bill that needs the owner's co-signature and the bill sent while the account is frozen, with the reason each time. Press **Open the full dashboard** to see the same account and its history, where **Recent activity** shows the latest payments and refusals. The **Try the agent** tab lets you sign an invoice yourself or send one valid invoice or one of three ready-made attacks.
 
 The **View the real preprod account (read-only snapshot)** button on the first screen and in the banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Locally, `just frontend` first saves a copy of that account, read through Koios, when no key is set. If that read fails, for example offline, it says so, deletes any older copy and runs without the button.
 
@@ -154,7 +154,7 @@ just -f off-chain/Justfile fund demo 50000000
 | `deploy <name>` | A repair command that puts any missing script back into its reference UTxO. |
 | `fund <name> <lovelace>` | Sends ADA from the owner wallet to the account. |
 | `fund-agent <lovelace>` | Sends ADA from the owner wallet to the agent wallet, which pays fees and collateral. |
-| `invoice <name> <payee> <amount> <nonce> --key-file supplier.json` | Signs an invoice with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints it as JSON. Save that to a file for `pay`. |
+| `invoice <accountId> <payee> <amount> <nonce> --key-file supplier.json` | Signs an invoice for the account id (the owner shares it, and sees it in `state` or the dashboard) with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints it as JSON. It needs no owner key and no chain connection. Save that to a file for `pay`. |
 | `pay <name> <invoiceFile>...` | Pays signed invoices. |
 | `attempt <name> <invoiceFile>...` | Sends an invoice the validators refuse, with the validity flag false. See "Refused on preprod". |
 | `state <name>`, `history <name>` | Print a readable summary, or the full data as JSON with `--json`. They need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. |
@@ -164,7 +164,7 @@ The live preprod account's file is `deployments/preprod/agentspend-live.json`, s
 
 ### Preprod deployment
 
-The account has been live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. Five attacks are on chain as failed-script transactions, listed under "Refused on preprod". The other refusals and the jailbroken run further down are not on chain. They were local checks made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one more.
+The account has been live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. Seven attacks are on chain as failed-script transactions, listed under "Refused on preprod". The other refusals and the jailbroken run further down are not on chain. They were local checks made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one more.
 
 To see the live account yourself, with no keys, run these from the repository root after `just build`:
 
@@ -181,7 +181,7 @@ just -f off-chain/Justfile history agentspend-live
 | Settings for the wallet's members | token `73657474696e6773` under policy `306c5df33eb7bdb5fdc90d94a4e0fe11e51eb38bfd499bf55ad6ee6a`, at `addr_test1wqcxch0n86mmmd0aeyxeff8qlcg7284n3075nxl4tttwu6s3ws0gx`. Every payment reads it as a reference input |
 | Settings (freeze flag) | token `73657474696e6773` under policy `4000d6a6a93f4556709b3550f9d614deeec1ac9a8d92304dd586f55b`, at `addr_test1wpqqp44x4yl524nsnv64p7wkzn0wasdvn2xeyvzd6kr02kcwatpz5` |
 | Reference scripts | mandate, period limit and fee cap in `d7e7a44d…29da` outputs 0 to 2. Wallet and asset allow in `c2c0034f…81ab` outputs 0 and 1. All sit at `addr_test1wpv55ve0jge5nmvk3r7l7htuuz98sf39dptrczgy888s92qk22tae`, which nobody can spend |
-| Terms | one supplier, up to 50 ADA per invoice, owner co-signature above 30 ADA, 100 ADA per supplier and per 24 hours |
+| Terms | two suppliers. The first: up to 50 ADA per invoice, owner co-signature above 30 ADA, 100 ADA per period. The second was added for the freeze attack, after the demo payments. The first supplier's key was not kept, so only a new supplier could sign an invoice for that attack. Its caps are up to 20 ADA per invoice, owner co-signature above 15 ADA, 40 ADA per period. Both share the 100 ADA account period. Registering it reset the account's period spending record to 0 ADA, and it cannot be put back. The first supplier's raw datum record holds 55 ADA for 11 December, and `state agentspend-live` shows 0 ADA used for it because that period has ended |
 
 Demo transactions, in chain order:
 
@@ -202,6 +202,11 @@ Demo transactions, in chain order:
 | Owner proposes the unfreeze (first of two owner transactions) | [`baee521ecb`](https://preprod.cardanoscan.io/transaction/baee521ecb783120e68e7cd8b31ad3a07df895dd76d7969864e399d5e511154f) |
 | Owner applies the unfreeze, so the account is not frozen | [`7c7a1b5326`](https://preprod.cardanoscan.io/transaction/7c7a1b5326d887a545228391f7ec105c598ee2bd02936e7786e0198ab1e1bdc8) |
 | Agent pays a 5 ADA invoice (nonce 3) after the unfreeze | [`681f433267`](https://preprod.cardanoscan.io/transaction/681f433267902f401bbb52bc034a4053e295d72d61ba600eb5fda7e84fb319dd) |
+| Owner registers a second supplier (20 ADA per invoice) | [`d19b615b6a`](https://preprod.cardanoscan.io/transaction/d19b615b6a0b3a82b9ed5f55032770bed7f630503710d2ea0413fa4258023c10) |
+| Owner proposes a freeze, for the freeze attack below (first of two owner transactions) | [`279ca61b47`](https://preprod.cardanoscan.io/transaction/279ca61b474bce77db6de4322d088e191ac46562845b2559e9cd1fcf6b883471) |
+| Owner applies the freeze, so the account is frozen | [`8d89b3cb17`](https://preprod.cardanoscan.io/transaction/8d89b3cb177614e4919fa018f9e92fa0cad2aabaff4c21b01aef8bb4e56657fa) |
+| Owner proposes the unfreeze that follows it (first of two owner transactions) | [`bf352efd9c`](https://preprod.cardanoscan.io/transaction/bf352efd9cafbaa93d398e5fbd7f0a90d3d05f82c330724eed4d8dd8bc5bdcb6) |
+| Owner applies the unfreeze, so the account ends not frozen | [`42346c3a85`](https://preprod.cardanoscan.io/transaction/42346c3a856df54bdff01c42e72b077883584fc0500cc1db6ff0be803d5fde9e) |
 
 #### Refused on preprod
 
@@ -214,8 +219,10 @@ Each attack below was sent to the preprod node with the script-validity flag fal
 | 5 ADA invoice with nonce 3, the number the last payment already used | [`167a378a85`](https://preprod.cardanoscan.io/transaction/167a378a850f97f1114ef4168b7951597a1ed0ca9eef0c2e9db11a8ad323419f) | replayed-nonce |
 | 5 ADA invoice (nonce 4) signed for the approved payee, then its payee changed to another address | [`5424431306`](https://preprod.cardanoscan.io/transaction/54244313067270e0ebe695a77fd4e8bef9b30304d2437567b8bdc26ac3b077c0) | bad-signature |
 | 5 ADA invoice (nonce 4) signed by the approved supplier for a different account | [`691b25c7c4`](https://preprod.cardanoscan.io/transaction/691b25c7c432c5a76efac10ff4cc03e8d51b8737b1f95a0a14e509bf9d7a8566) | wrong-account |
+| 5 ADA invoice (nonce 4) signed by a key that is not a registered supplier | [`c2a1e4afe6`](https://preprod.cardanoscan.io/transaction/c2a1e4afe6fc7a09fdb29ca8fda29aad743af07de0509f4e205ce8cc6cc03367) | unknown-supplier |
+| 5 ADA invoice (nonce 1) from the second supplier, within its caps, sent while the account was frozen | [`d76d68a77a`](https://preprod.cardanoscan.io/transaction/d76d68a77a235101957e460e7426972771c756f07d5f1c0485ea3e6f9a6bd067) | frozen |
 
-For each, Koios `tx_info` (asked with `_inputs` true) lists one input and one output. The input is the agent UTxO spent as collateral. The output is the collateral return. The fee field equals the collateral taken. The account UTxO is not involved. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace in the same UTxO (`681f4332…19dd#1`) after all five. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. The last two invoices are valid for a day and use the next unused nonce, so each breaks only its own rule: the local check of each names that one reason and no other. The dashboard's read-only view lists all five under Agent activity, with these links, from the same attempts file.
+For each, Koios `tx_info` (asked with `_inputs` true) lists one input and one output. The input is the agent UTxO spent as collateral. The output is the collateral return. The fee field equals the collateral taken. The account UTxO is not involved. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace after all seven. Its UTxO changed once, when the owner registered the second supplier. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. The swapped-payee and wrong-account invoices are valid for a day and use the next unused nonce, and the unknown-supplier and frozen invoices are otherwise valid, so each attack breaks only its own rule: the local check of each names that one reason and no other. The dashboard's read-only view lists all seven under Agent activity, with these links, from the same attempts file.
 
 #### Refused before submission
 
@@ -251,7 +258,7 @@ The script that failed is `invoice_mandate`. The node prints no reason, so the r
 
 #### State on chain
 
-The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 147073110 lovelace (147.07311 ADA), as `state agentspend-live` reads it from the chain. Its datum records 55 ADA spent in the 24-hour period that began on 11 December 2026 (UTC) and 3 as the supplier's last nonce. The account is not frozen: it was frozen and unfrozen once, in the runs above. Five transactions touch the wallet: its mint, its funding and the three payments.
+The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 147073110 lovelace (147.07311 ADA), as `state agentspend-live` reads it from the chain. Its datum has two suppliers. The first supplier's last nonce is 3 and its raw datum holds 55 ADA spent in the period that began on 11 December 2026 (UTC). `state agentspend-live` shows 0 ADA used for it, since that period has ended. The second supplier's last nonce is 0. The account's own period record reads 0 ADA spent for the period that began on 12 December 2026 (UTC), because registering the second supplier reset it. The account is not frozen: it was frozen and unfrozen twice, in the runs above. Six transactions touch the wallet: its mint, its funding, the three payments and the second supplier's registration.
 
 To check the chain directly, ask the public Koios API for the wallet address and for the first payment transaction:
 

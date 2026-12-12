@@ -351,10 +351,7 @@ function seedAccount(): { ref: AccountRef; account: FakeAccount } {
     reasons,
   });
   const attempts = [
-    refused(atlas?.publicKey ?? "", 2n, ada(450), 1 / 2, [
-      "over-invoice-cap",
-      "needs-owner-cosign",
-    ]),
+    refused(atlas?.publicKey ?? "", 2n, ada(450), 1 / 2, ["over-invoice-cap"]),
     refused(atlas?.publicKey ?? "", 1n, ada(90), 3 / 4, ["replayed-nonce"]),
     refused(randomHash(), 1n, ada(40), 5 / 6, ["unknown-supplier"]),
   ];

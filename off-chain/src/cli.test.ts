@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { expect, it } from "vitest";
@@ -7,6 +9,12 @@ import { expect, it } from "vitest";
 const run = promisify(execFile);
 const tsx = resolve(import.meta.dirname, "../node_modules/tsx/dist/cli.mjs");
 const cli = resolve(import.meta.dirname, "cli.ts");
+
+const failure = (words: string[], options?: { env: Record<string, string | undefined> }) =>
+  run(process.execPath, [tsx, cli, ...words], options).then(
+    () => undefined,
+    (e: unknown) => e as { stderr: string; code: number },
+  );
 
 async function cliRun(...words: string[]) {
   return run(process.execPath, [tsx, cli, ...words]).catch(
@@ -63,10 +71,7 @@ it.each([
 ])(
   "%s with missing words prints the usage before it connects",
   async (...words) => {
-    const failed = await run(process.execPath, [tsx, cli, ...words]).then(
-      () => undefined,
-      (e: unknown) => e as { stderr: string; code: number },
-    );
+    const failed = await failure(words);
     expect(failed?.code).toBe(1);
     expect(failed?.stderr).toMatch(/^usage:/);
   },
@@ -108,3 +113,50 @@ it.each([
   expect(out.code).toBe(1);
   expect(out.stderr).toMatch(message);
 }, 60_000);
+
+it("invoice signs with only the supplier key, no owner key and no chain connection", async () => {
+  const { newSupplierKey, publicKeyOf, verifyInvoice } = await import("./invoice.js");
+  const { secretKey } = newSupplierKey();
+  const account = "ab".repeat(28) + "cd";
+  const env = { PATH: process.env.PATH, SUPPLIER_SECRET_KEY: secretKey };
+  const cwd = join(mkdtempSync(join(tmpdir(), "invoice-")), "empty", "work");
+  mkdirSync(cwd, { recursive: true });
+  const out = await run(
+    process.execPath,
+    [tsx, cli, "invoice", account, "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp", "10", "1"],
+    { env, cwd },
+  );
+  const signed = JSON.parse(out.stdout) as { invoice: Record<string, string>; signature: string };
+  expect(signed.invoice.account).toBe(account);
+  expect(signed.invoice.supplier).toBe(publicKeyOf(secretKey));
+  const i = signed.invoice;
+  expect(
+    verifyInvoice({
+      signature: signed.signature,
+      invoice: {
+        account: i.account ?? "",
+        supplier: i.supplier ?? "",
+        nonce: BigInt(i.nonce ?? 0),
+        payee: i.payee ?? "",
+        policy: i.policy ?? "",
+        asset: i.asset ?? "",
+        amount: BigInt(i.amount ?? 0),
+        due: Number(i.due),
+        reference: i.reference ?? "",
+      },
+    }),
+  ).toBe(true);
+}, 60_000);
+
+it.each([["demo"], ["AB".repeat(28)], ["ab".repeat(27)], ["ab".repeat(61)]])(
+  "invoice refuses the account id %s",
+  async (account) => {
+    const { newSupplierKey } = await import("./invoice.js");
+    const failed = await failure(["invoice", account, "addr_test1x", "10", "1"], {
+      env: { PATH: process.env.PATH, SUPPLIER_SECRET_KEY: newSupplierKey().secretKey },
+    });
+    expect(failed?.code).toBe(1);
+    expect(failed?.stderr).toMatch(/accountId must be the wallet policy id/);
+  },
+  60_000,
+);
