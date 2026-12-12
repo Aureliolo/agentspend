@@ -309,6 +309,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
       );
       if (ok) {
         setVerdict(undefined);
+        setSubmitted(false);
         setPaid(
           `Paid ${formatAmount(invoiceUnit(inv.invoice), inv.invoice.amount)} to ${supplierLabel(state?.suppliers, inv.invoice.supplier)}, invoice #${inv.invoice.nonce.toString()}. See it under Payments and Agent activity.`,
         );
@@ -422,6 +423,10 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                   <ul>
                     {verdict.perInvoice
                       .flatMap((p) => p.reasons)
+                      .filter(
+                        (r) =>
+                          submitted || !cosign || r !== "needs-owner-cosign",
+                      )
                       .map((r) => (
                         <li key={r}>{REASON_TEXT[r]}</li>
                       ))}
