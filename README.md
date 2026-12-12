@@ -241,14 +241,14 @@ The first shows `"balance":"147073110"`. The second shows the 10 ADA output to t
 
 ## Tests
 
-Counted from a run of each suite on Windows, one row per component. 115 of the 116 off-chain tests ran there, since the devnet test skips.
+Counted from a run of each suite on Windows, one row per component. 120 of the 121 off-chain tests ran there, since the devnet test skips.
 
 | Component | Tests |
 |---|---|
 | Aiken (`on-chain/`) | 77, of which 10 are property tests |
-| Off-chain (`off-chain/`) | 116, one of which is the devnet end-to-end test and runs only against a devnet |
+| Off-chain (`off-chain/`) | 121, one of which is the devnet end-to-end test and runs only against a devnet |
 | Agent (`agent/`) | 37 |
-| Dashboard unit tests (`frontend/`) | 85 |
+| Dashboard unit tests (`frontend/`) | 86 |
 | Dashboard browser smoke (`frontend/smoke/`) | 4 |
 | Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
 

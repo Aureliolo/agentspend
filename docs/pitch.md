@@ -90,7 +90,7 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 ---
 
 # Tested: six attacks refused
-- 77 Aiken, 116 off-chain (one on a devnet), 37 agent and 85 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
+- 77 Aiken, 121 off-chain (one on a devnet), 37 agent and 86 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
 - Of the seven attacks in the README, forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal. Five were also refused on preprod
 - The agent demo's seven invoices (overpay, forged supplier, replay, expired, swapped payee, injection, needs co-signature) all have negative tests on the real validators and break six rules
 - Not yet tested: fee drain, a library script reused unchanged. Double satisfaction is closed by per-invoice receipt datums
