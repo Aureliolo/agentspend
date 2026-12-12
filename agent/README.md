@@ -54,6 +54,31 @@ just -f agent/Justfile dev --http --port 3939 # Streamable HTTP on 127.0.0.1, pa
 
 HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must carry `Authorization: Bearer <token>`, and only the Host values 127.0.0.1 and localhost are accepted. An HTTPS proxy in front of it must rewrite the Host header to `localhost`. On stdio, stdout carries only protocol messages. The server logs to stderr and never prints the key.
 
+## Hosted agent
+
+A public copy runs the MCP server on the simulated chain, so anyone can try to make it break the owner's rules. The scripts are the real compiled validators and the chain is in memory. The server holds no key and cannot reach a real chain.
+
+Add it to any MCP client that takes a remote Streamable HTTP server, with the bearer token as a header. The hosted page at `HOSTED_AGENT_URL/connect` shows the exact URL, header and command with the token filled in, and the dashboard footer links to it. The server reads the token from `AGENT_MCP_TOKEN` at run time, so it is never in the repo.
+
+```
+URL:    HOSTED_AGENT_URL/mcp
+Header: Authorization: Bearer <TOKEN>
+```
+
+```
+claude mcp add --transport http agentspend HOSTED_AGENT_URL/mcp --header "Authorization: Bearer <TOKEN>"
+```
+
+Each MCP session gets its own fresh account and demo inbox. At most 20 sessions are live. A new session evicts the least recently used one, but never one used in the last 2 minutes: when all are that recent, the server answers 503. A session idle for 15 minutes is dropped, which is shorter than the 20 minutes after which the free plan sleeps. A dropped session answers 404, so the client has to initialise again. The compiled server measures about 215 MB idle, 270 MB after the first session and 335 MB with 20 live sessions, so about 6 MB per session.
+
+The same address serves the dashboard in demo mode at `/`. To run it yourself:
+
+```
+AGENT_MCP_TOKEN=<token> AGENT_PUBLIC_HOST=<host> PORT=8080 node dist/main.js serve --sim --public
+```
+
+`--public` is refused without `--sim`. It binds 0.0.0.0 on `PORT` (default 3939). `/mcp` answers only the Host header in `AGENT_PUBLIC_HOST`, as the HTTPS proxy sends it, and needs the token. The server refuses to start without one. `/healthz` answers 200 for any Host, and the dashboard and `/connect` are public. `AGENT_STATIC_DIR` moves the dashboard folder, which defaults to `frontend/dist`. One client holds at most 3 live sessions, and a new one replaces its oldest. New sessions are spaced 1 s apart server-wide and 3 s apart per client, and a refused one gets 429 with `Retry-After`. The client is the socket address by default. `TRUST_PROXY` is the number of proxies that each append the address they saw to `X-Forwarded-For`: the client is that many entries from the end, and entries further left are ignored because a client can forge them. `0` or unset uses the socket address, and the `Dockerfile` sets `1`. `CLIENT_IP_HEADER` names a header the edge proxy sets to the client address, such as `cf-connecting-ip`. When it is present it wins, so use it only if the origin cannot be reached around that proxy. Behind Cloudflare plus Traefik both append, so the request arrives as `client, cloudflare-edge`: set `TRUST_PROXY=2`, or `CLIENT_IP_HEADER=cf-connecting-ip`. Confirm it on the live host before relying on it. Open sessions from two different networks and check that the third and fourth do not displace each other, or log `X-Forwarded-For` and `CF-Connecting-IP` for one request and count the entries. The repo's `Dockerfile` builds all of this from the repo root.
+
 ## Plug it into a client
 
 Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings (`claude_desktop_config.json`, `.cursor/mcp.json`, `~/.gemini/settings.json`). Use absolute paths. Run `just -f agent/Justfile build` once first, so the agent's own tsx is installed. The entry below needs no keys and does not fetch anything at launch. Drop `"--sim"` to use a real account. The server answers its first request after about five seconds, the time it takes to compile and open the in-memory chain.
