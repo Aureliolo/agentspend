@@ -202,7 +202,7 @@ describe("supplier tool and the activity feed", () => {
 
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
     const refused = (await screen.findByText("Refused")).closest("li");
-    expect(refused).toHaveTextContent("Account is frozen");
+    expect(refused).toHaveTextContent("The owner has frozen the account.");
   });
 
   it("does not list a check as something the agent did", async () => {
@@ -235,7 +235,9 @@ describe("supplier tool and the activity feed", () => {
     await user.click(
       await screen.findByRole("button", { name: "Submit as the agent" }),
     );
-    expect(await screen.findAllByText(/Account is frozen/)).toHaveLength(1);
+    expect(
+      await screen.findAllByText(/owner has frozen the account/),
+    ).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
     expect(await screen.findAllByText("Refused")).toHaveLength(1);
@@ -253,12 +255,14 @@ describe("supplier tool and the activity feed", () => {
     await user.click(
       await screen.findByRole("button", { name: "Submit as the agent" }),
     );
-    expect(await screen.findAllByText(/Account is frozen/)).not.toHaveLength(0);
+    expect(
+      await screen.findAllByText(/owner has frozen the account/),
+    ).not.toHaveLength(0);
     expect(screen.queryByText(/refuses this payment: frozen/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
     const refused = (await screen.findByText("Refused")).closest("li");
-    expect(refused).toHaveTextContent("Account is frozen");
+    expect(refused).toHaveTextContent("The owner has frozen the account.");
   });
 
   it("moves the invoice number on after a payment and shows the result by the button", async () => {
@@ -300,6 +304,7 @@ describe("supplier tool and the activity feed", () => {
     render(<App backend={createFakeBackend()} />);
     await screen.findByText("Active");
     await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByText("Advanced: sign by hand"));
     await user.click(screen.getByRole("button", { name: "Generate a key" }));
     await user.click(screen.getByRole("button", { name: "Sign invoice" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/amount/);
@@ -403,7 +408,9 @@ describe("supplier tool and the activity feed", () => {
     });
     await user.click(again);
     expect(
-      await screen.findByText("Invoice number was already used"),
+      await screen.findByText(
+        "This invoice number was already paid, or is older than one that was.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/The account refused this invoice/)).toBeVisible();
     await user.click(again);
@@ -422,7 +429,7 @@ describe("supplier tool and the activity feed", () => {
     );
     await screen.findByText(/Paid 50 ADA/);
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(await screen.findAllByText("Seeded")).toHaveLength(3);
+    expect(await screen.findAllByText("Seeded")).toHaveLength(6);
     expect(screen.getAllByText("Paid")).toHaveLength(1);
   });
 
@@ -437,7 +444,7 @@ describe("supplier tool and the activity feed", () => {
     await user.click(
       await screen.findByRole("button", { name: "Submit as the agent" }),
     );
-    await screen.findAllByText(/Account is frozen/);
+    await screen.findAllByText(/owner has frozen the account/);
     await user.click(screen.getByRole("button", { name: "Account" }));
     await user.click(screen.getByRole("button", { name: "Switch account" }));
     await user.click(
@@ -457,7 +464,9 @@ describe("supplier tool and the activity feed", () => {
       screen.getByRole("button", { name: "Check against the account" }),
     );
     expect(
-      await screen.findByText("Above the supplier cap per invoice"),
+      await screen.findByText(
+        "The amount is above what the owner allows this supplier per invoice.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/the owner must sign/)).not.toBeInTheDocument();
   });
@@ -473,7 +482,7 @@ describe("supplier tool and the activity feed", () => {
     await user.click(
       await screen.findByRole("button", { name: "Submit as the agent" }),
     );
-    await screen.findAllByText(/Account is frozen/);
+    await screen.findAllByText(/owner has frozen the account/);
 
     await user.click(screen.getByRole("button", { name: "Account" }));
     await user.click(screen.getByRole("button", { name: "Switch account" }));

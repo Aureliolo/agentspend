@@ -12,6 +12,7 @@ import {
   type SupplierTerms,
   newSupplierKey,
 } from "agentspend-off-chain";
+import type { Attempt } from "./attempts";
 import {
   DEMO_NETWORK,
   type Account,
@@ -51,8 +52,13 @@ export class FakeAccount implements Account {
     private spentIndex: number,
     payments: Payment[] = [],
     private readonly clock: () => number = Date.now,
+    private readonly seeded: Attempt[] = [],
   ) {
     this.payments = payments;
+  }
+
+  attempts(): Promise<Attempt[]> {
+    return Promise.resolve(this.seeded);
   }
 
   private view(at: number): AccountState {
@@ -322,7 +328,32 @@ function seedAccount(): { ref: AccountRef; account: FakeAccount } {
     paid(northwind?.publicKey ?? "", 2n, ada(50), 1 / 3),
     paid(atlas?.publicKey ?? "", 1n, ada(90), 2 / 3),
   ];
-  return { ref, account: new FakeAccount(state, index, payments) };
+  const refused = (
+    supplier: Hex,
+    nonce: bigint,
+    amount: bigint,
+    portion: number,
+    reasons: Attempt["reasons"],
+  ): Attempt => ({
+    id: randomHash(),
+    time: index * DAY + Math.floor(elapsed * portion),
+    supplier,
+    nonce,
+    amount,
+    unit: "",
+    reasons,
+  });
+  const attempts = [
+    refused(northwind?.publicKey ?? "", 3n, ada(700), 1 / 2, [
+      "over-invoice-cap",
+    ]),
+    refused(atlas?.publicKey ?? "", 1n, ada(90), 3 / 4, ["replayed-nonce"]),
+    refused(randomHash(), 1n, ada(40), 5 / 6, ["unknown-supplier"]),
+  ];
+  return {
+    ref,
+    account: new FakeAccount(state, index, payments, Date.now, attempts),
+  };
 }
 
 export function createFakeBackend(

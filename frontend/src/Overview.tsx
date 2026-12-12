@@ -1,9 +1,11 @@
-import { Fragment, useState, type SubmitEvent } from "react";
+import { Fragment, useState, type ReactNode, type SubmitEvent } from "react";
 import { missingScripts, SCRIPT_LABELS, SCRIPT_NAMES } from "./lib/ref";
 import {
   formatAda,
   formatAmount,
   formatTime,
+  invoiceUnit,
+  supplierLabel,
   ADA_ERROR,
   parseAda,
   shortHex,
@@ -11,7 +13,13 @@ import {
 import { useSession } from "./session";
 import { Card, Field } from "./ui";
 
-export function Overview() {
+export function Overview({
+  guide,
+  onWatch,
+}: {
+  guide?: ReactNode;
+  onWatch?: (() => void) | undefined;
+}) {
   const {
     state,
     ref,
@@ -24,6 +32,7 @@ export function Overview() {
     forget,
     backend,
     adopt,
+    attempts,
   } = useSession();
   const demo = backend.mode === "demo";
   const readOnly = backend.readOnly === true;
@@ -56,7 +65,9 @@ export function Overview() {
     amount.trim() === ""
       ? undefined
       : lovelace === undefined
-        ? ADA_ERROR
+        ? amount.trim().startsWith("-")
+          ? "Enter an amount above 0."
+          : ADA_ERROR
         : lovelace === 0n
           ? "Enter an amount above zero"
           : undefined;
@@ -73,6 +84,23 @@ export function Overview() {
 
   return (
     <div className="stack">
+      <section className="hero" aria-label="What AgentSpend is">
+        <h1 className="headline">
+          Your agent pays approved suppliers. Within limits. You can freeze it.
+        </h1>
+        <p className="lead">
+          A spending account for an AI agent. It can pay only invoices that
+          approved suppliers signed, and the rules sit in the contract, not in
+          the agent.
+        </p>
+        {onWatch ? (
+          <div className="row">
+            <button type="button" className="btn primary big" onClick={onWatch}>
+              Watch the agent get refused
+            </button>
+          </div>
+        ) : null}
+      </section>
       <section
         className={state.frozen ? "banner frozen" : "banner live"}
         aria-label="Account status"
@@ -91,7 +119,7 @@ export function Overview() {
         {readOnly ? null : (
           <button
             type="button"
-            className={state.frozen ? "btn big" : "btn big danger"}
+            className={state.frozen ? "btn big" : "btn big danger-outline"}
             disabled={busy || !canSign}
             title={signHint}
             onClick={() => {
@@ -122,6 +150,11 @@ export function Overview() {
               ))}
             </ul>
           )}
+          <p className="muted">
+            Available to the agent this period:{" "}
+            {formatAda(cap.maxLovelace > spent ? cap.maxLovelace - spent : 0n)}{" "}
+            ADA
+          </p>
         </Card>
         <Card title="Spent this period">
           <p className="big-number">
@@ -154,16 +187,55 @@ export function Overview() {
                 ", ",
               )}
             </dd>
-            <dt>Agent key</dt>
-            <dd className="mono">{shortHex(ref.agent, 6)}</dd>
           </dl>
         </Card>
       </div>
+      {guide}
+
+      {state.suppliers.length > 0 ? (
+        <Card title="Spend by supplier this period">
+          <ul className="plain usage">
+            {state.suppliers.map((t) => {
+              const unit = invoiceUnit(t);
+              const used =
+                !periodOver &&
+                t.period === BigInt(Math.floor(now / cap.periodMs))
+                  ? t.spentInPeriod
+                  : 0n;
+              const share =
+                t.maxPerPeriod === 0n
+                  ? 0
+                  : Math.min(Number((used * 100n) / t.maxPerPeriod), 100);
+              return (
+                <li key={t.supplier}>
+                  <span className="usage-name">
+                    {supplierLabel(state.suppliers, t.supplier)}
+                  </span>
+                  <span className="muted">
+                    {formatAmount(unit, used)} of{" "}
+                    {formatAmount(unit, t.maxPerPeriod)}
+                  </span>
+                  <div className="meter" aria-hidden="true">
+                    <div style={{ width: `${share.toString()}%` }} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="muted">
+            Refused attempts so far: {attempts.length.toString()}
+          </p>
+        </Card>
+      ) : null}
 
       {readOnly ? null : (
         <Card title="Fund the account">
           <form className="inline-form" onSubmit={fund}>
-            <Field label="Amount (ADA)" error={fundError}>
+            <Field
+              label="Amount (ADA)"
+              hint="Added to the account balance."
+              error={fundError}
+            >
               <input
                 inputMode="decimal"
                 value={amount}
@@ -183,14 +255,31 @@ export function Overview() {
               Fund account
             </button>
           </form>
-          <p className="muted mono">Address {ref.walletAddress}</p>
+          <p className="muted">
+            Address{" "}
+            <span className="mono">{shortHex(ref.walletAddress, 14)}</span>{" "}
+            <button
+              type="button"
+              className="link"
+              onClick={() =>
+                void navigator.clipboard.writeText(ref.walletAddress)
+              }
+            >
+              Copy
+            </button>
+          </p>
         </Card>
       )}
-      {readOnly ? (
-        <p className="muted mono">Address {ref.walletAddress}</p>
-      ) : null}
 
-      <Card title="Reference scripts">
+      <details className="card tech">
+        <summary>Technical details</summary>
+        <dl className="facts">
+          <dt>Account address</dt>
+          <dd className="mono">{ref.walletAddress}</dd>
+          <dt>Agent key</dt>
+          <dd className="mono">{shortHex(ref.agent, 6)}</dd>
+        </dl>
+        <h3>Reference scripts</h3>
         <p className="muted">
           The account's scripts are too big for one transaction, so each sits
           once in an output of its own that every transaction refers to.
@@ -228,7 +317,7 @@ export function Overview() {
             {missing.length === 1 ? "script" : "scripts"}
           </button>
         ) : null}
-      </Card>
+      </details>
 
       <p className="row">
         {readOnly ? null : (
@@ -240,9 +329,11 @@ export function Overview() {
             Download account file
           </a>
         )}
-        <button type="button" className="btn quiet" onClick={forget}>
-          Switch account
-        </button>
+        {readOnly ? null : (
+          <button type="button" className="btn quiet" onClick={forget}>
+            Switch account
+          </button>
+        )}
       </p>
     </div>
   );

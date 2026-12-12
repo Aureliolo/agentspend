@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createFakeBackend } from "./lib/fake";
+import { REASON_TEXT } from "./lib/format";
 import { Root } from "./Root";
 
 vi.mock("@meshsdk/react", () => ({
@@ -31,7 +32,7 @@ describe("the first screen of demo mode", () => {
   it("shows three plain steps and plays the story with cards, details hidden", async () => {
     const user = userEvent.setup();
     render(root());
-    expect(screen.getByText("Pick a story.")).toBeInTheDocument();
+    expect(screen.getByText("Press play.")).toBeInTheDocument();
     expect(screen.getByText("Watch the agent try to pay.")).toBeInTheDocument();
     expect(
       screen.getByText("See what was refused and why."),
@@ -53,10 +54,28 @@ describe("the first screen of demo mode", () => {
       "story-card refused",
     ]);
     expect(
-      screen.getByText("Refused: this supplier is not on your list."),
+      screen.getByText(`Refused. ${REASON_TEXT["unknown-supplier"]}`),
     ).toBeInTheDocument();
     for (const d of document.querySelectorAll("details"))
       expect(d).not.toHaveAttribute("open");
+    const names = screen
+      .getAllByText(/^Details/, { selector: "summary" })
+      .map((s) => s.textContent);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("goes back to the story from the dashboard", async () => {
+    const user = userEvent.setup();
+    render(root());
+    await user.click(
+      screen.getByRole("button", { name: "Open the full dashboard" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Watch the story" }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Play the story" }),
+    ).toBeInTheDocument();
   });
 
   it("opens the unchanged dashboard in one click", async () => {

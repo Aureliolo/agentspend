@@ -9,7 +9,7 @@ vi.mock("@meshsdk/react", () => ({
   CardanoWallet: () => <span>wallet connect</span>,
 }));
 
-const offer = "View the live preprod account (read-only)";
+const offer = "View the real preprod account (read-only snapshot)";
 
 const openDashboard = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole("button", { name: "Open the full dashboard" }));

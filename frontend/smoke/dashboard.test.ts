@@ -39,10 +39,13 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
   await page.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
   await page.getByRole("region", { name: "How to try AgentSpend" }).waitFor();
   await page
-    .getByRole("button", { name: "View the live preprod account (read-only)" })
+    .getByRole("button", {
+      name: "View the real preprod account (read-only snapshot)",
+    })
     .waitFor();
 
   await page.getByRole("button", { name: "Supplier tool" }).click();
+  await page.getByText("Advanced: sign by hand").click();
   await page
     .getByRole("button", { name: /Use demo supplier Northwind/ })
     .click();
@@ -65,7 +68,7 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
     await page.getByLabel("Amount").first().fill(amount);
     await page.getByLabel("What it is for").first().fill("GPU hours");
     await page.getByRole("button", { name: "Sign invoice" }).click();
-    await page.getByLabel("Signed invoice JSON").waitFor();
+    await page.getByLabel("Signed invoice JSON").waitFor({ state: "attached" });
     await page.getByRole("button", { name: "Submit as the agent" }).click();
   };
 
@@ -79,7 +82,7 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
     .click();
   await page.getByText("The account refused this invoice").waitFor();
   expect(await page.locator(".verdict.no li").allInnerTexts()).toEqual([
-    "Invoice number was already used",
+    "This invoice number was already paid, or is older than one that was.",
   ]);
 
   // A failed sign leaves nothing to submit.
@@ -102,26 +105,33 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
 
   await page.getByRole("button", { name: "Account", exact: true }).click();
   const slot = page.locator(".notice-slot");
-  const slotHeight = (await slot.boundingBox())?.height;
+  const mainTop = (await page.locator("main").boundingBox())?.height;
   await page.getByRole("button", { name: "Freeze account" }).click();
   await page.getByText("Frozen", { exact: true }).waitFor();
   await page.getByText("Freeze: done").waitFor();
-  expect((await slot.boundingBox())?.height).toBe(slotHeight);
+  // The notice floats over the page, so showing it must not move the content.
+  expect(await slot.evaluate((el) => getComputedStyle(el).position)).toBe(
+    "fixed",
+  );
+  expect((await page.locator("main").boundingBox())?.height).toBe(mainTop);
 
   await page.getByRole("button", { name: "Supplier tool" }).click();
+  await page.getByText("Advanced: sign by hand").click();
   expect(await number.inputValue()).toBe("5");
   await signAndPay("20");
   const refusal = page.locator(".verdict.no li");
   await refusal.first().waitFor();
-  expect(await refusal.allInnerTexts()).toEqual(["Account is frozen"]);
+  expect(await refusal.allInnerTexts()).toEqual([
+    "The owner has frozen the account.",
+  ]);
 
   await page.getByRole("button", { name: "Agent activity" }).click();
   await page
     .locator(".feed-item.paid")
     .filter({ hasText: /20 ADA to Northwind Cloud, invoice #4/ })
     .waitFor({ timeout: 10_000 });
-  expect(await page.locator(".feed-item.refused").count()).toBe(2);
-  expect(await page.locator(".feed-item.seeded").count()).toBe(3);
+  expect(await page.locator(".feed-item.refused").count()).toBe(5);
+  expect(await page.locator(".feed-item.seeded").count()).toBe(6);
 
   expect(problems).toEqual([]);
 });
@@ -136,6 +146,7 @@ const freshDemo = async (): Promise<Page> => {
     .click({ timeout: 30_000 });
   await fresh.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
   await fresh.getByRole("button", { name: "Supplier tool" }).click();
+  await fresh.getByText("Advanced: sign by hand").click();
   await fresh
     .getByRole("button", { name: /Use demo supplier Northwind/ })
     .click();
@@ -145,7 +156,7 @@ const freshDemo = async (): Promise<Page> => {
 const signAndSubmit = async (p: Page, amount: string) => {
   await p.getByLabel("Amount").first().fill(amount);
   await p.getByRole("button", { name: "Sign invoice" }).click();
-  await p.getByLabel("Signed invoice JSON").waitFor();
+  await p.getByLabel("Signed invoice JSON").waitFor({ state: "attached" });
   await p.getByRole("button", { name: "Submit as the agent" }).click();
 };
 
@@ -166,10 +177,10 @@ it("plays the try-it story from the first screen and shows the refusals", async 
   expect(
     await p.locator(".story-card.refused .verdict-line").allInnerTexts(),
   ).toEqual([
-    "Refused: this bill was already paid.",
-    "Refused: this supplier is not on your list.",
-    "Refused: this bill is bigger than the most you allow for this supplier.",
-    "Refused: you froze the account, so nothing can be paid.",
+    "Refused. This invoice number was already paid, or is older than one that was.",
+    "Refused. The supplier is not on the owner's approved list.",
+    "Refused. The amount is above what the owner allows this supplier per invoice.",
+    "Refused. The owner has frozen the account.",
   ]);
   await p.close();
 });
@@ -180,10 +191,10 @@ it("shows one refusal, in the verdict and once in the feed", async () => {
   const reasons = p.locator(".verdict.no li");
   await reasons.first().waitFor();
   expect(await reasons.allInnerTexts()).toEqual([
-    "Above the supplier cap per invoice",
+    "The amount is above what the owner allows this supplier per invoice.",
   ]);
   await p.getByRole("button", { name: "Agent activity" }).click();
-  expect(await p.locator(".feed-item.refused").count()).toBe(1);
+  expect(await p.locator(".feed-item.refused").count()).toBe(4);
   await p.close();
 });
 
@@ -227,13 +238,13 @@ it("fits a 390 px screen on every tab", async () => {
         .map((el) => `${el.tagName}.${el.className}`);
     });
     expect(wide, tab).toEqual([]);
-    const tabs = await page
-      .locator(".tabs button")
-      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
-    for (const box of tabs) {
-      expect(box.left).toBeGreaterThanOrEqual(0);
-      expect(box.right).toBeLessThanOrEqual(390);
-    }
+    // The tab bar is one row that scrolls sideways, so the bar fits and its tabs may overflow it.
+    const bar = await page.locator(".tabs").evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return { left: b.left, right: b.right };
+    });
+    expect(bar.left).toBeGreaterThanOrEqual(0);
+    expect(bar.right).toBeLessThanOrEqual(390);
   }
 
   await page.getByRole("button", { name: "Payments", exact: true }).click();

@@ -32,6 +32,14 @@ export function Root({
         onOpenDashboard={() => {
           setIntro(false);
         }}
+        onViewLive={
+          snapshot
+            ? () => {
+                setBackend(createSnapshotBackend(snapshot));
+                setIntro(false);
+              }
+            : undefined
+        }
       />
     );
   }
@@ -43,6 +51,14 @@ export function Root({
         snapshot
           ? () => {
               setBackend(createSnapshotBackend(snapshot));
+            }
+          : undefined
+      }
+      onStory={
+        first.mode === "demo"
+          ? () => {
+              setBackend(first);
+              setIntro(true);
             }
           : undefined
       }
