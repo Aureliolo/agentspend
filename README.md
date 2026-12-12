@@ -88,6 +88,8 @@ The **View the real preprod account (read-only snapshot)** button on the first s
 
 Demo mode signs real invoices and checks them with the off-chain package's rules on a simulated chain in the browser. The compiled validators do not run there. It needs no wallet and no key.
 
+A captioned demo video and screenshots of these screens are in [docs/demo](docs/demo/README.md).
+
 ### Agent demo
 
 This runs the agent on a simulated chain held in memory, with the real compiled validators. It needs no keys and contacts no chain. It pays the honest invoice, then plays a jailbroken agent and shows the validators refuse all seven attacks. They break six rules, because the forged supplier and the prompt-injection invoice both break the supplier rule. The off-chain package names the likely rule for each refusal:
