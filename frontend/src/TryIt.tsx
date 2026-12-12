@@ -91,7 +91,9 @@ export function TryIt({
       </header>
       <main id="main" className="story">
         <section className="card intro" aria-label="Try AgentSpend">
-          <h1>Watch an AI agent try to spend your money</h1>
+          <h1 className="headline">
+            Watch an AI agent try to spend your money
+          </h1>
           <p className="lead">
             AgentSpend is a spending account for an AI agent. You set the rules,
             and the agent cannot break them.
@@ -130,9 +132,9 @@ export function TryIt({
           ) : null}
           <p className="muted fine">
             It needs no wallet and no keys. The agent in this story is scripted,
-            the blockchain is simulated in your browser and the checks are the
-            library's own, not the compiled validators. For refusals on a real
-            chain, see the preprod account.
+            the blockchain is simulated in your browser and the rules are
+            checked by AgentSpend's own off-chain code, not by the compiled
+            validators. For refusals on a real chain, see the preprod account.
           </p>
         </section>
         <section className="inbox">

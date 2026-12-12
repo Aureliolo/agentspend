@@ -29,6 +29,22 @@ afterAll(async () => {
   await server.close();
 });
 
+it("keeps the landing headline large once the lazy chunks have loaded", async () => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  await page.goto(url, { waitUntil: "networkidle" });
+  const h1 = page.getByRole("heading", { level: 1 });
+  const size = () =>
+    h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const weight = () =>
+    h1.evaluate((el) => parseInt(getComputedStyle(el).fontWeight, 10));
+  expect(await size()).toBeGreaterThan(22);
+  expect(await weight()).toBeGreaterThan(600);
+  await page.waitForTimeout(2000);
+  expect(await size()).toBeGreaterThan(22);
+  expect(await weight()).toBeGreaterThan(600);
+});
+
 it("walks the journey: sign, pay twice, freeze, and a payment is refused for the freeze only", async () => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");

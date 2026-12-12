@@ -73,7 +73,7 @@ export class TestLedger {
     return copy;
   }
 
-  /** A wallet on this ledger, built with the same Mesh copy the library uses. Given the words of a wallet from another ledger it is the same wallet here. */
+  /** A wallet on this ledger, built with the same Mesh copy the off-chain package uses. Given the words of a wallet from another ledger it is the same wallet here. */
   async newWallet(words: string[] = MeshWallet.brew() as string[]): Promise<MeshWallet> {
     const provider = this.asProvider();
     const wallet = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words } });

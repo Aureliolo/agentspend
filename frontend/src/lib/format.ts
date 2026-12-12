@@ -58,7 +58,7 @@ export function shortHex(hex: string, keep = 8): string {
     : `${hex.slice(0, keep)}…${hex.slice(-keep)}`;
 }
 
-/** ADA is "lovelace" or the empty unit, which is how the library records an ADA payment. */
+/** ADA is "lovelace" or the empty unit, which is how the chain records an ADA payment. */
 const isAda = (unit: string): boolean => unit === "" || unit === "lovelace";
 
 export function formatAmount(
@@ -81,7 +81,7 @@ export function parseAmount(text: string, ada: boolean): bigint | undefined {
   return /^\d+$/.test(text.trim()) ? BigInt(text.trim()) : undefined;
 }
 
-/** "policy.nameHex" (or a bare policy id) to the library's policy and name, "" for ADA. */
+/** "policy.nameHex" (or a bare policy id) to the wallet's policy and name, "" for ADA. */
 export function parseAsset(
   text: string,
 ): { policy: string; asset: string } | undefined {

@@ -1,5 +1,5 @@
 // Reads the committed preprod account through keyless Koios and writes the snapshot
-// that the dashboard's read-only view loads. Run it after the library is built.
+// that the dashboard's read-only view loads. Run it after the off-chain package is built.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { AgentSpend } from "agentspend-off-chain";
 import { createProvider, withoutScripts } from "agentspend-off-chain/node";

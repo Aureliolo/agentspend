@@ -26,7 +26,7 @@ const HOUR = 3_600_000;
 const ADA = 1_000_000n;
 const SCRIPTS = ["wallet", "mandate", "periodLimit", "feeCap", "assetAllow"];
 
-// Chain parameter and a typical wallet min-UTxO. The rules that use them are the library's own.
+// Chain parameter and a typical wallet min-UTxO. The rules that use them are the off-chain package's own.
 const COINS_PER_UTXO_SIZE = 4310;
 const WALLET_MIN_LOVELACE = 3n * ADA;
 
@@ -45,7 +45,7 @@ const freshTerms = (s: SupplierSetup): SupplierTerms => ({
   lastNonce: 0n,
 });
 
-/** The chain is simulated here. Every rule is the library's own check(), so the demo refuses exactly what the real account refuses. */
+/** The chain is simulated here. Every rule is the off-chain package's own check(), so the demo refuses exactly what the real account refuses. */
 export class FakeAccount implements Account {
   private readonly payments: Payment[];
 
@@ -157,7 +157,7 @@ export class FakeAccount implements Account {
     return Promise.resolve(randomHash());
   }
 
-  /** Like the library: a supplier left out keeps its counters with zero caps, and one kept keeps its counters. */
+  /** Like the off-chain account: a supplier left out keeps its counters with zero caps, and one kept keeps its counters. */
   setSuppliers(suppliers: SupplierSetup[], adaPerOutput: bigint): Promise<Hex> {
     const next = this.s.suppliers.map((old) => {
       const set = suppliers.find((x) => x.supplier === old.supplier);

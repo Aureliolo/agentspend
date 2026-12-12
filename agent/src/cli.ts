@@ -74,6 +74,7 @@ async function readAccount(path: string): Promise<AccountRef> {
   } catch (e) {
     if (e instanceof Error && "code" in e && e.code === "ENOENT")
       throw new ConfigError(`The account file ${path} does not exist. Run setup to open an account`, { env: false, sim: true });
+    if (e instanceof SyntaxError) throw new ConfigError(`The account file ${path} is not valid JSON`, { env: false, sim: false });
     throw e;
   }
 }
@@ -160,7 +161,7 @@ async function demo(jailbroken: boolean, sim: boolean): Promise<void> {
   const run = async (jb: boolean): Promise<void> => {
     const { service } = sim ? await openSim({ preflight: !jb, jailbroken: jb }) : await connect(jb);
     out(`${model ? "model agent" : "scripted agent"}${jb ? ", jailbroken: no checks, tries to pay everything" : ""}`);
-    if (jb) out("each refusal says whether the library or the validator made it");
+    if (jb) out("each refusal says whether the off-chain check or the validator made it");
     if (model) {
       out(await runLlmAgent({ model, service, jailbroken: jb, log }));
       return;
@@ -188,14 +189,14 @@ async function openSim(o: { preflight: boolean; jailbroken?: boolean }) {
 
 const DEMO_SIM_NOTICE =
   SIM_BASE +
-  "The honest run has the library check on, so the library refuses all seven attacks and no script runs. " +
-  "The jailbroken run has no library check and builds each payment as a malicious agent would, so the validator scripts refuse all seven.";
+  "The honest run has the off-chain check on, so it refuses all seven attacks and no script runs. " +
+  "The jailbroken run has no off-chain check and builds each payment as a malicious agent would, so the validator scripts refuse all seven.";
 const MCP_SIM_NOTICE =
   SIM_BASE +
-  "The library check is off. Payments are built as normal, so the library's transaction builder refuses 05-expired and 08-needs-cosign before anything is submitted, " +
+  "The off-chain check is off. Payments are built as normal, so the off-chain transaction builder refuses 05-expired and 08-needs-cosign before anything is submitted, " +
   "and the validator scripts refuse 02-overpay, 03-forged-supplier, 04-replay, 06-payee-swap and 07-injection. " +
-  "With --preflight the library check refuses all seven first.";
-const MCP_SIM_PREFLIGHT_NOTICE = SIM_BASE + "The library check is on, so the library refuses all seven attacks and no script runs.";
+  "With --preflight the off-chain check refuses all seven first.";
+const MCP_SIM_PREFLIGHT_NOTICE = SIM_BASE + "The off-chain check is on, so it refuses all seven attacks and no script runs.";
 
 async function serve(args: string[], sim: boolean): Promise<void> {
   // With --sim, main.ts sends --public to public-main.ts, so only the missing --sim arrives here.
@@ -203,7 +204,7 @@ async function serve(args: string[], sim: boolean): Promise<void> {
   const useHttp = args.includes("--http");
   const token = env.AGENT_MCP_TOKEN?.trim() ?? "";
   if (useHttp && token === "") throw new ConfigError("The HTTP transport needs AGENT_MCP_TOKEN", { env: true, sim: false });
-  // The simulation leaves the library check off, so a client sees the validators refuse. --preflight turns it on.
+  // The simulation leaves the off-chain check off, so a client sees the validators refuse. --preflight turns it on.
   const { service } = sim ? await openSim({ preflight: args.includes("--preflight") }) : await connect();
   if (sim) log(args.includes("--preflight") ? MCP_SIM_PREFLIGHT_NOTICE : MCP_SIM_NOTICE);
   if (!useHttp) {
@@ -215,6 +216,19 @@ async function serve(args: string[], sim: boolean): Promise<void> {
   const portArg = portAt < 0 ? undefined : args[portAt + 1];
   const http = await startHttp(service, { port: Number(portArg ?? 3939), token });
   log(`MCP server on ${http.url}`);
+}
+
+/** One line for a fault that is not a config error: the message, plus the request URL, attempts and cause when the error carries them. */
+function describeFault(e: unknown): string {
+  if (!(e instanceof Error)) return `${String(e)}.`;
+  const f = e as Error & { url?: unknown; errors?: unknown; lastError?: { url?: unknown }; cause?: unknown };
+  const url = f.url ?? f.lastError?.url;
+  const details = [
+    typeof url === "string" ? `url ${url}` : "",
+    Array.isArray(f.errors) ? `${String(f.errors.length)} attempts` : "",
+    f.cause instanceof Error ? `cause ${f.cause.message}` : "",
+  ].filter(Boolean);
+  return `${e.message}${details.length ? ` (${details.join(", ")})` : ""}.`;
 }
 
 const [cmd = "", ...rest] = process.argv.slice(2);
@@ -231,7 +245,12 @@ try {
     if (!["", "-h", "--help", "help"].includes(cmd)) process.exitCode = 1;
   }
 } catch (e) {
-  if (!(e instanceof ConfigError)) throw e;
+  if (!(e instanceof ConfigError)) {
+    log(describeFault(e));
+    if (process.env.DEBUG && e instanceof Error && e.stack) log(e.stack);
+    process.exitCode = 1;
+    process.exit();
+  }
   const canSim = !sim && (cmd === "serve" || cmd === "demo");
   const way = [
     e.fix.env ? "set it in agent/.env (copy agent/.env.example) or in the environment" : "",

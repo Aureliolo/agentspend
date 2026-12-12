@@ -1,4 +1,4 @@
-// Library entry point, importable from a backend or a frontend. Node-only
+// Package entry point, importable from a backend or a frontend. Node-only
 // helpers (environment, wallet, files) live behind "agentspend-off-chain/node".
 export * from "./account.js";
 export * from "./chain.js";

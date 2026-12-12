@@ -1,5 +1,5 @@
 # Frontend (Vite + React + MeshJS): the AgentSpend dashboard.
-# Reads the off-chain library only through its package. Without a
+# Reads the off-chain package only through its build output. Without a
 # VITE_BLOCKFROST_KEY or VITE_DEMETER_API_KEY in .env it runs in demo mode, with no chain,
 # and "serve" adds a read-only view of the real preprod account, read keyless.
 
@@ -7,7 +7,7 @@
 _install:
     @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then echo "Installing frontend dependencies, the first run takes a few minutes."; npm install --no-fund --no-audit --loglevel=error; fi
 
-# The library is consumed from its build output, which bundles the blueprint.
+# The off-chain package is consumed from its build output, which bundles the blueprint.
 # Rebuild it when its sources are newer, and the blueprint first when it is missing.
 _library:
     @if [ ! -f ../blueprint/plutus.json ]; then just -f ../on-chain/Justfile build; fi
@@ -34,6 +34,7 @@ lint: _install _library
 
 # Builds the app, then serves it, so the first visit loads in one go.
 serve: _install _library
+    @echo "Building the dashboard first. This can take a minute."
     @node scripts/local-snapshot.mjs
     @npx vite build
     npx vite preview --port 5173 --strictPort

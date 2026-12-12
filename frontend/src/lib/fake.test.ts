@@ -39,8 +39,8 @@ function setup() {
   return { account, sign, backend, northwind, invoice };
 }
 
-describe("the demo account uses the library's own signing and checking", () => {
-  it("signs invoices the library verifies and checks them as the library does", async () => {
+describe("the demo account uses the off-chain package's own signing and checking", () => {
+  it("signs invoices the off-chain package verifies and checks them as it does", async () => {
     const { account, sign } = setup();
     const batch = [
       sign(),

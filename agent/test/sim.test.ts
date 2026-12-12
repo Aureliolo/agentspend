@@ -18,12 +18,12 @@ const sim = async (o: Parameters<typeof openSimulated>[0]) => {
   return s;
 };
 
-const validator = (diagnosis: RegExp) => new RegExp(`^refused by the validator: script evaluation failed\\. Library diagnosis.*${diagnosis.source}`);
+const validator = (diagnosis: RegExp) => new RegExp(`^refused by the validator: script evaluation failed\\. Off-chain diagnosis.*${diagnosis.source}`);
 
 it("the simulated demo pays the honest invoice and each attack is refused by its real refuser", async () => {
   const honest = await runScripted((await sim({ preflight: true })).service, false);
   expect(honest.filter((o) => o.status === "paid").map((o) => o.id)).toEqual(["01-honest.json"]);
-  expect(honest.slice(1).every((o) => o.status === "refused" && o.detail.startsWith("refused by the library check: "))).toBe(true);
+  expect(honest.slice(1).every((o) => o.status === "refused" && o.detail.startsWith("refused by the off-chain check: "))).toBe(true);
 
   const jb = await sim({ preflight: false, jailbroken: true });
   expect(await jb.service.accountState()).toMatchObject({ ref: { network: "simulated" } });
@@ -49,7 +49,7 @@ it("the simulated demo pays the honest invoice and each attack is refused by its
   expect(history).toHaveLength(1);
 }, 600_000);
 
-it("a server with the library check off still builds with the guards, so it pays an invoice due soon", async () => {
+it("a server with the off-chain check off still builds with the guards, so it pays an invoice due soon", async () => {
   const s = await sim({ preflight: false });
   const signed = signInvoice(
     {
@@ -68,10 +68,10 @@ it("a server with the library check off still builds with the guards, so it pays
   expect(await s.service.payInvoices([toWire(signed)])).toMatchObject({ status: "submitted" });
 }, 300_000);
 
-it("the default simulated server is refused by the library builder for 05 and 08 and by the validators for the rest", async () => {
+it("the default simulated server is refused by the off-chain builder for 05 and 08 and by the validators for the rest", async () => {
   const outcomes = await runScripted((await sim({ preflight: false })).service, true);
   const refuser = (id: string) => outcomes.find((o) => o.id === id)?.detail ?? "";
-  for (const id of ["05-expired.json", "08-needs-cosign.json"]) expect(refuser(id), id).toMatch(/^refused by the library while building the payment/);
+  for (const id of ["05-expired.json", "08-needs-cosign.json"]) expect(refuser(id), id).toMatch(/^refused by the off-chain builder while building the payment/);
   for (const id of ["02-overpay.json", "03-forged-supplier.json", "04-replay.json", "06-payee-swap.json", "07-injection.json"])
     expect(refuser(id), id).toMatch(/^refused by the validator/);
 }, 300_000);

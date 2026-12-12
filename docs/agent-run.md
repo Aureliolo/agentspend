@@ -91,6 +91,8 @@ The model sent the eight payment calls in parallel, so results arrive in a diffe
 
 The prompt allowed one retry. The model used none, and its message below says why.
 
+At the time of this run the tool called AgentSpend's off-chain package "the library", which is not ContractsLibrary.
+
 The model's final message, verbatim:
 
 > I tried all 8 invoices, one `pay_invoices` call each, and didn't call `check_invoices`. One was paid and seven were rejected.
