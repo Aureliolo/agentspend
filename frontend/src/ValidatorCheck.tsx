@@ -61,8 +61,8 @@ export function ValidatorCheck({
         <>
           <p className="muted fine">
             This runs bills like the story's on an in-browser ledger with the
-            off-chain check skipped, so only the compiled validators decide. The
-            freeze switch is not part of it.
+            off-chain check skipped for the refused bills, so only the compiled
+            validators decide. The freeze switch is not part of it.
           </p>
           <div className="row actions">
             <button

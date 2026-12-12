@@ -141,7 +141,7 @@ remove the mandate, then register it again with new data. Between the two the
 account has no mandate, and the agent could pay anyone, limited only by the
 period, fee and asset caps. Registering again runs the `publish` rules above, but
 not the "nonce not lower" rule. A replacement that restarts the nonces would
-make unexpired paid invoices payable again. The off-chain library never does
+make unexpired paid invoices payable again. The off-chain package never does
 that: every call that re-registers a supplier carries its counters forward.
 
 `publish`: registration validates the initial state the same way

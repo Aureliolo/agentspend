@@ -11,13 +11,13 @@ The server holds the agent key. The validators enforce the owner's rules, so a j
 
 ## Who refuses a payment
 
-Three things can refuse a payment, and each refusal in the output says which one made it. The output says "library" for the off-chain package, not for ContractsLibrary.
+Three things can refuse a payment, and each refusal in the output says which one made it. The output says "off-chain" for AgentSpend's own off-chain package, not ContractsLibrary.
 
-- "refused by the library check" is the off-chain check, which tests the invoice against the owner's rules before anything is built. `--preflight` turns it on for the MCP server, and `demo jailbroken` skips it.
-- "refused by the library while building the payment" is the off-chain builder failing to make the transaction at all, for example when the wallet would keep too little ADA.
+- "refused by the off-chain check" is the off-chain check, which tests the invoice against the owner's rules before anything is built. `--preflight` turns it on for the MCP server, and `demo jailbroken` skips it.
+- "refused by the off-chain builder while building the payment" is the off-chain builder failing to make the transaction at all, for example when the wallet would keep too little ADA.
 - "refused by the validator" is the local run of the compiled validator scripts failing. Every node runs the same scripts, so this refusal holds even if the off-chain package and the model are bypassed. The demo submits nothing once a script fails.
 
-The scripts do not say which rule they refused, so that line adds "Library diagnosis": the off-chain check of the same rules on that invoice, named in plain words. When no check matches, the line says it cannot name the rule. Anything else is shown as an error, not a refusal.
+The scripts do not say which rule they refused, so that line adds "Off-chain diagnosis": the off-chain check of the same rules on that invoice, named in plain words. When no check matches, the line says it cannot name the rule. Anything else is shown as an error, not a refusal.
 
 ## Try it without keys
 
@@ -32,7 +32,7 @@ The chain is simulated in memory and no chain is contacted. The scripts are the 
 
 `mcp-sim` leaves the off-chain check off by default but builds payments as normal. A client sees the off-chain package refuse invoices 05 and 08 and the validators refuse the other five.
 
-`demo` does the same as `demo-sim` when there is no `agent/.env`. If `AGENT_MODEL` and its key are set, the demo agent is that model, so the invoices and prompts go to its provider even here. A bad or missing setting is reported as one line naming it.
+`demo` does the same as `demo-sim` when there is no `agent/.env`. If `AGENT_MODEL` and its key are set, the demo agent is that model, so the invoices and prompts go to its provider even here. A bad or missing setting is reported as one line naming it. Any other failure is one line too, with the request URL, attempts and cause when there are any, and the full stack when `DEBUG` is set.
 
 ## Setup for a real chain
 

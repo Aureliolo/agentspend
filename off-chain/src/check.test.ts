@@ -136,15 +136,15 @@ describe("checkInvoices", () => {
 });
 
 describe("ValidatorRefusal", () => {
-  it("names the broken rule as the library's diagnosis", () => {
+  it("names the broken rule as the off-chain diagnosis", () => {
     const diagnosis = checkInvoices(state({ frozen: true }), [signed()], NOW);
     const refusal = new ValidatorRefusal(diagnosis, { cause: new Error("Reward[3] failed") });
     expect(refusal.reasons).toEqual(["frozen"]);
-    expect(refusal.message).toMatch(/^script evaluation failed\. Library diagnosis, from its own check of the same rules: .*frozen/);
+    expect(refusal.message).toMatch(/^script evaluation failed\. Off-chain diagnosis, from AgentSpend's own check of the same rules: .*frozen/);
     expect(refusal.message).not.toContain("Reward[3]");
   });
 
-  it("says so plainly when no library check matches", () => {
+  it("says so plainly when no off-chain check matches", () => {
     const refusal = new ValidatorRefusal(checkInvoices(state(), [signed()], NOW), { cause: new Error("x") });
     expect(refusal.reasons).toEqual([]);
     expect(refusal.message).toMatch(/cannot name the rule the validator refused/);

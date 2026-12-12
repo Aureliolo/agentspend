@@ -12,7 +12,7 @@ const signed = (nonce: bigint) =>
     key.secretKey,
   );
 
-it("gives the library's cosign refusal only when it is the sole reason", async () => {
+it("gives the off-chain cosign refusal only when it is the sole reason", async () => {
   const account = new FakeAccount("aa01", [key.publicKey]);
   await expect(account.pay([signed(1n)])).rejects.toThrow(/needs the owner wallet/);
 });

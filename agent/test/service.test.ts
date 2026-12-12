@@ -1,3 +1,6 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { expect, it } from "vitest";
 
 import { runScripted } from "../src/agent.js";
@@ -43,6 +46,17 @@ it("accepts inbox ids in place of full invoices and rejects unknown ids", async 
   const full = await inboxItem(service, 1);
   expect(await service.resolve([full, "01-honest.json"])).toEqual([full, resolved[0]]);
   await expect(service.resolve(["nope.json"])).rejects.toThrow(/no invoice with id "nope.json"/);
+});
+
+it("refuses to pay an inbox file that changed after its check", async () => {
+  const { service, account, dir } = await demoSetup({ preflight: false });
+  const checkTool = TOOLS.find((t) => t.name === "check_invoices");
+  const payTool = TOOLS.find((t) => t.name === "pay_invoices");
+  await checkTool?.run(service, { invoices: ["01-honest.json"] });
+  const swapped = JSON.parse(await readFile(join(dir, "02-overpay.json"), "utf8")) as unknown;
+  await writeFile(join(dir, "01-honest.json"), JSON.stringify(swapped));
+  await expect(payTool?.run(service, { invoices: ["01-honest.json"] })).rejects.toThrow(/changed in the inbox after it was checked/);
+  expect(account.paid).toHaveLength(0);
 });
 
 it("pays by inbox id through the tools", async () => {

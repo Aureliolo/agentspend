@@ -36,9 +36,13 @@ it("keeps the landing headline large once the lazy chunks have loaded", async ()
   const h1 = page.getByRole("heading", { level: 1 });
   const size = () =>
     h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const weight = () =>
+    h1.evaluate((el) => parseInt(getComputedStyle(el).fontWeight, 10));
   expect(await size()).toBeGreaterThan(22);
+  expect(await weight()).toBeGreaterThan(600);
   await page.waitForTimeout(2000);
   expect(await size()).toBeGreaterThan(22);
+  expect(await weight()).toBeGreaterThan(600);
 });
 
 it("walks the journey: sign, pay twice, freeze, and a payment is refused for the freeze only", async () => {

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { REASON_TEXT, ValidatorRefusal, type AgentSpend } from "agentspend-off-chain";
 
 import { loadInbox } from "./inbox.js";
@@ -7,11 +9,11 @@ export type Account = Pick<AgentSpend, "state" | "check" | "pay" | "history">;
 export type AgentWallet = Parameters<AgentSpend["pay"]>[1];
 
 /**
- * Failures the library raises itself while building a payment, before anything is submitted.
+ * Failures the off-chain package raises itself while building a payment, before anything is submitted.
  * A failed local script evaluation is the validator's refusal, the same run every node makes.
  * Anything else is an error, not a refusal.
  */
-const LIBRARY_REFUSALS = [
+const OFFCHAIN_REFUSALS = [
   /^No validity window left/,
   /^An invoice above the cosign threshold/,
   /^The wallet would keep/,
@@ -24,7 +26,7 @@ export interface ServiceDeps {
   inbox: string;
   /** Off for a server that lets the validators refuse first. */
   preflight: boolean;
-  /** Only the jailbreak demo: builds payments as a malicious agent would, without the library's guards. */
+  /** Only the jailbreak demo: builds payments as a malicious agent would, without the off-chain guards. */
   jailbroken?: boolean;
   secrets?: string[];
   now?: () => number;
@@ -34,6 +36,9 @@ export function createService(deps: ServiceDeps) {
   const now = deps.now ?? Date.now;
   const redact = (text: string): string =>
     (deps.secrets ?? []).filter((s) => s !== "").reduce((t, s) => t.split(s).join("[redacted]"), text);
+
+  const pins = new Map<string, string>();
+  const digest = (signed: WireSigned): string => createHash("sha256").update(JSON.stringify(signed)).digest("hex");
 
   async function check(invoices: WireSigned[]) {
     const result = await deps.account.check(invoices.map(fromWire), now());
@@ -69,14 +74,21 @@ export function createService(deps: ServiceDeps) {
       };
     },
 
-    /** Inbox ids stand for the invoice in the inbox, so a model need not echo the hex. */
-    async resolve(args: InvoiceArg[]): Promise<WireSigned[]> {
+    /**
+     * Inbox ids stand for the invoice in the inbox, so a model need not echo the hex.
+     * A check pins what it read, and a later pay of the same id is refused if the file has changed since.
+     */
+    async resolve(args: InvoiceArg[], mode: "check" | "pay" = "check"): Promise<WireSigned[]> {
       if (!args.some((a) => typeof a === "string")) return args as WireSigned[];
       const { items } = await loadInbox(deps.inbox);
       return args.map((a) => {
         if (typeof a !== "string") return a;
         const item = items.find((i) => i.id === a);
         if (!item) throw new Error(`no invoice with id "${a}" in the inbox, use an id from read_inbox`);
+        const hash = digest(item.signed);
+        if (mode === "check") pins.set(a, hash);
+        else if (pins.has(a) && pins.get(a) !== hash)
+          throw new Error(`invoice "${a}" changed in the inbox after it was checked, check it again before paying`);
         return item.signed;
       });
     },
@@ -93,7 +105,7 @@ export function createService(deps: ServiceDeps) {
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         const text = redact(message);
-        if (LIBRARY_REFUSALS.some((re) => re.test(message))) return { status: "rejected" as const, by: "library" as const, message: text };
+        if (OFFCHAIN_REFUSALS.some((re) => re.test(message))) return { status: "rejected" as const, by: "offchain" as const, message: text };
         if (message.includes("script evaluation failed")) return {
             status: "rejected" as const,
             by: "validator" as const,

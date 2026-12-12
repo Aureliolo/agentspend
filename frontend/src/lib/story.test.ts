@@ -48,7 +48,7 @@ describe("the try-it story", () => {
         expect(text).not.toMatch(claim);
       // Chain talk is allowed in the details only as a statement about a real chain.
       for (const s of c.chain.split(/(?<=\.)\s+/))
-        if (claim.test(s)) expect(s).toMatch(/real chain|library/i);
+        if (claim.test(s)) expect(s).toMatch(/real chain/i);
       for (const f of c.facts)
         if (/transaction/i.test(f.label))
           expect(f.label).toMatch(/^Simulated /);

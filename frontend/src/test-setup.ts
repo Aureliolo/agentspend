@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
 
-// The validator test saturates the CPU, and a file run beside it renders slowly enough to miss the 1 s default.
+// The validator test saturates the CPU, which can push a render past the 1 s default.
 configure({ asyncUtilTimeout: 10_000 });
 
 // jsdom swaps in its own Uint8Array, which the hashing code in Mesh rejects for Node's Buffers.

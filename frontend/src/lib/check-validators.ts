@@ -19,7 +19,7 @@ export interface BillResult {
   outcome: "accepted" | "refused" | "failed";
   /** The script run that failed, as the evaluator reports it. */
   script: string;
-  /** The library's own diagnosis of the same bill, naming the rules it breaks. */
+  /** The off-chain package's diagnosis of the same bill, naming the rules it breaks. */
   reasons: string[];
   ms: number;
 }

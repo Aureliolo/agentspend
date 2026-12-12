@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => ({
       existsSync(new URL("../blueprint/plutus.json", import.meta.url)),
     ),
   },
-  // The library is linked from its own folder, so share one copy of Mesh with the dashboard.
+  // The off-chain package is linked from its own folder, so share one copy of Mesh with the dashboard.
   // @contracts-library/meshjs imports the polyfill shims from a folder that has no copy of the plugin.
   resolve: {
     dedupe: ["@meshsdk/core", "@meshsdk/core-cst"],
@@ -53,7 +53,7 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: "jsdom",
     globals: true,
-    // The validator test saturates the CPU, so files run beside it need more than the 5 s default.
+    // With the 5 s default, one App test timed out while the validator test was running.
     testTimeout: 20_000,
     setupFiles: ["./src/test-setup.ts"],
     exclude: ["smoke/**", "node_modules/**", "dist/**"],
