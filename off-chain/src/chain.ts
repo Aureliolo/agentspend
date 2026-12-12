@@ -1,4 +1,6 @@
-import { customNetwork, type IFetcher, KoiosProvider, type NetworkInput, type UTxO } from "@meshsdk/core";
+import { customNetwork, deserializeDatum, type IFetcher, KoiosProvider, type NetworkInput, type UTxO } from "@meshsdk/core";
+
+import type { Json } from "./mandate.js";
 
 const PUBLIC = ["preview", "preprod", "mainnet"];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -23,38 +25,64 @@ const latestBlock = async (fetcher: IFetcher): Promise<Record<string, unknown>> 
 
 interface KoiosTx {
   tx_timestamp: number;
+  plutus_contracts?: { script_hash: string; input?: { redeemer?: { purpose: string; datum?: { value: Json } } } }[];
   inputs: { tx_hash: string; asset_list: { policy_id: string; asset_name: string | null }[] }[];
 }
 
-/** A transaction's outputs, the transactions and tokens it spent, and its block time (POSIX ms). Yaci's `fetchTxInfo` returns no inputs or outputs, so this reads them from the indexer. */
+/** A withdrawal script's redeemer, as the same JSON shape `deserializeDatum` gives. */
+export interface Redeemer {
+  scriptHash: string;
+  data: Json;
+}
+
+/** A transaction's outputs, the transactions and tokens it spent, the redeemers of its withdrawal scripts, and its block time (POSIX ms). Yaci's `fetchTxInfo` returns no inputs or outputs, so this reads them from the indexer. */
 export async function txRecord(
   fetcher: IFetcher,
   hash: string,
-): Promise<{ time: number; outputs: UTxO[]; inputs: { txHash: string; units: string[] }[] }> {
+): Promise<{ time: number; outputs: UTxO[]; inputs: { txHash: string; units: string[] }[]; redeemers: Redeemer[] }> {
   if (fetcher instanceof KoiosProvider) {
     const [[tx], outputs] = await Promise.all([
-      fetcher.post("tx_info", { _tx_hashes: [hash], _inputs: true, _assets: true }) as Promise<KoiosTx[]>,
+      fetcher.post("tx_info", { _tx_hashes: [hash], _inputs: true, _assets: true, _scripts: true }) as Promise<KoiosTx[]>,
       fetcher.fetchUTxOs(hash),
     ]);
     if (tx === undefined) throw new Error(`transaction ${hash} not found`);
     return {
       time: tx.tx_timestamp * 1000,
       outputs,
+      redeemers: (tx.plutus_contracts ?? []).flatMap((c) =>
+        c.input?.redeemer?.purpose === "reward" && c.input.redeemer.datum !== undefined
+          ? [{ scriptHash: c.script_hash, data: c.input.redeemer.datum.value }]
+          : [],
+      ),
       inputs: tx.inputs.map((i) => ({
         txHash: i.tx_hash,
         units: i.asset_list.map((a) => a.policy_id + (a.asset_name ?? "")),
       })),
     };
   }
-  const [info, outputs, io] = await Promise.all([
+  const [info, outputs, io, listed] = await Promise.all([
     getJson(fetcher, `txs/${hash}`),
     fetcher.fetchUTxOs(hash),
     getJson(fetcher, `txs/${hash}/utxos`),
+    fetcher.get(`txs/${hash}/redeemers`) as Promise<
+      { purpose: string; script_hash: string; redeemer_data_hash?: string; datum_hash?: string }[]
+    >,
   ]);
+  const redeemers = await Promise.all(
+    listed
+      .filter((r) => r.purpose === "reward")
+      .map(async (r) => ({
+        scriptHash: r.script_hash,
+        data: deserializeDatum<Json>(
+          ((await getJson(fetcher, `scripts/datum/${r.redeemer_data_hash ?? r.datum_hash ?? ""}/cbor`)) as { cbor: string }).cbor,
+        ),
+      })),
+  );
   const spent = (io.inputs ?? []) as { tx_hash: string; amount: { unit: string }[] }[];
   return {
     time: Number(info.block_time ?? 0) * 1000,
     outputs,
+    redeemers,
     inputs: spent.map((i) => ({ txHash: i.tx_hash, units: i.amount.map((a) => a.unit) })),
   };
 }

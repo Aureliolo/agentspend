@@ -77,3 +77,21 @@ it("attempt needs an invoice file before it connects", async () => {
   expect(out.code).toBe(1);
   expect(out.stderr).toMatch(/^usage:/);
 }, 60_000);
+
+it("--help describes each command and the key it needs", async () => {
+  const out = (await cliRun("--help")).stdout;
+  expect(out).not.toContain("[status]");
+  expect(out).toMatch(/state <name> \[--json\]\s+the account's balance.*No key needed/);
+  expect(out).toMatch(/freeze <name>\s+stop all payments. Needs the owner key/);
+}, 60_000);
+
+it.each([
+  [["fund", "acct", "ten"], /quantity must be a whole number, got "ten"/],
+  [["invoice", "acct", "payee", "1.5", "1"], /amount must be a whole number, got "1.5"/],
+  [["open", "acct", "k:1:x:3"], /cosignAbove must be a whole number, got "x"/],
+  [["open", "acct", "k:1:2:3", "--fund=1.5"], /--fund must be a whole number, got "1.5"/],
+])("%j is refused with a clear amount error before it connects", async (words, message) => {
+  const out = (await cliRun(...words)) as { stderr: string; code: number };
+  expect(out.code).toBe(1);
+  expect(out.stderr).toMatch(message);
+}, 60_000);

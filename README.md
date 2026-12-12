@@ -76,7 +76,7 @@ The first `just build` takes about 12 minutes and the first `just test` about 8 
 
 ### Try the dashboard
 
-Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. Demo mode needs no keys. The **View the live preprod account (read-only)** button in its banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Then click through three steps. In **Supplier tool**, press **Use demo supplier Northwind Cloud**, enter an amount and what it is for, and sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**, and watch **Agent activity** show the refusal.
+Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. Demo mode needs no keys. When no key is set, `just frontend` first reads the preprod account through Koios, so the local page has the button too. If that read fails, for example offline, it says so and runs without the button, and any older snapshot is removed. The **View the live preprod account (read-only)** button in its banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Then click through three steps. In **Supplier tool**, press **Use demo supplier Northwind Cloud**, enter an amount and what it is for, and sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**, and watch **Agent activity** show the refusal.
 
 Demo mode runs the real invoice signing and checking against a simulated chain in the browser. It needs no wallet and no key.
 
@@ -242,9 +242,9 @@ Counted from the code, one row per component.
 | Component | Tests |
 |---|---|
 | Aiken (`on-chain/`) | 77, of which 10 are property tests |
-| Off-chain (`off-chain/`) | 93, one of which is the devnet end-to-end test and runs only against a devnet |
+| Off-chain (`off-chain/`) | 113, one of which is the devnet end-to-end test and runs only against a devnet |
 | Agent (`agent/`) | 37 |
-| Dashboard unit tests (`frontend/`) | 76 |
+| Dashboard unit tests (`frontend/`) | 81 |
 | Dashboard browser smoke (`frontend/smoke/`) | 4 |
 | Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
 
@@ -272,7 +272,7 @@ Known limits:
 - A supplier keeps its own key. A leaked supplier key lets its holder invoice, in that supplier's one asset, up to the supplier's per-invoice and per-period caps (the owner co-signs above the threshold) until the owner zeroes those caps or freezes the account.
 - The owner key sets the suppliers, caps and freeze flag, and can close the account. Guard it like any treasury key.
 - The agent key can sign only payments, but a hostile agent could keep the small ADA amount that rides with each token invoice. The period limit bounds it.
-- The history in the dashboard and the CLI lists every output that carries a receipt-shaped datum. A hostile agent could add one for an invoice it did not pay, funded from its own wallet. Suppliers must check the Pay redeemer, as described above, and not rely on the list. The history reader does not read redeemers yet. That is work not done, not a provider limit: on Koios the tx_info answer the reader already fetches holds the Pay redeemer, and on Blockfrost it takes one more call per transaction.
+- The history in the dashboard and the CLI lists a receipt only when the transaction that made it carries a Pay redeemer naming the same invoice: account, supplier, nonce, payee, asset and amount. Outputs with the same receipt to one payee count as one payment, and the payee must hold at least the amount. A receipt-shaped output without one is left out, not shown as unverified. Suppliers should still check the redeemer themselves, since the list is a convenience and not a proof.
 - Each account locks about 87.6 ADA for good. Its scripts sit in reference UTxOs at an always-fail address, so nobody can spend them or take the scripts away.
 - A freeze takes effect only once its transaction lands. A payment already in the mempool can still go through.
 - Cost grows quadratically with the number of invoices in one transaction, so keep batches small.

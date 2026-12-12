@@ -46,6 +46,7 @@ export interface Json {
   int?: number | bigint;
   bytes?: string;
   map?: { k: Json; v: Json }[];
+  list?: Json[];
 }
 
 const intOf = (j: Json | undefined) => BigInt(j?.int ?? 0);

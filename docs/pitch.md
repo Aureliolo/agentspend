@@ -35,7 +35,7 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 - The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account
 - The supplier signs payee, amount, nonce and due date. The dashboard tool needs only the account id. The `invoice` command also needs the owner's account file, a chain connection and `MNEMONIC`
 - The signed JSON file reaches the agent through an inbox, a folder or an https address
-- Each payment carries a receipt datum naming the invoice. The datum alone is not proof. A supplier checks its invoice is in the Pay redeemer of a transaction that spent from the account, and that its payee got the full amount
+- Each payment carries a receipt datum naming the invoice. The datum alone is not proof, so the history lists a receipt only when the same transaction's Pay redeemer names that invoice. A supplier should check the same, and that its payee got the full amount
 - In the dashboard the price is one key and one signing step
 
 ---
@@ -90,7 +90,7 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 ---
 
 # Six of seven threats are tested
-- 77 Aiken, 90 off-chain (one of them on a devnet), 37 agent and 76 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
+- 77 Aiken, 113 off-chain (one of them on a devnet), 37 agent and 81 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
 - Of the seven threats in the README, forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal
 - The agent demo is a different seven: overpay, forged supplier, replay, expired invoice, swapped payee, injection and needs co-signature. All have a negative test on the real validators, and they break six rules
 - Fee drain has no negative test of its own yet. The fee cap is a library script that we reuse unchanged

@@ -53,7 +53,7 @@ test-frontend-smoke:
     @just -f frontend/Justfile smoke
 
 # For hot reload while editing, run: just -f frontend/Justfile dev
-# Build and serve the dashboard, in demo mode without a key in frontend/.env.
+# Build and serve the dashboard: demo mode plus a read-only view of preprod without a key in frontend/.env.
 frontend:
     @just -f frontend/Justfile serve
 

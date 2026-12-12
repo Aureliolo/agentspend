@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { AgentSpend } from "agentspend-off-chain";
 import { App } from "./App";
-import { createFakeBackend, DEMO_PAYEE } from "./lib/fake";
+import { createFakeBackend } from "./lib/fake";
 import type { Account, Backend } from "./lib/backend";
 import { createLiveBackend, keyRefused, providerEndpoint } from "./lib/live";
 import {
@@ -161,35 +161,51 @@ describe("the snapshot read-only view", () => {
     render(<App backend={createSnapshotBackend(snapshot)} />);
 
     expect(await screen.findByText("Preprod, read-only")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Read from preprod at 2026-12-11 18:05 UTC when this site was built/,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/as read from preprod at/)).toBeInTheDocument();
     expect(screen.queryByText("wallet connect")).toBeNull();
     expect(
       screen.queryByRole("link", { name: "Download account file" }),
     ).toBeNull();
-    const freeze = await screen.findByRole("button", {
-      name: "Freeze account",
-    });
-    expect(freeze).toBeDisabled();
-    expect(freeze).toHaveAttribute(
-      "title",
-      "Read-only view: nothing is signed or submitted here",
-    );
+    await screen.findByText("Active");
+    for (const control of [
+      "Freeze account",
+      "Fund account",
+      "Supplier tool",
+      "Save changes",
+    ])
+      expect(screen.queryByRole("button", { name: control })).toBeNull();
+    expect(screen.queryByLabelText(/^Amount/)).toBeNull();
+    expect(screen.getByText("2026-12-11 18:05 UTC").tagName).toBe("STRONG");
 
     await user.click(screen.getByRole("button", { name: "Payments" }));
     const links = await screen.findAllByRole("link", {
       name: /opens the explorer/,
     });
     expect(links).toHaveLength(snapshot.payments.length);
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
     expect(links.map((l) => l.getAttribute("href")).sort()).toEqual(
       snapshot.payments
         .map((p) => `https://preprod.cardanoscan.io/transaction/${p.txHash}`)
         .sort(),
     );
+  });
+
+  it("lists the suppliers by name with their limits and no editing fields", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        backend={createSnapshotBackend(parseSnapshot(await snapshotFixture()))}
+      />,
+    );
+    await screen.findByText("Active");
+    await user.click(screen.getByRole("button", { name: "Suppliers" }));
+    expect(
+      await screen.findByRole("heading", { name: "Northwind Cloud" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("600 ADA").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^(add|remove) /i }),
+    ).toBeNull();
   });
 
   it("is offered from the demo and leads back to it", async () => {
@@ -251,9 +267,7 @@ describe("the snapshot read-only view", () => {
     );
     expect(await screen.findByText("12,345 ADA")).toBeInTheDocument();
     expect(screen.queryByText("5,000 ADA")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Freeze account" }),
-    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Freeze account" })).toBeNull();
     expect(screen.queryByText("Switch account")).not.toBeNull();
   });
 
@@ -266,25 +280,6 @@ describe("the snapshot read-only view", () => {
     expect(localStorage.getItem("agentspend.ref.live")).toBe(
       JSON.stringify(adopted),
     );
-  });
-
-  it("disables the check button for the read-only rule alone, with an invoice signed", async () => {
-    const user = userEvent.setup();
-    render(
-      <App
-        backend={createSnapshotBackend(parseSnapshot(await snapshotFixture()))}
-      />,
-    );
-    await screen.findByText("5,000 ADA");
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
-    await user.click(screen.getByRole("button", { name: "Generate a key" }));
-    await user.type(screen.getByLabelText("Pay to (address)"), DEMO_PAYEE);
-    await user.type(screen.getByLabelText("Amount"), "1");
-    await user.click(screen.getByRole("button", { name: "Sign invoice" }));
-    expect(screen.getByLabelText("Signed invoice JSON")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Check against the account" }),
-    ).toBeDisabled();
   });
 
   it("shows an ended period as over, with nothing spent", async () => {
