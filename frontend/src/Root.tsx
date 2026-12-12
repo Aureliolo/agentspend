@@ -8,7 +8,27 @@ import {
 } from "./lib/snapshot";
 
 // The dashboard and the chain code behind it load after the first screen is up.
-const App = lazy(() => import("./App").then((m) => ({ default: m.App })));
+const loadApp = () => import("./App");
+const App = lazy(() => loadApp().then((m) => ({ default: m.App })));
+
+// The dashboard is fetched only when the browser is idle, after what Play needs has loaded,
+// so it does not compete with the story chunk. A Play pressed while the download is already
+// running can still meet the App chunk's evaluation during the story.
+function prefetchWhenIdle(): () => void {
+  const fetchApp = () => {
+    loadApp().catch(() => undefined);
+  };
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(fetchApp, { timeout: 2_000 });
+    return () => {
+      cancelIdleCallback(id);
+    };
+  }
+  const id = setTimeout(fetchApp, 200);
+  return () => {
+    clearTimeout(id);
+  };
+}
 
 export function Root({
   load,
@@ -37,6 +57,18 @@ export function Root({
       live = false;
     };
   }, [load]);
+  const [storyLoaded, setStoryLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (first)
+      void import("./lib/story").then(() => {
+        setStoryLoaded(true);
+      });
+  }, [first]);
+  useEffect(() => {
+    if (intro && first && storyLoaded && !busy) return prefetchWhenIdle();
+    return undefined;
+  }, [intro, first, storyLoaded, busy]);
   useEffect(() => {
     // Keys take priority, so the snapshot view is offered only from the demo.
     if (!keyed) void fetchSnapshot(snapshotUrl).then(setSnapshot);
@@ -51,6 +83,7 @@ export function Root({
           ]);
           return playStory(b);
         }}
+        onBusy={setBusy}
         onOpenDashboard={() => {
           setIntro(false);
         }}

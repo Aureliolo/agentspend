@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { createFakeBackend } from "./lib/fake";
 import { REASON_TEXT } from "./lib/format";
 import { STEPS } from "./lib/steps";
+import type { StoryCard } from "./lib/story";
+import { TryIt } from "./TryIt";
 import { Root } from "./Root";
 
 vi.mock("@meshsdk/react", () => ({
@@ -38,6 +40,29 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe("pressing play twice", () => {
+  it("starts one run and shows no failure", async () => {
+    const user = userEvent.setup();
+    let finish: (cards: StoryCard[]) => void = () => undefined;
+    const play = vi.fn(
+      () =>
+        new Promise<StoryCard[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<TryIt play={play} onOpenDashboard={() => undefined} />);
+    const press = screen.getByRole("button", { name: "Play the story" });
+    await user.click(press);
+    await user.click(press);
+    expect(play).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish([]);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText(/could not run/)).toBeNull();
+  });
 });
 
 describe("the first screen of demo mode", () => {
@@ -77,6 +102,16 @@ describe("the first screen of demo mode", () => {
       .getAllByText(/^Details/, { selector: "summary" })
       .map((s) => s.textContent);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("shows a loading label on Play while the story loads", async () => {
+    const user = userEvent.setup();
+    const play = vi.fn(() => new Promise<never>(() => undefined));
+    render(<TryIt play={play} onOpenDashboard={() => undefined} />);
+    await user.click(screen.getByRole("button", { name: "Play the story" }));
+    expect(
+      screen.getByRole("button", { name: "Loading the story…" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("moves focus to the newest card only on Skip ahead", async () => {
