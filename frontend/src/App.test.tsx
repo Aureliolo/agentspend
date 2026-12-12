@@ -310,6 +310,74 @@ describe("supplier tool and the activity feed", () => {
     expect(submit).not.toHaveClass("primary");
   });
 
+  it("clears a co-sign refusal when the owner ticks the box", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await signDemoInvoice(user, "150");
+    const submit = screen.getByRole("button", { name: "Submit as the agent" });
+    await user.click(submit);
+    await screen.findAllByText(/Refused/);
+    await user.click(screen.getByLabelText(/Also sign as the owner/));
+    expect(screen.queryByText(/Refused/)).not.toBeInTheDocument();
+    expect(submit).toBeEnabled();
+    expect(submit).toHaveClass("primary");
+  });
+
+  it("does not show the co-sign reason in a check once the owner has ticked the box", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "150");
+    await user.click(
+      screen.getByRole("button", { name: "Check against the account" }),
+    );
+    await screen.findByText("Would be refused");
+    expect(screen.getByText(/needs the owner to co-sign/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Also sign as the owner/));
+    expect(
+      screen.getAllByText(/owner has frozen the account/).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByText(/needs the owner to co-sign/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads a check after a payment as would-be-refused, not refused", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await signDemoInvoice(user, "50");
+    await user.click(
+      await screen.findByRole("button", { name: "Submit as the agent" }),
+    );
+    await screen.findByText(/^Paid 50 ADA/);
+    await user.click(
+      screen.getByRole("button", { name: "Check against the account" }),
+    );
+    expect(await screen.findByText("Would be refused")).toBeInTheDocument();
+    expect(screen.queryByText("Refused")).not.toBeInTheDocument();
+    expect(screen.getByText(/already paid, or is older/)).toBeInTheDocument();
+  });
+
+  it("pays a new scenario after a refusal without calling it refused", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Try the agent" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Over the cap, 700 ADA" }),
+    );
+    await screen.findAllByText(/Refused/);
+    await user.click(
+      screen.getByRole("button", { name: "Valid invoice, 50 ADA" }),
+    );
+    await screen.findByText(/^Paid 50 ADA/);
+    expect(screen.queryByText("Refused")).not.toBeInTheDocument();
+  });
+
   it("does not call a new invoice refused because an earlier one was", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
