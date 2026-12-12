@@ -103,6 +103,12 @@ it("--help describes each command and the key it needs", async () => {
   expect(out).toMatch(/freeze <name>\s+stop all payments. Needs the owner key/);
 }, 60_000);
 
+it("--help lists every command in the command table", async () => {
+  const { COMMANDS } = await import("./commands.js");
+  const out = (await cliRun("--help")).stdout;
+  for (const { name } of COMMANDS) expect(out).toMatch(new RegExp(`^  ${name}\\b`, "m"));
+}, 60_000);
+
 it.each([
   [["fund", "acct", "ten"], /quantity must be a whole number, got "ten"/],
   [["invoice", "acct", "payee", "1.5", "1"], /amount must be a whole number, got "1.5"/],

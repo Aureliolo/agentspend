@@ -5,6 +5,7 @@ import { deserializeAddress } from "@meshsdk/core";
 
 import { AgentSpend } from "./account.js";
 import { hasBundledBlueprint } from "./blueprint.js";
+import { COMMANDS, USAGE } from "./commands.js";
 import { waitForTx } from "./chain.js";
 import { attemptConfirmed, attemptSubmitted, attemptUnseen, showHistory, showState, stringify } from "./format.js";
 import { newSupplierKey, publicKeyOf, signInvoice } from "./invoice.js";
@@ -109,30 +110,6 @@ async function agentWallet(
   return wallet;
 }
 
-const USAGE = [
-  "usage: cli.ts <command> ...",
-  "",
-  "  status                     whether the blueprint and environment are ready. No key needed.",
-  "  supplier-key               make a supplier key pair. No key needed.",
-  "  state <name> [--json]      the account's balance, limits and suppliers. No key needed.",
-  "  history <name> [--json]    the payments made. No key needed.",
-  "  open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [--fund <lovelace>] [--per-output <lovelace>] [--period-ms <ms>] [--period-max <lovelace>] [--fee-cap <lovelace>] [--allow <unit>]...",
-  "                             create an account. Needs the owner key (MNEMONIC) and the agent key (AGENT_MNEMONIC).",
-  "  deploy <name>              redeploy reference scripts that are gone. Needs the owner key.",
-  "  fund <name> <quantity> [unit]",
-  "                             add funds to the account. Needs the owner key.",
-  "  fund-agent <lovelace>      send ADA from the owner wallet to the agent wallet, which pays fees and collateral. Needs the owner key and the agent key.",
-  "  invoice <accountId> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
-  "                             sign an invoice for the account id (the wallet policy id followed by the asset name, which the account owner shares and sees in state or the dashboard). Needs only the supplier secret key (--key-file or SUPPLIER_SECRET_KEY): no owner key and no chain connection.",
-  "  pay <name> <invoiceFile>...",
-  "                             pay signed invoices. Needs the agent key, and the owner key for amounts above the co-sign limit.",
-  "  attempt <name> <invoiceFile>...",
-  "                             try to pay signed invoices that should be refused, to show the validators reject them. Needs the agent key.",
-  "  freeze <name>              stop all payments. Needs the owner key.",
-  "  unfreeze <name>            allow payments again. Needs the owner key.",
-  "  --help                     this text",
-].join("\n");
-
 /** A whole, non-negative number, checked before anything connects so a typo is not a raw BigInt exception. */
 function whole(label: string, text: string): bigint {
   if (!/^\d+$/.test(text)) throw new Error(`${label} must be a whole number, got "${text}"`);
@@ -181,23 +158,10 @@ async function main(): Promise<void> {
     console.log(stringify(newSupplierKey()));
     return;
   }
-  // Every command that needs a chain or an account, with the words it needs after its name.
-  // They are checked before anything connects.
-  const wordsNeeded: Record<string, number> = {
-    open: 1,
-    fund: 1,
-    pay: 1,
-    attempt: 1,
-    invoice: 3,
-    state: 0,
-    history: 0,
-    freeze: 0,
-    unfreeze: 0,
-    deploy: 0,
-    "fund-agent": 0,
-  };
-  if (!Object.hasOwn(wordsNeeded, command)) throw new Error(`Unknown command "${command}"\n${USAGE}`);
-  if (name === undefined || rest.length < (wordsNeeded[command] ?? 0))
+  // Words needed after the name are checked before anything connects.
+  const needed = COMMANDS.find((c) => c.name === command)?.words;
+  if (needed === undefined) throw new Error(`Unknown command "${command}"\n${USAGE}`);
+  if (name === undefined || rest.length < needed)
     throw new Error(USAGE);
   if (values.json && command !== "state" && command !== "history")
     throw new Error(`--json only works with state and history\n${USAGE}`);

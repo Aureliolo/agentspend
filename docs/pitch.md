@@ -98,7 +98,7 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 ---
 
 # Ask and roadmap
-- Ask: the hackathon page offers USD 5,000 from the Cardano Foundation to one team, chosen by Always True, to deliver on mainnet, plus Always True's technical support. We ask to be that team, to pay for a scoped review of invoice_mandate's 477 lines (about $4,300, 16 hours at EUR 250), the deployment (about 87 ADA, locked for good) and pilot hosting
+- Ask: the hackathon page offers USD 5,000 from the Cardano Foundation to one team, chosen by Always True, to deliver on mainnet. Always True also supports promising teams. We ask to be that team and would spend the USD 5,000 on a scoped review of invoice_mandate's 477 lines (about $4,300, 16 hours at EUR 250), the deployment (about 87 ADA, locked for good) and pilot hosting
 - Pilot balances stay at most 1,000 ADA (assumed) per business until two audits are done: ours of invoice_mandate, about $25,000, and ContractsLibrary's own. No grant round is open today, and we have not found the money for ours yet
 - How we reach businesses: agent builders get the contract, SDK and MCP server free and bring their clients. First candidates come from the Cardano agent builders and ContractsLibrary users we approach before the pilot
 - Milestones: the review's fixes, the pilot with real suppliers' keys and the hosted portal, a stablecoin invoice paid on preprod, the full audit once funded, then 23 paying accounts
