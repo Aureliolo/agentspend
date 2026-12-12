@@ -123,7 +123,7 @@ const USAGE = [
   "                             add funds to the account. Needs the owner key.",
   "  fund-agent <lovelace>      send ADA from the owner wallet to the agent wallet, which pays fees and collateral. Needs the owner key and the agent key.",
   "  invoice <accountId> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
-  "                             sign an invoice for the account id (the wallet policy id followed by the asset name, as shown by state). Needs only the supplier secret key (--key-file or SUPPLIER_SECRET_KEY): no owner key and no chain connection.",
+  "                             sign an invoice for the account id (the wallet policy id followed by the asset name, which the account owner shares and sees in state or the dashboard). Needs only the supplier secret key (--key-file or SUPPLIER_SECRET_KEY): no owner key and no chain connection.",
   "  pay <name> <invoiceFile>...",
   "                             pay signed invoices. Needs the agent key, and the owner key for amounts above the co-sign limit.",
   "  attempt <name> <invoiceFile>...",
@@ -241,9 +241,8 @@ async function main(): Promise<void> {
   }
 
   if (command === "invoice") {
-    const [payee] = rest;
-    if (!payee) throw new Error(USAGE);
-    if (!/^([0-9a-f]{2}){28,}$/.test(name))
+    const [payee = ""] = rest;
+    if (!/^([0-9a-f]{2}){28,60}$/.test(name))
       throw new Error("accountId must be the wallet policy id followed by the asset name, in lowercase hex");
     const unit = values.unit;
     console.log(

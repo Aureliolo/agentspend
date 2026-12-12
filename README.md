@@ -152,7 +152,7 @@ just -f off-chain/Justfile fund demo 50000000
 | `deploy <name>` | A repair command that puts any missing script back into its reference UTxO. |
 | `fund <name> <lovelace>` | Sends ADA from the owner wallet to the account. |
 | `fund-agent <lovelace>` | Sends ADA from the owner wallet to the agent wallet, which pays fees and collateral. |
-| `invoice <accountId> <payee> <amount> <nonce> --key-file supplier.json` | Signs an invoice for the account id (shown by `state`) with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints it as JSON. It needs no owner key and no chain connection. Save that to a file for `pay`. |
+| `invoice <accountId> <payee> <amount> <nonce> --key-file supplier.json` | Signs an invoice for the account id (the owner shares it, and sees it in `state` or the dashboard) with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints it as JSON. It needs no owner key and no chain connection. Save that to a file for `pay`. |
 | `pay <name> <invoiceFile>...` | Pays signed invoices. |
 | `attempt <name> <invoiceFile>...` | Sends an invoice the validators refuse, with the validity flag false. See "Refused on preprod". |
 | `state <name>`, `history <name>` | Print a readable summary, or the full data as JSON with `--json`. They need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. |
