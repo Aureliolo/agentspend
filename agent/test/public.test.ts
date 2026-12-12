@@ -9,7 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { startPublic } from "../src/public.js";
-import { prepareSimulated } from "../src/sim.js";
+import { startSimHost } from "../src/sim-host.js";
 import { demoSetup } from "./helpers.js";
 
 const TOKEN = "s3cret";
@@ -89,26 +89,48 @@ it("gives each MCP session its own account", async () => {
   expect(await call(b, "payment_history")).toHaveLength(0);
 });
 
-it("keeps /healthz answering while real sessions open at once", async () => {
-  const base = await prepareSimulated();
-  const { port, http } = await start({ open: async () => base.open({ preflight: false }) });
-  let worst = 0;
+it("keeps /healthz answering while the worker opens sessions and runs pays", async () => {
+  const sim = startSimHost();
+  closers.push(() => sim.stop());
+  await sim.ready;
+  const { port, http } = await start({ ready: () => sim.isReady(), open: () => sim.open({ preflight: false }) });
   const state = { polling: true };
+  const answered: number[] = [];
   const poll = (async () => {
     while (state.polling) {
-      const t0 = performance.now();
       await fetch(`http://127.0.0.1:${String(port)}/healthz`).then((r) => r.text());
-      worst = Math.max(worst, performance.now() - t0);
+      answered.push(performance.now());
       await new Promise((r) => setTimeout(r, 5));
     }
   })();
-  const codes = await Promise.all([0, 1, 2].map(() => sessionOf(port).then((r) => r.status)));
+  const rateBetween = (from: number, to: number): number => answered.filter((a) => a > from && a < to).length / (to - from);
+  // The idle rate sets the scale, so a slow runner lowers both rates alike. Work held on the main thread
+  // leaves /healthz unanswered for about the whole job, and the rate during it falls to a small share of idle.
+  const idleFrom = performance.now();
+  await new Promise((r) => setTimeout(r, 1000));
+  const idle = rateBetween(idleFrom, performance.now());
+  const from = performance.now();
+  const clients = await Promise.all([0, 1, 2].map(() => connect(port)));
+  const pays = await Promise.all(clients.map((c) => call(c, "pay_invoices", { invoices: ["01-honest.json"] })));
+  const busy = rateBetween(from, performance.now());
   state.polling = false;
   await poll;
-  expect(codes).toEqual([200, 200, 200]);
+  expect(pays.map((p) => p.status)).toEqual(["submitted", "submitted", "submitted"]);
   expect(http.live()).toBe(3);
-  expect(worst).toBeLessThan(200);
+  expect(idle).toBeGreaterThan(0);
+  expect(busy).toBeGreaterThan(idle / 4);
 }, 300_000);
+
+it("says starting and refuses a new session until the chain is ready", async () => {
+  const state = { ready: false };
+  const { port } = await start({ ready: () => state.ready });
+  const healthz = async () => (await fetch(`http://127.0.0.1:${String(port)}/healthz`)).text();
+  expect(await healthz()).toBe("starting");
+  expect((await sessionOf(port)).status).toBe(503);
+  state.ready = true;
+  expect(await healthz()).toBe("ready");
+  expect((await sessionOf(port)).status).toBe(200);
+});
 
 const headersFor = (port: number, extra: Record<string, string> = {}): Record<string, string> => ({
   host: `127.0.0.1:${String(port)}`,
@@ -307,14 +329,14 @@ it("prefers the client header when it is set and present", async () => {
   expect(http.live()).toBe(3);
 });
 
-it("spaces new sessions by default at 1 s server-wide and 3 s per client", async () => {
+it("spaces new sessions by default at 0.3 s server-wide and 3 s per client", async () => {
   let t = 0;
   const { port } = await start({ minOpenGapMs: undefined, clientGapMs: undefined, trustProxy: 1, now: () => t });
   const a = { "x-forwarded-for": "1.1.1.1" };
   expect((await sessionOf(port, a)).status).toBe(200);
-  t = 999;
+  t = 299;
   expect((await sessionOf(port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(429);
-  t = 1000;
+  t = 300;
   expect((await sessionOf(port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
   t = 2999;
   expect((await sessionOf(port, a)).status).toBe(429);

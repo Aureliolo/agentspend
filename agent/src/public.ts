@@ -23,6 +23,8 @@ export interface PublicOptions {
   token: string;
   /** Opens one fresh simulated account. */
   open: () => Promise<SimSession>;
+  /** False while the chain is still booting: /healthz says "starting" and a new session gets 503. Defaults to ready. */
+  ready?: () => boolean;
   /** A built static site served at /. */
   staticDir?: string;
   maxSessions?: number;
@@ -71,12 +73,12 @@ const FOOTER = '<footer style="padding:1rem;text-align:center;font:14px system-u
 
 const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
 
-function connectPage(token: string, host: string): string {
+function connectPage(token: string, host: string, ready: boolean): string {
   const local = /^(127\.0\.0\.1|localhost)(:|$)/.test(host);
   const url = `${local ? "http" : "https"}://${host}/mcp`;
   const header = `Authorization: Bearer ${token}`;
   const cmd = `claude mcp add --transport http agentspend ${url} --header "${header}"`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect an agent</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem"><h1>Connect an agent</h1><p>Any MCP client that takes a remote Streamable HTTP server can use this demo. Each session gets its own simulated account.</p><pre>URL:    ${escapeHtml(url)}
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect an agent</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem"><h1>Connect an agent</h1>${ready ? "" : "<p><strong>The demo chain is starting. Try again in a few seconds.</strong></p>"}<p>Any MCP client that takes a remote Streamable HTTP server can use this demo. Each session gets its own simulated account.</p><pre>URL:    ${escapeHtml(url)}
 Header: ${escapeHtml(header)}</pre><p>Claude Code:</p><pre style="white-space:pre-wrap">${escapeHtml(cmd)}</pre><p><a href="/">Back to the dashboard</a></p></body></html>`;
 }
 
@@ -116,7 +118,8 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   const now = o.now ?? Date.now;
   const maxSessions = o.maxSessions ?? 20;
   const idleMs = o.idleMs ?? 15 * 60_000;
-  const minOpenGapMs = o.minOpenGapMs ?? 1000;
+  const minOpenGapMs = o.minOpenGapMs ?? 300;
+  const isReady = o.ready ?? (() => true);
   const clientGapMs = o.clientGapMs ?? 3000;
   const protectMs = o.protectMs ?? 2 * 60_000;
   const maxPerClient = o.maxPerClient ?? 3;
@@ -180,6 +183,7 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
 
   /** The slot stays reserved until `done`, which runs once the session is registered or the request failed. */
   async function open(client: string): Promise<{ transport: StreamableHTTPServerTransport; done(): void }> {
+    if (!isReady()) throw new Refusal(503, 5);
     admit(client);
     let sim: SimSession | undefined;
     let released = false;
@@ -228,9 +232,9 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
         const path = req.url?.split("?")[0];
         if (path !== "/mcp") {
           if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(404).end();
-          if (path === "/healthz") return void res.writeHead(200, { "content-type": "text/plain" }).end(req.method === "HEAD" ? undefined : "ok");
+          if (path === "/healthz") return void res.writeHead(200, { "content-type": "text/plain" }).end(req.method === "HEAD" ? undefined : isReady() ? "ready" : "starting");
           if (path === "/connect") {
-            const html = connectPage(o.token, o.allowedHost);
+            const html = connectPage(o.token, o.allowedHost, isReady());
             res.writeHead(200, { "content-type": TYPES[".html"], "cache-control": "no-store" }).end(req.method === "HEAD" ? undefined : html);
             return;
           }

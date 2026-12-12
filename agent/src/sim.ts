@@ -44,8 +44,8 @@ export async function prepareSimulated() {
   const payee = await supplierWallet.getChangeAddress();
   const attackerPayee = await attackerWallet.getChangeAddress();
 
-  /** The inbox is a temp folder, which the caller removes with `close`. */
   return {
+    /** The inbox is a temp folder, which the caller removes with `close`. */
     async open(o: { preflight: boolean; jailbroken?: boolean }) {
       const ledger = base.fork();
       const dir = await mkdtemp(join(tmpdir(), "agentspend-sim-"));

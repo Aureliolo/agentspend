@@ -1,7 +1,8 @@
 
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { signInvoice } from "agentspend-off-chain";
+import { TestLedger } from "agentspend-off-chain/test-ledger";
 
 import { runScripted } from "../src/agent.js";
 import { openSimulated, prepareSimulated } from "../src/sim.js";
@@ -76,11 +77,20 @@ it("the default simulated server is refused by the library builder for 05 and 08
 }, 300_000);
 
 it("opens each session on a copy of one prepared chain: cheap, and nothing one pays shows in another", async () => {
+  // Every private map of the base ledger as text, to compare after the copies have paid.
+  const fork = vi.spyOn(TestLedger.prototype, "fork");
+  const snapshot = (): string =>
+    JSON.stringify(
+      Object.entries(fork.mock.contexts[0] as object).map(([k, v]: [string, unknown]) => [k, v instanceof Map ? [...(v as Map<unknown, unknown>)] : v]),
+      (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v),
+    );
   const base = await prepareSimulated();
   const before = process.cpuUsage();
   const [a, b] = [await base.open({ preflight: false }), await base.open({ preflight: false })];
   open.push(a, b);
   const used = process.cpuUsage(before);
+  const baseBefore = snapshot();
+  expect(baseBefore).toContain("utxos");
   expect((used.user + used.system) / 2000).toBeLessThan(1000);
   expect(a.account).toBe(b.account);
 
@@ -90,4 +100,7 @@ it("opens each session on a copy of one prepared chain: cheap, and nothing one p
   expect(await b.service.paymentHistory()).toHaveLength(0);
   // The same nonce is still unspent in b.
   expect(await b.service.payInvoices([await honest(b)] as never)).toMatchObject({ status: "submitted" });
+  // The base keeps no trace of either payment, in its UTxOs or its history maps.
+  expect(snapshot()).toBe(baseBefore);
+  fork.mockRestore();
 }, 300_000);
