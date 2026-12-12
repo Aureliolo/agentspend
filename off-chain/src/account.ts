@@ -19,6 +19,7 @@ import {
 import {
   type Asset,
   type BuiltTx,
+  CachedFetcher,
   certificate,
   deserializeAddress,
   deserializeDatum,
@@ -46,7 +47,7 @@ import {
 
 import { findSettingsUtxo, inlineDatum, withoutDatumHash, type Provider } from "./blueprint.js";
 import { checkInvoices, explainCheck } from "./check.js";
-import { chainTime, coinsPerUtxoSize as fetchCoinsPerUtxoSize, resolveNetwork, txRecord, waitForTx, waitUntil } from "./chain.js";
+import { chainTime, coinsPerUtxoSize as fetchCoinsPerUtxoSize, resolveNetwork, txRecord, waitForTx, waitUntil, withScriptsFailed } from "./chain.js";
 import { addressToData } from "@contracts-library/meshjs";
 import { receiptData } from "./invoice.js";
 import {
@@ -109,6 +110,9 @@ export interface PayOptions {
   /** Build as a malicious agent would, with no owner signer and no validity window cut to the due dates, so the validators decide. */
   unguarded?: boolean;
 }
+
+/** Per redeemer, above what an honest payment's scripts use. It sets the fee, so also the collateral a failed run costs. */
+const FAILING_BUDGET = { mem: 1_200_000, steps: 500_000_000 };
 
 const intOf = (j: Json | undefined) => BigInt(j?.int ?? 0);
 
@@ -536,8 +540,9 @@ export class AgentSpend {
     return this.networkInput;
   }
 
-  private async builder(): Promise<TxBuilder> {
-    return new TxBuilder({ network: await this.network(), provider: this.provider });
+  /** `evaluator: null` builds with the units the redeemers declare and no local run of the scripts. */
+  private async builder(evaluator?: null): Promise<TxBuilder> {
+    return new TxBuilder({ network: await this.network(), provider: this.provider, evaluator });
   }
 
   private get networkId(): 0 | 1 {
@@ -635,8 +640,10 @@ export class AgentSpend {
     invoices: SignedInvoice[];
     redeemer: Parameters<typeof withdrawal.plutus>[0]["redeemer"]["data"];
     unguarded?: boolean;
+    /** Skip local evaluation and declare fixed budgets, for a transaction the scripts are known to fail. */
+    failing?: boolean;
   }): Promise<BuiltTx> {
-    const builder = await this.builder();
+    const builder = await this.builder(p.failing === true ? null : undefined);
     const { utxo, period } = await this.readWallet();
     const { caps } = this.ref;
     const [config, freeze, now, coinsPerUtxoSize] = await Promise.all([
@@ -712,14 +719,18 @@ export class AgentSpend {
     const invoke = (name: ScriptName) =>
       withdrawal.plutus({
         script: this.use(name),
-        redeemer: { data: name === "mandate" ? p.redeemer : mConStr0([]) },
+        redeemer: { data: name === "mandate" ? p.redeemer : mConStr0([]), exUnits: p.failing === true ? FAILING_BUDGET : undefined },
         amount: 0n,
       });
     const parts: PartEntry[] = [
       p.signers.map((keyHash) => guard.pubKey({ keyHash })),
       (["mandate", "periodLimit", "feeCap", "assetAllow"] as const).map(invoke),
       validity({ from, until }),
-      spend.plutus({ utxo, script: this.use("wallet"), redeemer: { data: walletSpendRedeemer() } }),
+      spend.plutus({
+        utxo,
+        script: this.use("wallet"),
+        redeemer: { data: walletSpendRedeemer(), exUnits: p.failing === true ? FAILING_BUDGET : undefined },
+      }),
       referenceInput({ utxo: config }),
       referenceInput({ utxo: freeze }),
       payouts,
@@ -782,6 +793,38 @@ export class AgentSpend {
     }
     await built.submit();
     return built.txHash;
+  }
+
+  /**
+   * Sends a payment the validators refuse with its script-validity flag false, so the ledger records
+   * it and takes only the collateral. Refuses unless local evaluation fails: the node rejects a
+   * false flag on scripts that pass.
+   */
+  async attempt(invoices: SignedInvoice[], agentWallet: TxWallet): Promise<{ txHash: Hex; refusal: ValidatorRefusal }> {
+    const refusal = await this.buildPayTx(invoices, agentWallet, true).then(
+      () => undefined,
+      (e: unknown) => {
+        if (e instanceof ValidatorRefusal) return e;
+        throw e;
+      },
+    );
+    if (refusal === undefined) throw new Error("The validators accept these invoices, so they are not sent with the validity flag false");
+    const { mandate } = await this.readWallet();
+    const built = await this.spendTx({
+      payer: agentWallet,
+      signers: [this.ref.agent],
+      mandate,
+      invoices,
+      redeemer: payRedeemer(invoices),
+      unguarded: true,
+      failing: true,
+    });
+    await built.sign();
+    if (built.signedTx === undefined) throw new Error("The attempt is missing a signature");
+    await this.provider.submitTx(withScriptsFailed(built.signedTx));
+    // A submit outside the builder leaves its cached UTxO reads stale, and the next attempt would reuse the spent collateral.
+    CachedFetcher.wrap(this.provider).clearVolatile();
+    return { txHash: built.txHash, refusal };
   }
 
   async fund(assets: { unit: string; quantity: bigint }[], wallet: TxWallet): Promise<Hex> {

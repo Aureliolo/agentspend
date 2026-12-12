@@ -121,6 +121,8 @@ const USAGE = [
   "                             sign an invoice. Needs the supplier secret key (--key-file or SUPPLIER_SECRET_KEY) and, for now, the owner key to look up the account.",
   "  pay <name> <invoiceFile>...",
   "                             pay signed invoices. Needs the agent key, and the owner key for amounts above the co-sign limit.",
+  "  attempt <name> <invoiceFile>...",
+  "                             try to pay signed invoices that should be refused, to show the validators reject them. Needs the agent key.",
   "  freeze <name>              stop all payments. Needs the owner key.",
   "  unfreeze <name>            allow payments again. Needs the owner key.",
   "  --help                     this text",
@@ -174,13 +176,14 @@ async function main(): Promise<void> {
     console.log(stringify(newSupplierKey()));
     return;
   }
-  const known = ["open", "fund", "pay", "invoice", "state", "history", "freeze", "unfreeze", "deploy"];
+  const known = ["open", "fund", "pay", "invoice", "state", "history", "freeze", "unfreeze", "deploy", "attempt"];
   if (!known.includes(command)) throw new Error(`Unknown command "${command}"\n${USAGE}`);
   // The words each command needs after its name, checked before anything connects.
   const wordsNeeded: Record<string, number> = {
     open: 1,
     fund: 1,
     pay: 1,
+    attempt: 1,
     invoice: 3,
   };
   if (name === undefined || rest.length < (wordsNeeded[command] ?? 0))
@@ -329,6 +332,13 @@ async function main(): Promise<void> {
       }
       const agent = await agentWallet(c.provider, c.env.networkId);
       console.log(await account.pay(invoices, agent, c.owner));
+      break;
+    }
+    case "attempt": {
+      const agent = await agentWallet(c.provider, c.env.networkId);
+      const { txHash, refusal } = await account.attempt(rest.map(readInvoice), agent);
+      console.log(`Sent ${txHash} with the validity flag false. The ledger records it and takes only the collateral.`);
+      console.log(refusal.message);
       break;
     }
     case "freeze":

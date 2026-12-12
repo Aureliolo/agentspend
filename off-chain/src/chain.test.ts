@@ -1,7 +1,7 @@
 import type { UTxO } from "@meshsdk/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { chainTime, txRecord } from "./chain.js";
+import { chainTime, txRecord, waitForTx, withScriptsFailed } from "./chain.js";
 import { BlockfrostProvider } from "@meshsdk/core";
 import { StrictKoiosProvider } from "./node.js";
 
@@ -63,4 +63,47 @@ describe("StrictKoiosProvider", () => {
     await expect(p.fetchAddressUTxOs("addr_test1x")).rejects.toThrow("429");
   });
 
+});
+
+describe("waitForTx", () => {
+  const utxo = (txHash: string, outputIndex: number) => ({ input: { txHash, outputIndex }, output: { address: "addr", amount: [] } });
+  const fetcher = (listings: ReturnType<typeof utxo>[][]) => {
+    const fetchAddressUTxOs = vi.fn();
+    for (const l of listings) fetchAddressUTxOs.mockResolvedValueOnce(l);
+    return {
+      fetchUTxOs: vi.fn().mockResolvedValue([utxo("tx", 0)]),
+      fetchAddressUTxOs,
+      get: vi.fn().mockResolvedValue({ inputs: [{ tx_hash: "old", output_index: 1 }] }),
+    };
+  };
+
+  it("keeps waiting while the address still lists an input the tx spent", async () => {
+    const f = fetcher([[utxo("tx", 0), utxo("old", 1)], [utxo("tx", 0), utxo("old", 0)]]);
+    await waitForTx(f as never, "tx", "addr", 10_000);
+    expect(f.fetchAddressUTxOs).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores collateral and reference inputs, which stay unspent", async () => {
+    const f = fetcher([[utxo("tx", 0), utxo("coll", 0), utxo("ref", 0)]]);
+    f.get.mockResolvedValue({
+      inputs: [
+        { tx_hash: "old", output_index: 1, collateral: false },
+        { tx_hash: "coll", output_index: 0, collateral: true },
+        { tx_hash: "ref", output_index: 0, reference: true },
+      ],
+    });
+    await waitForTx(f as never, "tx", "addr", 10_000);
+    expect(f.fetchAddressUTxOs).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("withScriptsFailed", () => {
+  it("clears the validity flag after skipping nested and indefinite items", () => {
+    // body {0: [1, 2]}, witnesses {0: indefinite list}, flag true, no auxiliary data
+    expect(withScriptsFailed("84a10082" + "0102" + "a100" + "9f0102ff" + "f5f6")).toBe("84a10082" + "0102" + "a100" + "9f0102ff" + "f4f6");
+  });
+
+  it("refuses bytes that are not a transaction", () => {
+    expect(() => withScriptsFailed("84a0a0f4f6")).toThrow(/validity flag/);
+  });
 });

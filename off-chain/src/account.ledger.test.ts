@@ -1,5 +1,6 @@
-import { deserializeAddress, MeshWallet, resolveScriptHash } from "@meshsdk/core";
-import { describe, expect, it } from "vitest";
+import { CachedFetcher, deserializeAddress, MeshWallet, resolveScriptHash } from "@meshsdk/core";
+import { deserializeTx, resolveTxHash } from "@meshsdk/core-cst";
+import { describe, expect, it, vi } from "vitest";
 
 import { AgentSpend } from "./account.js";
 import { hasBundledBlueprint } from "./blueprint.js";
@@ -142,7 +143,7 @@ async function makeWallet(ledger: TestLedger) {
     expect(resolveScriptHash(ref.scripts.mandate ?? "", "V3")).toBe(ref.mandateScriptHash);
   }, 120_000);
 
-  it("refuses an invoice the chain would reject for min-UTxO or a zero amount", async () => {
+  it("refuses an invoice the chain would reject, and sends only a refused one with the validity flag false", async () => {
     const ledger = new TestLedger();
     const owner = await makeWallet(ledger);
     const ownerAddress = await owner.getChangeAddress();
@@ -184,5 +185,18 @@ async function makeWallet(ledger: TestLedger) {
     expect(await reasons(make(1n, 500_000n))).toEqual(["below-min-utxo"]);
     expect(await reasons(make(2n, 0n))).toContain("invalid-amount");
     expect(await reasons(make(3n, 5n * ADA))).toEqual([]);
+
+    const submit = vi.spyOn(ledger, "submitTx");
+    await expect(account.attempt([make(3n, 5n * ADA)], owner)).rejects.toThrow(/accept/);
+    expect(submit).not.toHaveBeenCalled();
+
+    const clear = vi.spyOn(CachedFetcher.wrap(ledger.asProvider()), "clearVolatile");
+    const { txHash, refusal } = await account.attempt([make(4n, 25n * ADA)], owner);
+    expect(clear).toHaveBeenCalled();
+    expect(refusal.reasons).toEqual(["over-invoice-cap"]);
+    const sent = submit.mock.calls.map(([cbor]) => cbor);
+    expect(sent).toHaveLength(1);
+    expect(resolveTxHash(sent[0] ?? "")).toBe(txHash);
+    expect((deserializeTx(sent[0] ?? "") as unknown as { isValid: () => boolean }).isValid()).toBe(false);
   }, 120_000);
 });

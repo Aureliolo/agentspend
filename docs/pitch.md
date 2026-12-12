@@ -90,7 +90,7 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 ---
 
 # Six of seven threats are tested
-- 77 Aiken, 90 off-chain (one of them on a devnet), 37 agent and 76 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
+- 77 Aiken, 113 off-chain (one of them on a devnet), 37 agent and 81 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
 - Of the seven threats in the README, forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal
 - The agent demo is a different seven: overpay, forged supplier, replay, expired invoice, swapped payee, injection and needs co-signature. All have a negative test on the real validators, and they break six rules
 - Fee drain has no negative test of its own yet. The fee cap is a library script that we reuse unchanged
