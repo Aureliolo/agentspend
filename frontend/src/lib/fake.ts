@@ -26,7 +26,7 @@ const HOUR = 3_600_000;
 const ADA = 1_000_000n;
 const SCRIPTS = ["wallet", "mandate", "periodLimit", "feeCap", "assetAllow"];
 
-// Chain parameter and a typical wallet min-UTxO. The rules that use them are the library's own.
+// Chain parameter and a typical wallet min-UTxO. The rules that use them are the off-chain package's own.
 const COINS_PER_UTXO_SIZE = 4310;
 const WALLET_MIN_LOVELACE = 3n * ADA;
 
@@ -34,8 +34,7 @@ const WALLET_MIN_LOVELACE = 3n * ADA;
 export const DEMO_PAYEE =
   "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp";
 
-export const randomHash = (): Hex =>
-  bytesToHex(ed25519.utils.randomSecretKey());
+const randomHash = (): Hex => bytesToHex(ed25519.utils.randomSecretKey());
 
 const freshTerms = (s: SupplierSetup): SupplierTerms => ({
   policy: "",
@@ -46,7 +45,7 @@ const freshTerms = (s: SupplierSetup): SupplierTerms => ({
   lastNonce: 0n,
 });
 
-/** The chain is simulated here. Every rule is the library's own check(), so the demo refuses exactly what the real account refuses. */
+/** The chain is simulated here. Every rule is the off-chain package's own check(), so the demo refuses exactly what the real account refuses. */
 export class FakeAccount implements Account {
   private readonly payments: Payment[];
 
@@ -262,35 +261,6 @@ export const DEMO_SUPPLIERS = [
   { name: "Atlas Freight", ...newSupplierKey() },
 ];
 
-/** The refused attempts the demo account starts with, spread over the current period. A chain would not hold them. */
-export function seededRefusals(): Attempt[] {
-  const now = Date.now();
-  const index = Math.floor(now / DAY);
-  const elapsed = now - index * DAY;
-  const ada = (n: number): bigint => BigInt(n) * ADA;
-  const [, atlas] = DEMO_SUPPLIERS;
-  const refused = (
-    supplier: Hex,
-    nonce: bigint,
-    amount: bigint,
-    portion: number,
-    reasons: Attempt["reasons"],
-  ): Attempt => ({
-    id: randomHash(),
-    time: index * DAY + Math.floor(elapsed * portion),
-    supplier,
-    nonce,
-    amount,
-    unit: "",
-    reasons,
-  });
-  return [
-    refused(atlas?.publicKey ?? "", 2n, ada(450), 1 / 2, ["over-invoice-cap"]),
-    refused(atlas?.publicKey ?? "", 1n, ada(90), 3 / 4, ["replayed-nonce"]),
-    refused(randomHash(), 1n, ada(40), 5 / 6, ["unknown-supplier"]),
-  ];
-}
-
 function seedAccount(): { ref: AccountRef; account: FakeAccount } {
   const now = Date.now();
   const index = Math.floor(now / DAY);
@@ -365,15 +335,29 @@ function seedAccount(): { ref: AccountRef; account: FakeAccount } {
     paid(northwind?.publicKey ?? "", 2n, ada(50), 1 / 3),
     paid(atlas?.publicKey ?? "", 1n, ada(90), 2 / 3),
   ];
+  const refused = (
+    supplier: Hex,
+    nonce: bigint,
+    amount: bigint,
+    portion: number,
+    reasons: Attempt["reasons"],
+  ): Attempt => ({
+    id: randomHash(),
+    time: index * DAY + Math.floor(elapsed * portion),
+    supplier,
+    nonce,
+    amount,
+    unit: "",
+    reasons,
+  });
+  const attempts = [
+    refused(atlas?.publicKey ?? "", 2n, ada(450), 1 / 2, ["over-invoice-cap"]),
+    refused(atlas?.publicKey ?? "", 1n, ada(90), 3 / 4, ["replayed-nonce"]),
+    refused(randomHash(), 1n, ada(40), 5 / 6, ["unknown-supplier"]),
+  ];
   return {
     ref,
-    account: new FakeAccount(
-      state,
-      index,
-      payments,
-      Date.now,
-      seededRefusals(),
-    ),
+    account: new FakeAccount(state, index, payments, Date.now, attempts),
   };
 }
 

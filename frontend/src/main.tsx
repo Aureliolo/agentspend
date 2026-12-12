@@ -15,7 +15,7 @@ let backend: Promise<Backend> | undefined;
 const load = (): Promise<Backend> =>
   (backend ??= keyed
     ? import("./lib/live").then((m) => m.createLiveBackend(keys))
-    : import("./lib/sim").then((m) => m.createSimulatedBackend()));
+    : import("./lib/fake").then((m) => m.createFakeBackend()));
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");

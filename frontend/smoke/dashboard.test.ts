@@ -29,6 +29,18 @@ afterAll(async () => {
   await server.close();
 });
 
+it("keeps the landing headline large once the lazy chunks have loaded", async () => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  await page.goto(url, { waitUntil: "networkidle" });
+  const h1 = page.getByRole("heading", { level: 1 });
+  const size = () =>
+    h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(await size()).toBeGreaterThan(22);
+  await page.waitForTimeout(2000);
+  expect(await size()).toBeGreaterThan(22);
+});
+
 it("walks the journey: sign, pay twice, freeze, and a payment is refused for the freeze only", async () => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
@@ -186,6 +198,26 @@ it("plays the try-it story from the first screen and shows the refusals", async 
     "Refused. The amount needs the owner to co-sign, which the agent cannot do.",
     "Refused. The owner has frozen the account.",
   ]);
+  await p.close();
+});
+
+it("runs the story's bills on the compiled validators and sees them refuse", async () => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  const p = await browser.newPage();
+  await p.goto(url, { waitUntil: "load" });
+  await p.getByRole("button", { name: "Run the validators" }).click();
+  await p
+    .getByText(/Built and accepted, in/)
+    .first()
+    .waitFor({ timeout: 120_000 });
+  await p
+    .getByText(/Refused by the \w+ validator, in/)
+    .first()
+    .waitFor({ timeout: 120_000 });
+  await p
+    .getByText("Pay a bill that takes the day past its cap: 600 ADA")
+    .waitFor();
   await p.close();
 });
 

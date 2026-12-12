@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { STEPS } from "./lib/steps";
+import { ValidatorCheck } from "./ValidatorCheck";
 import type { StoryCard } from "./lib/story";
 import { Brand, ThemeButton, useTheme } from "./theme";
 
@@ -130,10 +131,11 @@ export function TryIt({
           ) : null}
           <p className="muted fine">
             It needs no wallet and no keys. The agent in this story is scripted,
-            the blockchain is simulated in your browser, and the compiled
-            validators run on it, except the freeze switch, which the real chain
-            takes minutes to apply. For refusals on a real chain, see the
-            preprod account.
+            the blockchain is simulated in your browser and the checks are
+            AgentSpend's own off-chain check of the same rules, not the compiled
+            validators. To see the compiled validators decide, use the check
+            below the story. For refusals on a real chain, see the preprod
+            account.
           </p>
         </section>
         <section className="inbox">
@@ -194,6 +196,7 @@ export function TryIt({
             })}
           </ol>
         </section>
+        <ValidatorCheck />
       </main>
     </>
   );
