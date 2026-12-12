@@ -84,7 +84,7 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 
 # Try it, and what is tested
 - No keys needed: the [hosted demo](https://aureliolo.github.io/agentspend/) or `just frontend`. A replayed invoice is refused with the rule it broke
-- 77 Aiken, 128 off-chain, 37 agent and 86 dashboard tests, plus 4 browser smoke tests and 3 devnet scripts in CI
+- 77 Aiken, 140 off-chain, 78 agent and 144 dashboard tests, plus 8 browser smoke tests and 3 devnet scripts. The devnet test and scripts run only in CI on Linux
 ![Read-only preprod view of the agent's activity](pitch/live-refusals.png)
 
 ---

@@ -90,7 +90,7 @@ Each payment output carries a datum naming the account, supplier and nonce. Anyo
 
 ### Try the dashboard
 
-Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. The first screen has a scripted story. Press **Play the story** and a scripted AI agent is handed six bills, one after another, with three owner actions between them. It pays the honest one and is refused the replay, the stranger, the bill over the limit, the large bill that needs the owner's co-signature and the bill sent while the account is frozen, with the reason each time. Press **Open the full dashboard** to see the same account and its history, where **Recent activity** shows the latest payments and refusals. The **Try the agent** tab sends one valid invoice or one of three ready-made attacks. To sign one yourself, open **Advanced: sign by hand** and press **Use demo supplier Northwind Cloud**.
+Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. The first screen has a scripted story. Press **Play the story** and a scripted AI agent is handed six bills, one after another, with three owner actions between them. It pays the honest one and is refused the replay, the stranger, the bill over the limit, the large bill that needs the owner's co-signature and the bill sent while the account is frozen, with the reason each time. Under the story, the **Check it on the real validators** panel has a **Run the validators** button that runs bills like the story's through the compiled validators in your browser and shows each verdict. Press **Open the full dashboard** to see the same account and its history, where **Recent activity** shows the latest payments and refusals. The **Try the agent** tab lets you sign an invoice yourself or send one valid invoice or one of three ready-made attacks.
 
 The **View the real preprod account (read-only snapshot)** button on the first screen and in the banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Locally, `just frontend` first saves a copy of that account, read through Koios, when no key is set. If that read fails, for example offline, it says so, deletes any older copy and runs without the button.
 
@@ -281,15 +281,15 @@ The first shows `"balance":"147073110"`. The second shows the 10 ADA output to t
 
 ## Tests
 
-Counted from a run of each suite on Windows, one row per component. 127 of the 128 off-chain tests ran there, since the devnet test skips.
+Counted from a run of each suite on Windows, one row per component. 139 of the 140 off-chain tests ran there, since the devnet test skips.
 
 | Component | Tests |
 |---|---|
 | Aiken (`on-chain/`) | 77, of which 10 are property tests |
-| Off-chain (`off-chain/`) | 128, one of which is the devnet end-to-end test and runs only against a devnet |
-| Agent (`agent/`) | 37 |
-| Dashboard unit tests (`frontend/`) | 86 |
-| Dashboard browser smoke (`frontend/smoke/`) | 4 |
+| Off-chain (`off-chain/`) | 140, one of which is the devnet end-to-end test and runs only against a devnet |
+| Agent (`agent/`) | 78 |
+| Dashboard unit tests (`frontend/`) | 144 |
+| Dashboard browser smoke (`frontend/smoke/`) | 8 |
 | Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
 
 Each attack below has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name tests with real Ed25519 signatures.
