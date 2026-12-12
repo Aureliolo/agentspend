@@ -75,6 +75,7 @@ async function readAccount(path: string): Promise<AccountRef> {
   } catch (e) {
     if (e instanceof Error && "code" in e && e.code === "ENOENT")
       throw new ConfigError(`The account file ${path} does not exist. Run setup to open an account`, { env: false, sim: true });
+    if (e instanceof SyntaxError) throw new ConfigError(`The account file ${path} is not valid JSON`, { env: false, sim: false });
     throw e;
   }
 }
@@ -243,6 +244,19 @@ async function serve(args: string[], sim: boolean): Promise<void> {
   log(`MCP server on ${http.url}`);
 }
 
+/** One line for a fault that is not a config error: the message, plus the request URL, attempts and cause when the error carries them. */
+function describeFault(e: unknown): string {
+  if (!(e instanceof Error)) return `${String(e)}.`;
+  const f = e as Error & { url?: unknown; errors?: unknown; lastError?: { url?: unknown }; cause?: unknown };
+  const url = f.url ?? f.lastError?.url;
+  const details = [
+    typeof url === "string" ? `url ${url}` : "",
+    Array.isArray(f.errors) ? `${String(f.errors.length)} attempts` : "",
+    f.cause instanceof Error ? `cause ${f.cause.message}` : "",
+  ].filter(Boolean);
+  return `${e.message}${details.length ? ` (${details.join(", ")})` : ""}.`;
+}
+
 const [cmd = "", ...rest] = process.argv.slice(2);
 // With no agent/.env and no mnemonic there is nothing to connect to, so the demo falls back to the simulation.
 const sim =
@@ -257,7 +271,12 @@ try {
     if (!["", "-h", "--help", "help"].includes(cmd)) process.exitCode = 1;
   }
 } catch (e) {
-  if (!(e instanceof ConfigError)) throw e;
+  if (!(e instanceof ConfigError)) {
+    log(describeFault(e));
+    if (process.env.DEBUG && e instanceof Error && e.stack) log(e.stack);
+    process.exitCode = 1;
+    process.exit();
+  }
   const canSim = !sim && (cmd === "serve" || cmd === "demo");
   const way = [
     e.fix.env ? "set it in agent/.env (copy agent/.env.example) or in the environment" : "",
