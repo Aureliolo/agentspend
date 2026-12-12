@@ -29,7 +29,7 @@ Sources: policy engines compared: [Privy](https://docs.privy.io/controls/policie
 - [Account frozen (frozen) `d76d68a7`](https://preprod.cardanoscan.io/transaction/d76d68a77a235101957e460e7426972771c756f07d5f1c0485ea3e6f9a6bd067)
 The labels are the off-chain package's diagnosis. The ledger records only that the script failed.
 
-The account lost nothing. Each attack was sent with Cardano's flag for a transaction expected to fail, so the failed attempt itself is recorded on chain for anyone to inspect. The ledger ran the validator, confirmed the failure and kept only the agent's collateral, about 1.57 ADA.
+The account lost nothing. Each attack was sent with Cardano's flag for a transaction expected to fail, so the failed attempt itself is recorded on chain for anyone to inspect. The ledger ran the validator, confirmed the failure and kept only the agent's collateral, about 1.57 ADA per attack and 10.97 ADA for the seven.
 
 ---
 
@@ -84,7 +84,7 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 
 # Try it, and what is tested
 - No keys needed: the [hosted demo](https://aureliolo.github.io/agentspend/) or `just frontend`. A replayed invoice is refused with the rule it broke
-- 77 Aiken, 128 off-chain, 37 agent and 86 dashboard tests, plus 4 browser smoke tests and 3 devnet scripts in CI
+- 77 Aiken, 140 off-chain, 78 agent and 144 dashboard tests, plus 8 browser smoke tests and 3 devnet scripts. The devnet test and scripts run only in CI on Linux
 ![Read-only preprod view of the agent's activity](pitch/live-refusals.png)
 
 ---
@@ -92,15 +92,15 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 - Not audited: ContractsLibrary and `invoice_mandate`. The hosted portal that carries the price is not built
 - The node does not say why a script failed. The rule names on the proof slide and in the dashboard are the off-chain package's diagnosis of the same invoice
 - A leaked supplier key can invoice up to that supplier's caps until the owner zeroes them or freezes the account. Nonces rise per supplier, so if a later invoice is paid first, the earlier ones become unpayable and must be signed again
-- Within the cap, a jailbroken agent or a stolen agent key can spend up to the fee cap (5 ADA by default) in network fees on each invoice it pays.
+- Within the cap, a jailbroken agent or a stolen agent key can spend up to the fee cap (5 ADA by default in the command line, 2 ADA in the dashboard's open-account form) in network fees on each invoice it pays.
 - Business limits: the customer must hold ADA or a Cardano token and keep the agent wallet topped up for network fees. Suppliers must take Cardano payment and keep a signing key. No customer has been asked yet
 
 ---
 
 # Ask and roadmap
-- Ask: choose us for the Cardano Foundation's $5,000 to ship, with Always True's mainnet support. We use it to ship on mainnet: a scoped review of invoice_mandate's 477 lines (about $4,300, 16 hours at EUR 250), the deployment (about 87 ADA in deposits, refundable) and pilot hosting
+- Ask: the hackathon page offers USD 5,000 from the Cardano Foundation to one team, chosen by Always True, to deliver on mainnet. Always True also supports promising teams. We ask to be that team and would spend the USD 5,000 on a scoped review of invoice_mandate's 477 lines (about $4,300, 16 hours at EUR 250), the deployment (about 87 ADA, locked for good) and pilot hosting
 - Pilot balances stay at most 1,000 ADA (assumed) per business until two audits are done: ours of invoice_mandate, about $25,000, and ContractsLibrary's own. No grant round is open today, and we have not found the money for ours yet
-- How we reach businesses: agent builders get the contract, SDK and MCP server free and bring their clients. First candidates come from the Cardano agent builders and ContractsLibrary users we approach before the pilot
+- How we reach businesses: agent builders get the contract, SDK and MCP server free and bring their clients. First candidates are Cardano agent builders and ContractsLibrary users
 - Milestones: the review's fixes, the pilot with real suppliers' keys and the hosted portal, a stablecoin invoice paid on preprod, the full audit once funded, then 23 paying accounts
 Team: AgentSpend Labs is Aurelio Amoroso, working solo
 [github.com/Aureliolo/agentspend](https://github.com/Aureliolo/agentspend) and the hosted demo, [aureliolo.github.io/agentspend](https://aureliolo.github.io/agentspend/)

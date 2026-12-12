@@ -131,8 +131,9 @@ and the new state is well formed (non-negative caps, thresholds, nonces and
 ADA allowance, a positive period length, unique 32-byte supplier keys, an
 asset name only with a policy). `Manage` does not read the freeze
 flag, so the owner can still edit while frozen. Every supplier of the old state
-stays in the new state with a `last_nonce` that is not lower, so `Manage` can
-never reopen an old invoice. To remove a supplier, set its three caps to 0.
+stays in the new state with a `last_nonce` that is not lower, so `Manage`
+cannot reopen an old invoice. Replacing the mandate through `UpdatePermissions`
+does not carry that rule, see below. To remove a supplier, set its three caps to 0.
 The owner is the wallet's admin, so only the owner could replace the mandate
 outright, through the library's `UpdatePermissions`. One `UpdatePermissions`
 cannot rewrite the kept mandate's data (the library's

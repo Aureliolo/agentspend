@@ -77,7 +77,7 @@ export function useSession(): Session {
 }
 
 const KEY_REFUSED =
-  "The Blockfrost or Demeter key was refused. Check VITE_BLOCKFROST_KEY or VITE_DEMETER_API_KEY.";
+  "The Demeter or Blockfrost key was refused. Check VITE_DEMETER_API_KEY or VITE_BLOCKFROST_KEY.";
 
 const NAMES_KEY = "agentspend.names";
 
