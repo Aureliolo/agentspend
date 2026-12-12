@@ -20,11 +20,11 @@ Sources: policy engines compared: [Privy](https://docs.privy.io/controls/policie
 
 ---
 # Proof: five attacks refused on preprod
-- [Over the 50 ADA cap (over-invoice-cap)](https://preprod.cardanoscan.io/transaction/86ac82ae1ad2a85c31535cbe3f891730564195a4caeb28fd4e97613f6d3d90b1)
-- [Signed with another key (bad-signature)](https://preprod.cardanoscan.io/transaction/46a33521ac3e45e6ec10fe50fc233a8405239b79427bc56d13b7e603b007e0a4)
-- [Nonce already used (replayed-nonce)](https://preprod.cardanoscan.io/transaction/167a378a850f97f1114ef4168b7951597a1ed0ca9eef0c2e9db11a8ad323419f)
-- [Payee changed after signing (bad-signature)](https://preprod.cardanoscan.io/transaction/54244313067270e0ebe695a77fd4e8bef9b30304d2437567b8bdc26ac3b077c0)
-- [Signed for another account (wrong-account)](https://preprod.cardanoscan.io/transaction/691b25c7c432c5a76efac10ff4cc03e8d51b8737b1f95a0a14e509bf9d7a8566)
+- [Over the 50 ADA cap (over-invoice-cap) `86ac82ae`](https://preprod.cardanoscan.io/transaction/86ac82ae1ad2a85c31535cbe3f891730564195a4caeb28fd4e97613f6d3d90b1)
+- [Signed with another key (bad-signature) `46a33521`](https://preprod.cardanoscan.io/transaction/46a33521ac3e45e6ec10fe50fc233a8405239b79427bc56d13b7e603b007e0a4)
+- [Nonce already used (replayed-nonce) `167a378a`](https://preprod.cardanoscan.io/transaction/167a378a850f97f1114ef4168b7951597a1ed0ca9eef0c2e9db11a8ad323419f)
+- [Payee changed after signing (bad-signature) `54244313`](https://preprod.cardanoscan.io/transaction/54244313067270e0ebe695a77fd4e8bef9b30304d2437567b8bdc26ac3b077c0)
+- [Signed for another account (wrong-account) `691b25c7`](https://preprod.cardanoscan.io/transaction/691b25c7c432c5a76efac10ff4cc03e8d51b8737b1f95a0a14e509bf9d7a8566)
 The account lost nothing. Each attack went out marked as expected to fail, so it is on chain for anyone to inspect. The ledger ran the validator, confirmed the failure and kept only the agent's collateral, about 1.57 ADA.
 
 ---
