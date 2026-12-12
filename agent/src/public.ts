@@ -29,11 +29,13 @@ export interface PublicOptions {
   idleMs?: number;
   /** Fewest ms between two new sessions, for the whole server. */
   minOpenGapMs?: number;
+  /** Fewest ms between two new sessions of one client. */
+  clientGapMs?: number;
   /** A session with a tool call within this many ms is never evicted to make room. A ping or a list does not count. */
   protectMs?: number;
   /** Most live sessions one client may hold. Its oldest goes first, whatever its protection. */
   maxPerClient?: number;
-  /** Key clients on the first X-Forwarded-For entry. Only behind a proxy that sets it, since otherwise a client chooses it. */
+  /** Key clients on the last X-Forwarded-For entry, the one a single trusted proxy appends. With no such proxy a client chooses it. */
   trustProxy?: boolean;
   now?: () => number;
 }
@@ -112,16 +114,18 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   const now = o.now ?? Date.now;
   const maxSessions = o.maxSessions ?? 20;
   const idleMs = o.idleMs ?? 15 * 60_000;
-  const minOpenGapMs = o.minOpenGapMs ?? 1000;
+  const minOpenGapMs = o.minOpenGapMs ?? 3000;
+  const clientGapMs = o.clientGapMs ?? 10_000;
   const protectMs = o.protectMs ?? 2 * 60_000;
   const maxPerClient = o.maxPerClient ?? 3;
   const sessions = new Map<string, Live>();
   let opening = 0;
   const openingBy = new Map<string, number>();
+  const lastOpenBy = new Map<string, number>();
   const clientOf = (req: IncomingMessage): string => {
     const forwarded = req.headers["x-forwarded-for"];
-    const first = o.trustProxy === true ? (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim() : undefined;
-    return first ?? req.socket.remoteAddress ?? "unknown";
+    const last = o.trustProxy === true ? (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").map((e) => e.trim()).filter((e) => e !== "").at(-1) : undefined;
+    return last ?? req.socket.remoteAddress ?? "unknown";
   };
   let lastOpen = -Infinity;
   const staticRoot = o.staticDir ? resolve(o.staticDir) : undefined;
@@ -142,23 +146,27 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   };
   const sweep = async (): Promise<void> => {
     for (const [id, s] of [...sessions]) if (now() - s.lastSeen > idleMs) await drop(id);
+    for (const [c, at] of [...lastOpenBy]) if (now() - at >= clientGapMs) lastOpenBy.delete(c);
   };
   // Synchronous from the check to the reservation, so parallel initialisations cannot pass the cap together.
   const admit = (client: string): void => {
     const t = now();
     if (t - lastOpen < minOpenGapMs) throw new Refusal(429, Math.ceil(minOpenGapMs / 1000));
-    const own = (): [string, Live][] => [...sessions].filter(([, s]) => s.client === client).sort((x, y) => x[1].lastSeen - y[1].lastSeen);
-    while (own().length + (openingBy.get(client) ?? 0) >= maxPerClient) {
-      const mine = own()[0];
-      if (!mine) throw new Refusal(429, 1);
-      void drop(mine[0]);
-    }
-    while (sessions.size + opening >= maxSessions) {
-      const victim = [...sessions].filter(([, s]) => t - s.lastUsed >= protectMs).sort((x, y) => x[1].lastUsed - y[1].lastUsed)[0];
-      if (!victim) throw new Refusal(503, 30);
-      void drop(victim[0]);
-    }
+    const sinceClient = t - (lastOpenBy.get(client) ?? -Infinity);
+    if (sinceClient < clientGapMs) throw new Refusal(429, Math.ceil((clientGapMs - sinceClient) / 1000));
+    // Every refusal comes before any drop, so a refused open costs nobody a session.
+    const mine = [...sessions].filter(([, s]) => s.client === client).sort((x, y) => x[1].lastSeen - y[1].lastSeen);
+    const ownDrops = mine.slice(0, Math.max(0, mine.length + (openingBy.get(client) ?? 0) + 1 - maxPerClient));
+    if (ownDrops.length === 0 && (openingBy.get(client) ?? 0) + 1 > maxPerClient) throw new Refusal(429, 1);
+    const dropped = new Set(ownDrops.map(([id]) => id));
+    const needed = sessions.size - dropped.size + opening + 1 - maxSessions;
+    const victims = needed > 0
+      ? [...sessions].filter(([id, s]) => !dropped.has(id) && t - s.lastUsed >= protectMs).sort((x, y) => x[1].lastUsed - y[1].lastUsed).slice(0, needed)
+      : [];
+    if (victims.length < needed) throw new Refusal(503, 30);
+    for (const [id] of [...ownDrops, ...victims]) void drop(id);
     lastOpen = t;
+    lastOpenBy.set(client, t);
     opening += 1;
     openingBy.set(client, (openingBy.get(client) ?? 0) + 1);
   };

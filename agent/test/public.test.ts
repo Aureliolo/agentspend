@@ -34,6 +34,7 @@ async function start(extra: Partial<Parameters<typeof startPublic>[0]> = {}) {
     allowedHost: `127.0.0.1:${String(port)}`,
     token: TOKEN,
     minOpenGapMs: 0,
+    clientGapMs: 0,
     protectMs: 0,
     maxPerClient: 100,
     open: async () => {
@@ -251,6 +252,9 @@ it("keeps clients apart by the forwarded address only when the proxy is trusted"
   expect((await sessionOf(trusted.port, { "x-forwarded-for": "1.1.1.1, 10.0.0.1" })).status).toBe(200);
   expect((await sessionOf(trusted.port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
   expect(trusted.http.live()).toBe(2);
+  // A forged first entry does not make a new client: the proxy's appended entry is the key.
+  await sessionOf(trusted.port, { "x-forwarded-for": "9.9.9.9, 10.0.0.1" });
+  expect(trusted.http.live()).toBe(2);
   const open = await start({ maxPerClient: 1 });
   await sessionOf(open.port, { "x-forwarded-for": "1.1.1.1" });
   await sessionOf(open.port, { "x-forwarded-for": "2.2.2.2" });
@@ -280,6 +284,32 @@ it("still protects a session whose tool call is recent", async () => {
   await send(port, id, "tools/call", { name: "account_state", arguments: {} });
   t = 100_000;
   expect((await sessionOf(port, { "x-forwarded-for": "7.7.7.7" })).status).toBe(503);
+});
+
+it("spaces one client's new sessions by the client gap", async () => {
+  let t = 0;
+  const { port } = await start({ clientGapMs: 10_000, trustProxy: true, now: () => t });
+  const a = { "x-forwarded-for": "1.1.1.1" };
+  expect((await sessionOf(port, a)).status).toBe(200);
+  t = 9_999;
+  expect((await sessionOf(port, a)).status).toBe(429);
+  expect((await sessionOf(port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
+  t = 10_000;
+  expect((await sessionOf(port, a)).status).toBe(200);
+});
+
+it("keeps a client's oldest session when its new one is refused", async () => {
+  let t = 0;
+  const { port, http } = await start({ maxPerClient: 1, clientGapMs: 10_000, now: () => t });
+  const first = await sessionOf(port);
+  t = 5_000;
+  expect((await sessionOf(port)).status).toBe(429);
+  expect(await send(port, first.id ?? "", "ping")).toBe(200);
+  expect(http.live()).toBe(1);
+});
+
+it("sets TRUST_PROXY in the image, since the hosted server sits behind one proxy", async () => {
+  expect(await readFile(new URL("../../Dockerfile", import.meta.url), "utf8")).toContain("TRUST_PROXY=1");
 });
 
 it("caps the V8 old space at 256 MB in the image, leaving room for the 150 MB outside the heap on a 512 MB plan", async () => {
