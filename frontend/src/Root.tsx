@@ -12,7 +12,8 @@ const loadApp = () => import("./App");
 const App = lazy(() => loadApp().then((m) => ({ default: m.App })));
 
 // The dashboard is fetched only when the browser is idle, after what Play needs has loaded,
-// so it never competes with the story chunk or runs a long task during the story.
+// so it does not compete with the story chunk. A Play pressed while the download is already
+// running can still meet the App chunk's evaluation during the story.
 function prefetchWhenIdle(): () => void {
   const fetchApp = () => {
     loadApp().catch(() => undefined);

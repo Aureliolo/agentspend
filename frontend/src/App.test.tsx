@@ -290,6 +290,51 @@ describe("supplier tool and the activity feed", () => {
     expect(submit).toBeDisabled();
   });
 
+  it("keeps a freeze refusal when the co-sign box is ticked beside the co-sign reason", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "150");
+    const submit = screen.getByRole("button", { name: "Submit as the agent" });
+    await user.click(submit);
+    await screen.findAllByText(/owner has frozen the account/);
+    expect(submit).toBeDisabled();
+    await user.click(screen.getByLabelText(/Also sign as the owner/));
+    expect(
+      screen.getAllByText(/owner has frozen the account/).length,
+    ).toBeGreaterThan(0);
+    expect(submit).toBeDisabled();
+    expect(submit).not.toHaveClass("primary");
+  });
+
+  it("does not call a new invoice refused because an earlier one was", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "50");
+    const submit = screen.getByRole("button", { name: "Submit as the agent" });
+    await user.click(submit);
+    await screen.findAllByText(/owner has frozen the account/);
+    const amount = screen.getByLabelText(/^Amount/);
+    await user.clear(amount);
+    await user.type(amount, "60");
+    await user.click(screen.getByRole("button", { name: "Sign invoice" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Check against the account" }),
+    );
+    expect(await screen.findByText("Would be refused")).toBeInTheDocument();
+    expect(screen.queryByText("Refused")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Submit as the agent" }),
+    ).toBeEnabled();
+  });
+
   it("keeps the submit button off when a check follows a refused submission", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);

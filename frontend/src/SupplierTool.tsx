@@ -139,6 +139,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     setSigned(undefined);
     setPaid(undefined);
     setVerdict(undefined);
+    setSubmitted(false);
     setError(undefined);
     setKeyNote(note);
   };
@@ -148,6 +149,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     // A failed sign must leave nothing to submit that the form no longer shows.
     setSigned(undefined);
     setVerdict(undefined);
+    setSubmitted(false);
     setPaid(undefined);
     if (!pair) {
       setError(
@@ -321,6 +323,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     keys.set(key, true);
     setPaid(undefined);
     setVerdict(undefined);
+    setSubmitted(false);
     setError(undefined);
     const last =
       state?.suppliers.find((t) => t.supplier === key.publicKey)?.lastNonce ??
@@ -681,12 +684,14 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                   checked={cosign}
                   onChange={(e) => {
                     setCosign(e.target.checked);
-                    // Only a verdict the owner's signature can change is dropped, not a freeze or cap refusal.
+                    // Only a verdict the owner's signature can change is dropped: a freeze or cap reason beside the co-sign one keeps it.
                     setVerdict((v) =>
                       v &&
                       !v.ok &&
-                      !v.perInvoice.some((p) =>
-                        p.reasons.includes("needs-owner-cosign"),
+                      !v.perInvoice.every(
+                        (p) =>
+                          p.reasons.length > 0 &&
+                          p.reasons.every((r) => r === "needs-owner-cosign"),
                       )
                         ? v
                         : undefined,
