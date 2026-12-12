@@ -43,6 +43,8 @@ export interface Backend {
   readOnly?: boolean;
   /** When the snapshot of a read-only view was read from the chain, as an ISO time. */
   readAt?: string;
+  /** When a demo backend was made, so rows older than it are its starting history. */
+  createdAt?: number;
   /** A ready account for demo mode. */
   seed?: AccountRef;
   open: (

@@ -82,9 +82,9 @@ The first `just build` takes about 12 minutes and the first `just test` about 8 
 
 ### Try the dashboard
 
-Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. Then try three steps. In **Supplier tool**, press **Use demo supplier Northwind Cloud**, enter an amount and what it is for, and sign an invoice. Submit it as the agent and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**. **Agent activity** shows the refusal.
+Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. The first screen has a scripted story. Press **Play the story** and an AI agent receives nine bills, one after another. It pays the honest one and is refused the replay, the stranger, the bill over the limit, the large bill that needs the owner's co-signature and the bill sent while the account is frozen, with the reason each time. Press **Open the full dashboard** to see the same account and its history, where **Recent activity** shows the refusals first. The **Try the agent** tab lets you sign an invoice yourself or press one of four ready-made attacks.
 
-The **View the live preprod account (read-only)** button in the banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Locally, `just frontend` first saves a copy of that account, read through Koios, when no key is set. If that read fails, for example offline, it says so, deletes any older copy and runs without the button.
+The **View the real preprod account (read-only snapshot)** button on the first screen and in the banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Locally, `just frontend` first saves a copy of that account, read through Koios, when no key is set. If that read fails, for example offline, it says so, deletes any older copy and runs without the button.
 
 Demo mode signs real invoices and checks them with the off-chain package's rules on a simulated chain in the browser. The compiled validators do not run there. It needs no wallet and no key.
 

@@ -8,8 +8,14 @@ import {
   type SignedInvoice,
 } from "agentspend-off-chain";
 import { deserializeAddress } from "@meshsdk/core";
-import { useState, type ChangeEvent, type SubmitEvent } from "react";
-import { DEMO_PAYEE, DEMO_SUPPLIERS } from "./lib/fake";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type SubmitEvent,
+} from "react";
+import { DEMO_PAYEE, DEMO_SUPPLIERS, demoInvoice } from "./lib/fake";
 import {
   formatAmount,
   formatTime,
@@ -25,6 +31,9 @@ import { message, useKept, useSession } from "./session";
 import { Card, Field, SupplierLimits } from "./ui";
 
 const WEEK_MS = 7 * 86_400_000;
+
+// A module-level clock read, so the render-purity lint sees an event handler's time, not render's.
+const stamp = (): number => Date.now();
 
 function isAddress(text: string): boolean {
   // Stake and other non-payment addresses also deserialize but cannot receive outputs.
@@ -66,6 +75,15 @@ function localInput(ms: number): string {
   const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000);
   return d.toISOString().slice(0, 16);
 }
+
+export type Scenario = "valid" | "over" | "again" | "stranger";
+
+const SCENARIOS: [Scenario, string][] = [
+  ["valid", "Valid invoice, 50 ADA"],
+  ["over", "Over the cap, 700 ADA"],
+  ["again", "Same invoice twice"],
+  ["stranger", "Unknown supplier"],
+];
 
 export function SupplierTool({ keys }: { keys: KeyHolder }) {
   const { backend, account, ref, state, recordRefusal, actOn, busy, notice } =
@@ -130,7 +148,11 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     setVerdict(undefined);
     setPaid(undefined);
     if (!pair) {
-      setError("Generate a key first");
+      setError(
+        backend.mode === "demo"
+          ? "Pick a demo supplier or generate a key first."
+          : "Generate a key first.",
+      );
       return;
     }
     const unit = parseAsset(f.asset);
@@ -196,10 +218,11 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
   /** A check only looks. Submitting is what the agent does, so only that logs a refusal. */
   const test = async (
     submitting: boolean,
+    inv: SignedInvoice | undefined = signed,
   ): Promise<CheckResult | undefined> => {
-    if (!signed || !account) return undefined;
+    if (!inv || !account) return undefined;
     try {
-      const checked = await account.check([signed]);
+      const checked = await account.check([inv]);
       // The owner's signature answers the co-sign rule, as in the fake account's pay.
       // Above the per-invoice cap it cannot help, so that hint would mislead.
       const result: CheckResult = {
@@ -219,12 +242,12 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
       const refused = result.perInvoice[0];
       if (submitting && refused && !refused.ok) {
         recordRefusal({
-          id: `demo-${Date.now().toString()}`,
-          time: Date.now(),
-          supplier: signed.invoice.supplier,
-          nonce: signed.invoice.nonce,
-          amount: signed.invoice.amount,
-          unit: invoiceUnit(signed.invoice),
+          id: `demo-${stamp().toString()}`,
+          time: stamp(),
+          supplier: inv.invoice.supplier,
+          nonce: inv.invoice.nonce,
+          amount: inv.invoice.amount,
+          unit: invoiceUnit(inv.invoice),
           reasons: refused.reasons,
         });
       }
@@ -273,192 +296,332 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
   const terms = state?.suppliers.find((s) => s.supplier === pair?.publicKey);
   const known = terms !== undefined;
 
-  const pay = () => {
-    if (!signed) return;
+  const pay = async (inv: SignedInvoice | undefined = signed) => {
+    if (!inv) return;
     setPaid(undefined);
-    void test(true).then(async (r) => {
+    await test(true, inv).then(async (r) => {
       if (!r?.ok) return;
       const ok = await actOn("Pay invoice", (wallet, acc) =>
-        acc.pay([signed], wallet, cosign ? wallet : undefined),
+        acc.pay([inv], wallet, cosign ? wallet : undefined),
       );
       if (ok) {
         setVerdict(undefined);
         setPaid(
-          `Paid ${formatAmount(invoiceUnit(signed.invoice), signed.invoice.amount)} to ${supplierLabel(state?.suppliers, signed.invoice.supplier)}, invoice #${signed.invoice.nonce.toString()}. See it under Payments and Agent activity.`,
+          `Paid ${formatAmount(invoiceUnit(inv.invoice), inv.invoice.amount)} to ${supplierLabel(state?.suppliers, inv.invoice.supplier)}, invoice #${inv.invoice.nonce.toString()}. See it under Payments and Agent activity.`,
         );
       }
     });
   };
 
+  const scenario = async (kind: Scenario) => {
+    const [northwind] = DEMO_SUPPLIERS;
+    const key = kind === "stranger" ? newSupplierKey() : northwind;
+    if (!key || !ref) return;
+    keys.set(key, true);
+    setPaid(undefined);
+    setVerdict(undefined);
+    setError(undefined);
+    const last =
+      state?.suppliers.find((t) => t.supplier === key.publicKey)?.lastNonce ??
+      0n;
+    const bill = (nonce: bigint, ada: bigint) =>
+      demoInvoice(ref, key, nonce, ada);
+    // A replay needs an earlier paid invoice to repeat, so a fresh account pays one first.
+    if (kind === "again" && last === 0n) {
+      const first = bill(1n, 50n);
+      setSigned(first);
+      await pay(first);
+    }
+    const inv =
+      kind === "again"
+        ? bill(last === 0n ? 1n : last, 50n)
+        : bill(last + 1n, kind === "over" ? 700n : 50n);
+    setSigned(inv);
+    await pay(inv);
+  };
+
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    result.current?.scrollIntoView({ block: "center" });
+    result.current?.focus();
+  }, [verdict, paid]);
+
   return (
     <div className="stack">
-      <Card title="Your signing key">
-        <p className="muted">
-          The key is held in memory only and is gone when you close or reload
-          this page. Download it to keep it, and give the public key to the
-          business so it can approve you.
-        </p>
-        {pair ? (
-          <dl className="facts">
-            <dt>Public key</dt>
-            <dd className="mono wrap">{pair.publicKey}</dd>
-          </dl>
-        ) : null}
-        <div className="row">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              replaceKey(
-                newSupplierKey,
-                false,
-                "Made a new key. Download it to keep it.",
-              );
-            }}
-          >
-            {pair ? "Generate a new key" : "Generate a key"}
-          </button>
-          {pair ? (
-            <a
-              className="btn"
-              download="agentspend-supplier-key.json"
-              href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(pair, null, 2))}`}
-              onClick={() => {
-                keys.set(pair, true);
-              }}
-            >
-              Download key file
-            </a>
-          ) : null}
-          <label className="btn">
-            Load a key file
-            <input
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              onChange={loadFile}
-            />
-          </label>
-          {backend.mode === "demo"
-            ? DEMO_SUPPLIERS.map((s) => (
-                <button
-                  key={s.name}
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    replaceKey(
-                      () => s,
-                      true,
-                      `Using demo supplier ${s.name}.`,
-                      false,
-                    );
-                  }}
-                >
-                  Use demo supplier {s.name}
-                </button>
-              ))
-            : null}
-        </div>
-        {keyNote ? (
-          <p role="status" className="muted">
-            {keyNote}
-          </p>
-        ) : null}
-        {terms ? <SupplierLimits terms={terms} /> : null}
-        {pair && state && !known ? (
+      {backend.mode === "demo" ? (
+        <Card title="Try the agent">
           <p className="muted">
-            This key is not on the account's approved list yet.
+            One press signs an invoice as a demo supplier and has the agent try
+            to pay it. The account answers below.
           </p>
-        ) : null}
-      </Card>
-
-      <Card title="Write an invoice">
-        <form className="form" onSubmit={sign}>
-          <div className="grid">
-            <Field label="Account id" wide>
-              <input
-                className="mono"
-                value={f.account}
-                onChange={set("account")}
-              />
-            </Field>
-            <Field label="Pay to (address)" wide>
-              <input className="mono" value={f.payee} onChange={set("payee")} />
-            </Field>
-            <Field
-              label="Amount"
-              hint={
-                f.asset.trim() === "" ? "In ADA" : "In the asset’s own units"
-              }
-            >
-              <input
-                inputMode="decimal"
-                value={f.amount}
-                onChange={set("amount")}
-              />
-            </Field>
-            <Field
-              label="Asset"
-              hint="Leave blank for ADA, or write policy.assetNameHex."
-            >
-              <input className="mono" value={f.asset} onChange={set("asset")} />
-            </Field>
-            <Field
-              label="Invoice number"
-              hint="Must be higher than your last paid number."
-            >
-              <input
-                inputMode="numeric"
-                value={f.nonce}
-                onChange={set("nonce")}
-              />
-            </Field>
-            <Field label="Payable until">
-              <input
-                type="datetime-local"
-                value={f.due}
-                onChange={set("due")}
-              />
-            </Field>
-            <Field
-              label="What it is for"
-              hint="Only its hash goes into the invoice."
-            >
-              <input value={f.description} onChange={set("description")} />
-            </Field>
+          <div className="row">
+            {SCENARIOS.map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                className={kind === "valid" ? "btn primary" : "btn"}
+                disabled={busy}
+                onClick={() => void scenario(kind)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          {error ? (
-            <p role="alert" className="error">
-              {error}
+        </Card>
+      ) : null}
+      {backend.mode === "demo" ? (
+        <>
+          {paid !== undefined ? (
+            <div
+              role="status"
+              className="verdict ok"
+              ref={result}
+              tabIndex={-1}
+            >
+              <p className="verdict-title">Paid</p>
+              {paid}
+            </div>
+          ) : null}
+          {paid !== undefined && signed ? (
+            <p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void test(true)}
+              >
+                Submit the same invoice again (an attack)
+              </button>
             </p>
           ) : null}
-          <button className="btn primary" type="submit">
-            Sign invoice
-          </button>
-        </form>
-      </Card>
+          {verdict ? (
+            <div
+              role="status"
+              className={verdict.ok ? "verdict ok" : "verdict no"}
+              ref={result}
+              tabIndex={-1}
+            >
+              <p className="verdict-title">
+                {verdict.ok
+                  ? "Accepted"
+                  : submitted
+                    ? "Refused"
+                    : "Would be refused"}
+              </p>
+              {verdict.ok ? (
+                "The account would accept this invoice."
+              ) : (
+                <>
+                  <p>
+                    The account {submitted ? "refused" : "would refuse"} this
+                    invoice:
+                  </p>
+                  <ul>
+                    {verdict.perInvoice
+                      .flatMap((p) => p.reasons)
+                      .map((r) => (
+                        <li key={r}>{REASON_TEXT[r]}</li>
+                      ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      <details className="advanced" open={backend.mode !== "demo" || undefined}>
+        {backend.mode === "demo" ? (
+          <summary>Advanced: sign by hand</summary>
+        ) : null}
+        <Card title="Your signing key">
+          <p className="muted">
+            The key is held in memory only and is gone when you close or reload
+            this page. Download it to keep it, and give the public key to the
+            business so it can approve you.
+          </p>
+          {pair ? (
+            <dl className="facts">
+              <dt>Public key</dt>
+              <dd className="mono wrap">{pair.publicKey}</dd>
+            </dl>
+          ) : null}
+          <div className="row">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                replaceKey(
+                  newSupplierKey,
+                  false,
+                  "Made a new key. Download it to keep it.",
+                );
+              }}
+            >
+              {pair ? "Generate a new key" : "Generate a key"}
+            </button>
+            {pair ? (
+              <a
+                className="btn"
+                download="agentspend-supplier-key.json"
+                href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(pair, null, 2))}`}
+                onClick={() => {
+                  keys.set(pair, true);
+                }}
+              >
+                Download key file
+              </a>
+            ) : null}
+            <label className="btn">
+              Load a key file
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={loadFile}
+              />
+            </label>
+            {backend.mode === "demo"
+              ? DEMO_SUPPLIERS.map((s) => (
+                  <button
+                    key={s.name}
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      replaceKey(
+                        () => s,
+                        true,
+                        `Using demo supplier ${s.name}.`,
+                        false,
+                      );
+                    }}
+                  >
+                    Use demo supplier {s.name}
+                  </button>
+                ))
+              : null}
+          </div>
+          {keyNote ? (
+            <p role="status" className="muted">
+              {keyNote}
+            </p>
+          ) : null}
+          {terms ? <SupplierLimits terms={terms} /> : null}
+          {pair && state && !known ? (
+            <p className="muted">
+              This key is not on the account's approved list yet.
+            </p>
+          ) : null}
+        </Card>
+
+        <Card title="Write an invoice">
+          <form className="form" onSubmit={sign}>
+            <div className="grid">
+              <Field label="Account id" wide>
+                <input
+                  className="mono"
+                  value={f.account}
+                  onChange={set("account")}
+                />
+              </Field>
+              <Field label="Pay to (address)" wide>
+                <input
+                  className="mono"
+                  value={f.payee}
+                  onChange={set("payee")}
+                />
+              </Field>
+              <Field
+                label="Amount"
+                hint={
+                  f.asset.trim() === "" ? "In ADA" : "In the asset’s own units"
+                }
+              >
+                <input
+                  inputMode="decimal"
+                  value={f.amount}
+                  onChange={set("amount")}
+                />
+              </Field>
+              <Field
+                label="Asset"
+                hint="Leave blank for ADA, or write policy.assetNameHex."
+              >
+                <input
+                  className="mono"
+                  value={f.asset}
+                  onChange={set("asset")}
+                />
+              </Field>
+              <Field
+                label="Invoice number"
+                hint="Must be higher than your last paid number."
+              >
+                <input
+                  inputMode="numeric"
+                  value={f.nonce}
+                  onChange={set("nonce")}
+                />
+              </Field>
+              <Field label="Payable until">
+                <input
+                  type="datetime-local"
+                  value={f.due}
+                  onChange={set("due")}
+                />
+              </Field>
+              <Field
+                label="What it is for"
+                hint="Only its hash goes into the invoice."
+              >
+                <input value={f.description} onChange={set("description")} />
+              </Field>
+            </div>
+            {error ? (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            ) : null}
+            <button className="btn primary" type="submit">
+              Sign invoice
+            </button>
+          </form>
+        </Card>
+      </details>
 
       {signed ? (
         <Card title="Signed invoice">
-          <p className="muted">
-            From {shortHex(signed.invoice.supplier, 6)}. Send this to the agent.
-            {backend.mode === "demo" ? " This is a demo invoice." : ""}
-          </p>
-          <p>
-            Pays{" "}
-            <strong>
+          <article className="invoice-doc" aria-label="Invoice">
+            <p className="eyebrow">
+              Invoice #{signed.invoice.nonce.toString()}
+              {backend.mode === "demo" ? " (demo)" : ""}
+            </p>
+            <p className="doc-amount">
               {formatAmount(invoiceUnit(signed.invoice), signed.invoice.amount)}
-            </strong>{" "}
-            as invoice #{signed.invoice.nonce.toString()}, payable until{" "}
-            {formatTime(signed.invoice.due)}.
-          </p>
-          <textarea
-            className="mono"
-            readOnly
-            rows={12}
-            value={json}
-            aria-label="Signed invoice JSON"
-          />
+            </p>
+            <dl className="facts">
+              <dt>From</dt>
+              <dd>
+                {supplierLabel(state?.suppliers, signed.invoice.supplier)}
+              </dd>
+              <dt>Payable until</dt>
+              <dd>{formatTime(signed.invoice.due)}</dd>
+              <dt>Pay to</dt>
+              <dd className="mono">{shortHex(signed.invoice.payee, 14)}</dd>
+            </dl>
+            <p className="muted">
+              Signed with key {shortHex(signed.invoice.supplier, 6)}.
+              {backend.mode === "demo" ? "" : " Send this to the agent."}
+            </p>
+          </article>
+          <details>
+            <summary>Show raw invoice</summary>
+            <textarea
+              className="mono"
+              readOnly
+              rows={12}
+              value={json}
+              aria-label="Signed invoice JSON"
+            />
+          </details>
           <div className="row">
             <button
               type="button"
@@ -478,7 +641,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
         </Card>
       ) : null}
 
-      {account ? (
+      {account && (backend.mode !== "demo" || signed) ? (
         <Card
           title={
             backend.mode === "demo"
@@ -503,7 +666,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                 type="button"
                 className="btn primary"
                 disabled={busy || !signed || paid !== undefined}
-                onClick={pay}
+                onClick={() => void pay()}
               >
                 Submit as the agent
               </button>
@@ -521,46 +684,65 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
               </label>
             ) : null}
           </div>
-          {paid !== undefined ? (
-            <div role="status" className="verdict ok">
-              {paid}
-            </div>
-          ) : null}
-          {paid !== undefined && signed ? (
-            <p>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void test(true)}
-              >
-                Submit the same invoice again (an attack)
-              </button>
-            </p>
-          ) : null}
-          {verdict ? (
-            <div
-              role="status"
-              className={verdict.ok ? "verdict ok" : "verdict no"}
-            >
-              {verdict.ok ? (
-                "The account would accept this invoice."
-              ) : (
-                <>
-                  <p>
-                    The account {submitted ? "refused" : "would refuse"} this
-                    invoice:
+          {backend.mode === "demo" ? null : (
+            <>
+              {paid !== undefined ? (
+                <div
+                  role="status"
+                  className="verdict ok"
+                  ref={result}
+                  tabIndex={-1}
+                >
+                  <p className="verdict-title">Paid</p>
+                  {paid}
+                </div>
+              ) : null}
+              {paid !== undefined && signed ? (
+                <p>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void test(true)}
+                  >
+                    Submit the same invoice again (an attack)
+                  </button>
+                </p>
+              ) : null}
+              {verdict ? (
+                <div
+                  role="status"
+                  className={verdict.ok ? "verdict ok" : "verdict no"}
+                  ref={result}
+                  tabIndex={-1}
+                >
+                  <p className="verdict-title">
+                    {verdict.ok
+                      ? "Accepted"
+                      : submitted
+                        ? "Refused"
+                        : "Would be refused"}
                   </p>
-                  <ul>
-                    {verdict.perInvoice
-                      .flatMap((p) => p.reasons)
-                      .map((r) => (
-                        <li key={r}>{REASON_TEXT[r]}</li>
-                      ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          ) : null}
+                  {verdict.ok ? (
+                    "The account would accept this invoice."
+                  ) : (
+                    <>
+                      <p>
+                        The account {submitted ? "refused" : "would refuse"}{" "}
+                        this invoice:
+                      </p>
+                      <ul>
+                        {verdict.perInvoice
+                          .flatMap((p) => p.reasons)
+                          .map((r) => (
+                            <li key={r}>{REASON_TEXT[r]}</li>
+                          ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </>
+          )}
           {notice?.kind === "error" ? (
             <p role="alert" className="error">
               {notice.text}

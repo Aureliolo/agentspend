@@ -11,7 +11,9 @@ import {
   type SupplierSetup,
   type SupplierTerms,
   newSupplierKey,
+  signInvoice,
 } from "agentspend-off-chain";
+import type { Attempt } from "./attempts";
 import {
   DEMO_NETWORK,
   type Account,
@@ -20,6 +22,7 @@ import {
 } from "./backend";
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const ADA = 1_000_000n;
 const SCRIPTS = ["wallet", "mandate", "periodLimit", "feeCap", "assetAllow"];
 
@@ -51,8 +54,18 @@ export class FakeAccount implements Account {
     private spentIndex: number,
     payments: Payment[] = [],
     private readonly clock: () => number = Date.now,
+    private readonly refusals: Attempt[] = [],
   ) {
     this.payments = payments;
+  }
+
+  attempts(): Promise<Attempt[]> {
+    return Promise.resolve([...this.refusals]);
+  }
+
+  /** Keeps a refused attempt, so every view of this account tells the same history. */
+  refuse(attempt: Attempt): void {
+    this.refusals.unshift(attempt);
   }
 
   private view(at: number): AccountState {
@@ -322,12 +335,62 @@ function seedAccount(): { ref: AccountRef; account: FakeAccount } {
     paid(northwind?.publicKey ?? "", 2n, ada(50), 1 / 3),
     paid(atlas?.publicKey ?? "", 1n, ada(90), 2 / 3),
   ];
-  return { ref, account: new FakeAccount(state, index, payments) };
+  const refused = (
+    supplier: Hex,
+    nonce: bigint,
+    amount: bigint,
+    portion: number,
+    reasons: Attempt["reasons"],
+  ): Attempt => ({
+    id: randomHash(),
+    time: index * DAY + Math.floor(elapsed * portion),
+    supplier,
+    nonce,
+    amount,
+    unit: "",
+    reasons,
+  });
+  const attempts = [
+    refused(atlas?.publicKey ?? "", 2n, ada(450), 1 / 2, [
+      "over-invoice-cap",
+      "needs-owner-cosign",
+    ]),
+    refused(atlas?.publicKey ?? "", 1n, ada(90), 3 / 4, ["replayed-nonce"]),
+    refused(randomHash(), 1n, ada(40), 5 / 6, ["unknown-supplier"]),
+  ];
+  return {
+    ref,
+    account: new FakeAccount(state, index, payments, Date.now, attempts),
+  };
+}
+
+/** A bill a demo supplier signs for the demo account, due in an hour. */
+export function demoInvoice(
+  ref: AccountRef,
+  key: { publicKey: string; secretKey: string },
+  nonce: bigint,
+  ada: bigint,
+): SignedInvoice {
+  return signInvoice(
+    {
+      account: ref.walletScriptHash + ref.walletTokenName,
+      supplier: key.publicKey,
+      nonce,
+      payee: DEMO_PAYEE,
+      policy: "",
+      asset: "",
+      amount: ada * ADA,
+      due: Date.now() + HOUR,
+      reference: "",
+    },
+    key.secretKey,
+  );
 }
 
 export function createFakeBackend(
   options: { seed: boolean } = { seed: true },
 ): Backend {
+  const createdAt = Date.now();
   const accounts = new Map<Hex, FakeAccount>();
   let seed: AccountRef | undefined;
   if (options.seed) {
@@ -337,6 +400,7 @@ export function createFakeBackend(
   }
   return {
     mode: "demo",
+    createdAt,
     ...(seed ? { seed } : {}),
     open: (params: OpenParams) => {
       const ref = demoRef(

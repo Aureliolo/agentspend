@@ -7,9 +7,18 @@ import { Root } from "./Root";
 vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: {}, connected: false }),
   CardanoWallet: () => <span>wallet connect</span>,
+  MeshProvider: ({ children }: { children: unknown }) => children,
 }));
 
-const offer = "View the live preprod account (read-only)";
+const loader = () => {
+  const backend = createFakeBackend();
+  return () => Promise.resolve(backend);
+};
+
+const offer = "View the real preprod account (read-only snapshot)";
+
+const openDashboard = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: "Open the full dashboard" }));
 
 async function stubSnapshot() {
   const body = await snapshotFixture();
@@ -32,12 +41,9 @@ describe("the entry point's choice", () => {
     const user = userEvent.setup();
     const fetchMock = await stubSnapshot();
     render(
-      <Root
-        first={createFakeBackend()}
-        keyed={false}
-        snapshotUrl="/live-snapshot.json"
-      />,
+      <Root load={loader()} keyed={false} snapshotUrl="/live-snapshot.json" />,
     );
+    await openDashboard(user);
     await user.click(await screen.findByRole("button", { name: offer }));
     expect(await screen.findByText("Preprod, read-only")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/live-snapshot.json");
@@ -49,13 +55,7 @@ describe("the entry point's choice", () => {
 
   it("never fetches the snapshot or offers it when keys are set", async () => {
     const fetchMock = await stubSnapshot();
-    render(
-      <Root
-        first={createFakeBackend()}
-        keyed
-        snapshotUrl="/live-snapshot.json"
-      />,
-    );
+    render(<Root load={loader()} keyed snapshotUrl="/live-snapshot.json" />);
     await screen.findAllByText("Demo mode");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: offer })).toBeNull();

@@ -1,5 +1,4 @@
 import type {
-  CheckReason,
   Invoice,
   SignedInvoice,
   SupplierTerms,
@@ -7,12 +6,15 @@ import type {
 
 const LOVELACE = 1_000_000n;
 
-export function formatAda(lovelace: bigint): string {
-  const frac = (lovelace % LOVELACE)
+/** ADA with no trailing zeros. `places` rounds a figure that only needs to be read, not parsed back. */
+export function formatAda(lovelace: bigint, places = 6): string {
+  const unit = 10n ** BigInt(6 - places);
+  const rounded = ((lovelace + unit / 2n) / unit) * unit;
+  const frac = (rounded % LOVELACE)
     .toString()
     .padStart(6, "0")
     .replace(/0+$/, "");
-  const whole = (lovelace / LOVELACE).toLocaleString("en-US");
+  const whole = (rounded / LOVELACE).toLocaleString("en-US");
   return frac === "" ? whole : `${whole}.${frac}`;
 }
 
@@ -26,11 +28,9 @@ export function parseAda(text: string): bigint | undefined {
   return BigInt(m[1] ?? "0") * LOVELACE + BigInt((m[2] ?? "").padEnd(6, "0"));
 }
 
+/** One date format everywhere, in UTC, so a figure reads the same for every visitor. */
 export function formatTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
 export function shortHex(hex: string, keep = 8): string {
@@ -42,9 +42,13 @@ export function shortHex(hex: string, keep = 8): string {
 /** ADA is "lovelace" or the empty unit, which is how the library records an ADA payment. */
 const isAda = (unit: string): boolean => unit === "" || unit === "lovelace";
 
-export function formatAmount(unit: string, quantity: bigint): string {
+export function formatAmount(
+  unit: string,
+  quantity: bigint,
+  places = 6,
+): string {
   return isAda(unit)
-    ? `${formatAda(quantity)} ADA`
+    ? `${formatAda(quantity, places)} ADA`
     : `${quantity.toString()} ${shortHex(unit, 6)}`;
 }
 
@@ -83,25 +87,7 @@ export function signedInvoiceJson(s: SignedInvoice): string {
   );
 }
 
-export const REASON_TEXT: Record<CheckReason, string> = {
-  "unknown-supplier": "Supplier is not on the approved list",
-  "bad-signature": "Signature does not match the invoice",
-  "wrong-account": "Invoice is for another account",
-  "replayed-nonce": "Invoice number was already used",
-  expired: "Invoice is past its due time",
-  "over-invoice-cap": "Above the supplier cap per invoice",
-  "needs-owner-cosign": "Above the co-sign threshold, the owner must sign",
-  "invalid-amount": "The amount must be above zero",
-  "wrong-asset": "Not the asset this supplier is approved for",
-  "over-supplier-period-cap": "Would exceed this supplier's cap for the period",
-  "below-min-utxo":
-    "Too little ADA travels with this payment to be a valid output",
-  "wallet-below-min-utxo": "The account would be left with too little ADA",
-  "over-period-cap": "Would exceed the spending cap for this period",
-  "asset-not-allowed": "Asset is not on the allowed list",
-  frozen: "Account is frozen",
-  "insufficient-funds": "Not enough funds in the account",
-};
+export { REASON_TEXT } from "agentspend-off-chain";
 
 export function supplierLabel(
   suppliers: SupplierTerms[] | undefined,

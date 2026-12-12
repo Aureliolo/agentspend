@@ -18,6 +18,7 @@ import { fetchAttempts, type Attempt } from "./lib/attempts";
 import type { Account, Backend, Wallet } from "./lib/backend";
 
 const POLL_MS = 10_000;
+const NOTICE_MS = 6_000;
 
 export interface Notice {
   kind: "ok" | "error";
@@ -57,11 +58,13 @@ export interface Session {
   act: (
     label: string,
     fn: (wallet: Wallet) => Promise<unknown>,
+    done?: string,
   ) => Promise<boolean>;
   /** Like act, for actions on the loaded account. */
   actOn: (
     label: string,
     fn: (wallet: Wallet, account: Account) => Promise<unknown>,
+    done?: string,
   ) => Promise<boolean>;
 }
 
@@ -109,7 +112,7 @@ export function SessionProvider({
   const [state, setState] = useState<AccountState>();
   const [payments, setPayments] = useState<Payment[]>([]);
   const [logged, setLogged] = useState<Record<string, Attempt[]>>({});
-  const [startedAt] = useState(Date.now);
+  const [startedAt] = useState(() => backend.createdAt ?? Date.now());
   const [remote, setRemote] = useState<Attempt[]>([]);
   const [notice, setNotice] = useState<Notice>();
   const [failed, setFailed] = useState(false);
@@ -171,6 +174,17 @@ export function SessionProvider({
     };
   }, [account, attemptsUrl, tick, backend, names]);
 
+  // A success notice has done its job after a few seconds. Errors stay until acted on.
+  useEffect(() => {
+    if (notice?.kind !== "ok") return;
+    const id = setTimeout(() => {
+      setNotice(undefined);
+    }, NOTICE_MS);
+    return () => {
+      clearTimeout(id);
+    };
+  }, [notice]);
+
   const canSign = !backend.readOnly && (backend.mode === "demo" || connected);
   const signHint = canSign
     ? undefined
@@ -180,12 +194,12 @@ export function SessionProvider({
   const loadFailed = failed || (ref !== undefined && account === undefined);
 
   const act = useCallback<Session["act"]>(
-    async (label, fn) => {
+    async (label, fn, done) => {
       setBusy(true);
       setNotice(undefined);
       try {
         await fn(wallet);
-        setNotice({ kind: "ok", text: `${label}: done` });
+        setNotice({ kind: "ok", text: done ?? `${label}: done` });
         setTick((t) => t + 1);
         return true;
       } catch (e) {
@@ -244,11 +258,15 @@ export function SessionProvider({
   }, []);
 
   const actOn = useCallback<Session["actOn"]>(
-    (label, fn) =>
-      act(label, (w) => {
-        if (!account) throw new Error("No account is open");
-        return fn(w, account);
-      }),
+    (label, fn, done) =>
+      act(
+        label,
+        (w) => {
+          if (!account) throw new Error("No account is open");
+          return fn(w, account);
+        },
+        done,
+      ),
     [act, account],
   );
 

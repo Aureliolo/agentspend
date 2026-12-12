@@ -44,9 +44,7 @@ export function Payments() {
                   </td>
                   <td data-label="Receipt">
                     {backend.mode === "demo" ? (
-                      <span className="mono">
-                        {shortHex(p.txHash, 6)} (demo, no receipt)
-                      </span>
+                      <span>{shortHex(p.txHash, 6)} (demo, no receipt)</span>
                     ) : (
                       <a
                         href={explorerTx(p.txHash)}

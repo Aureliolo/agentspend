@@ -47,6 +47,18 @@ const READ_ONLY = "This view is read-only";
 export function createSnapshotBackend(snapshot: Snapshot): Backend {
   const refuse = () => Promise.reject(new Error(READ_ONLY));
   const seed = snapshot.state.ref;
+  // A chain holds only keys, so the snapshot's suppliers get a plain label.
+  const state: AccountState = {
+    ...snapshot.state,
+    suppliers: snapshot.state.suppliers.map((s, i) => ({
+      ...s,
+      name:
+        s.name ??
+        (snapshot.state.suppliers.length === 1
+          ? "Preprod supplier"
+          : `Preprod supplier ${(i + 1).toString()}`),
+    })),
+  };
   return {
     mode: "live",
     readOnly: true,
@@ -58,7 +70,7 @@ export function createSnapshotBackend(snapshot: Snapshot): Backend {
       if (ref.walletTokenName !== seed.walletTokenName)
         throw new Error("This view holds only the committed account");
       return {
-        state: () => Promise.resolve(snapshot.state),
+        state: () => Promise.resolve(state),
         history: () => Promise.resolve(snapshot.payments),
         attempts: () => Promise.resolve(snapshot.attempts ?? []),
         check: refuse,

@@ -16,6 +16,7 @@ import { snapshotFixture } from "./lib/snapshot-fixture";
 vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: {}, connected: false }),
   CardanoWallet: () => <span>wallet connect</span>,
+  MeshProvider: ({ children }: { children: unknown }) => children,
 }));
 
 beforeEach(() => {
@@ -161,7 +162,9 @@ describe("the snapshot read-only view", () => {
     render(<App backend={createSnapshotBackend(snapshot)} />);
 
     expect(await screen.findByText("Preprod, read-only")).toBeInTheDocument();
-    expect(screen.getByText(/as read from preprod at/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Snapshot of the real preprod account, read at/),
+    ).toBeInTheDocument();
     expect(screen.queryByText("wallet connect")).toBeNull();
     expect(
       screen.queryByRole("link", { name: "Download account file" }),
@@ -197,7 +200,7 @@ describe("the snapshot read-only view", () => {
     await screen.findByText("Active");
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
     expect(
-      await screen.findByText(/Signature does not match the invoice/),
+      await screen.findByText(/signature does not match the invoice/),
     ).toBeInTheDocument();
     expect(screen.getByText("Refused")).toBeInTheDocument();
     expect(screen.getByText(/The chain records no reason/)).toBeInTheDocument();
@@ -261,7 +264,7 @@ describe("the snapshot read-only view", () => {
     render(<Host />);
     await user.click(
       await screen.findByRole("button", {
-        name: "View the live preprod account (read-only)",
+        name: "View the real preprod account (read-only snapshot)",
       }),
     );
     await user.click(
@@ -294,13 +297,13 @@ describe("the snapshot read-only view", () => {
     await screen.findByText("5,000 ADA");
     await user.click(
       await screen.findByRole("button", {
-        name: "View the live preprod account (read-only)",
+        name: "View the real preprod account (read-only snapshot)",
       }),
     );
     expect(await screen.findByText("12,345 ADA")).toBeInTheDocument();
     expect(screen.queryByText("5,000 ADA")).toBeNull();
     expect(screen.queryByRole("button", { name: "Freeze account" })).toBeNull();
-    expect(screen.queryByText("Switch account")).not.toBeNull();
+    expect(screen.queryByText("Switch account")).toBeNull();
   });
 
   it("keeps its own store key apart from an account adopted in live mode", async () => {

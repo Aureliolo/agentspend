@@ -7,6 +7,7 @@ import { createFakeBackend } from "./lib/fake";
 vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: {}, connected: false }),
   CardanoWallet: () => null,
+  MeshProvider: ({ children }: { children: unknown }) => children,
 }));
 
 beforeEach(() => {
@@ -23,7 +24,7 @@ function stored(): string {
 }
 
 async function generate(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+  await user.click(screen.getByRole("button", { name: "Try the agent" }));
   await user.click(screen.getByRole("button", { name: "Generate a key" }));
   return screen.getByText(/^Public key$/).nextElementSibling?.textContent ?? "";
 }
@@ -44,7 +45,7 @@ describe("the supplier secret key", () => {
     await screen.findByText("Active");
     const pub = await generate(user);
     await user.click(screen.getByRole("button", { name: "Account" }));
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     expect(screen.getByText(pub)).toBeInTheDocument();
 
     const link = screen.getByRole("link", { name: "Download key file" });
@@ -98,7 +99,7 @@ describe("the demo's attack hint and the supplier's limits", () => {
     expect(
       await screen.findByText(/sign more than 600 ADA, its cap per invoice/),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
     );
@@ -118,7 +119,7 @@ describe("demo mode is unmistakable", () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
     await screen.findByText("Active");
-    for (const tab of ["Payments", "Agent activity", "Supplier tool"]) {
+    for (const tab of ["Payments", "Agent activity", "Try the agent"]) {
       await user.click(screen.getByRole("button", { name: tab }));
       expect(screen.getByRole("note")).toHaveTextContent(/demo/i);
     }
@@ -147,7 +148,7 @@ describe("demo mode is unmistakable", () => {
     expect(document.body.textContent).not.toMatch(/the chain/i);
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
     expect(document.body.textContent).not.toMatch(/the chain/i);
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
     );

@@ -5,3 +5,6 @@ const nodeProto = Object.getPrototypeOf(Buffer.prototype) as {
   constructor: Uint8ArrayConstructor;
 };
 Object.assign(globalThis, { Uint8Array: nodeProto.constructor });
+
+// jsdom does not implement scrolling.
+Element.prototype.scrollIntoView = vi.fn();

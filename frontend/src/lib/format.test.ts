@@ -1,4 +1,4 @@
-import { formatAda, invoiceUnit, parseAda } from "./format";
+import { formatAda, formatTime, invoiceUnit, parseAda } from "./format";
 
 describe("ADA amounts", () => {
   it("reads whole and decimal ADA as lovelace", () => {
@@ -21,4 +21,18 @@ describe("ADA amounts", () => {
 it("names ADA invoices lovelace and token invoices policy plus name", () => {
   expect(invoiceUnit({ policy: "", asset: "" })).toBe("lovelace");
   expect(invoiceUnit({ policy: "aa", asset: "bb" })).toBe("aabb");
+});
+
+describe("figures read at a glance", () => {
+  it("rounds to the places asked for and keeps the exact form by default", () => {
+    expect(formatAda(9_999_994_000n, 2)).toBe("9,999.99");
+    expect(formatAda(1_999_999n, 2)).toBe("2");
+    expect(formatAda(9_999_994_000n)).toBe("9,999.994");
+  });
+
+  it("writes every time in UTC with its zone", () => {
+    expect(formatTime(Date.UTC(2026, 11, 12, 9, 5))).toBe(
+      "2026-12-12 09:05 UTC",
+    );
+  });
 });
