@@ -23,12 +23,16 @@ export interface PublicOptions {
   token: string;
   /** Opens one fresh simulated account. */
   open: () => Promise<SimSession>;
+  /** False while the chain is still booting: /healthz says "starting" and a new session gets 503. Defaults to ready. */
+  ready?: () => boolean;
   /** A built static site served at /. */
   staticDir?: string;
   maxSessions?: number;
   idleMs?: number;
-  /** Fewest ms between two new sessions, for the whole server. */
+  /** Fewest ms between two new sessions, for the whole server. An open that arrives sooner waits its turn. */
   minOpenGapMs?: number;
+  /** Longest an open may wait for its turn before it gets 429. */
+  maxOpenWaitMs?: number;
   /** Fewest ms between two new sessions of one client. */
   clientGapMs?: number;
   /** A session with a tool call within this many ms is never evicted to make room. A ping or a list does not count. */
@@ -71,12 +75,12 @@ const FOOTER = '<footer style="padding:1rem;text-align:center;font:14px system-u
 
 const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
 
-function connectPage(token: string, host: string): string {
+function connectPage(token: string, host: string, ready: boolean): string {
   const local = /^(127\.0\.0\.1|localhost)(:|$)/.test(host);
   const url = `${local ? "http" : "https"}://${host}/mcp`;
   const header = `Authorization: Bearer ${token}`;
   const cmd = `claude mcp add --transport http agentspend ${url} --header "${header}"`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect an agent</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem"><h1>Connect an agent</h1><p>Any MCP client that takes a remote Streamable HTTP server can use this demo. Each session gets its own simulated account.</p><pre>URL:    ${escapeHtml(url)}
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect an agent</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem"><h1>Connect an agent</h1>${ready ? "" : "<p><strong>The demo chain is starting. Try again in a few seconds.</strong></p>"}<p>Any MCP client that takes a remote Streamable HTTP server can use this demo. Each session gets its own simulated account.</p><pre>URL:    ${escapeHtml(url)}
 Header: ${escapeHtml(header)}</pre><p>Claude Code:</p><pre style="white-space:pre-wrap">${escapeHtml(cmd)}</pre><p><a href="/">Back to the dashboard</a></p></body></html>`;
 }
 
@@ -116,7 +120,9 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   const now = o.now ?? Date.now;
   const maxSessions = o.maxSessions ?? 20;
   const idleMs = o.idleMs ?? 15 * 60_000;
-  const minOpenGapMs = o.minOpenGapMs ?? 1000;
+  const minOpenGapMs = o.minOpenGapMs ?? 300;
+  const isReady = o.ready ?? (() => true);
+  const maxOpenWaitMs = o.maxOpenWaitMs ?? 5000;
   const clientGapMs = o.clientGapMs ?? 3000;
   const protectMs = o.protectMs ?? 2 * 60_000;
   const maxPerClient = o.maxPerClient ?? 3;
@@ -156,9 +162,11 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
     for (const [c, at] of [...lastOpenBy]) if (now() - at >= clientGapMs) lastOpenBy.delete(c);
   };
   // Synchronous from the check to the reservation, so parallel initialisations cannot pass the cap together.
-  const admit = (client: string): void => {
+  // Returns how long this open waits for its turn in the server-wide spacing.
+  const admit = (client: string): number => {
     const t = now();
-    if (t - lastOpen < minOpenGapMs) throw new Refusal(429, Math.ceil(minOpenGapMs / 1000));
+    const turn = Math.max(t, lastOpen + minOpenGapMs);
+    if (turn - t > maxOpenWaitMs) throw new Refusal(429, Math.ceil(minOpenGapMs / 1000));
     const sinceClient = t - (lastOpenBy.get(client) ?? -Infinity);
     if (sinceClient < clientGapMs) throw new Refusal(429, Math.ceil((clientGapMs - sinceClient) / 1000));
     // Every refusal comes before any drop, so a refused open costs nobody a session.
@@ -172,15 +180,17 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
       : [];
     if (victims.length < needed) throw new Refusal(503, 30);
     for (const [id] of [...ownDrops, ...victims]) void drop(id);
-    lastOpen = t;
+    lastOpen = turn;
     lastOpenBy.set(client, t);
     opening += 1;
     openingBy.set(client, (openingBy.get(client) ?? 0) + 1);
+    return turn - t;
   };
 
   /** The slot stays reserved until `done`, which runs once the session is registered or the request failed. */
   async function open(client: string): Promise<{ transport: StreamableHTTPServerTransport; done(): void }> {
-    admit(client);
+    if (!isReady()) throw new Refusal(503, 5);
+    const wait = admit(client);
     let sim: SimSession | undefined;
     let released = false;
     const release = (): void => {
@@ -191,6 +201,7 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
       released = true;
     };
     try {
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       sim = await o.open();
       const opened = sim;
       const server = createMcpServer(opened.service);
@@ -228,9 +239,9 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
         const path = req.url?.split("?")[0];
         if (path !== "/mcp") {
           if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(404).end();
-          if (path === "/healthz") return void res.writeHead(200, { "content-type": "text/plain" }).end(req.method === "HEAD" ? undefined : "ok");
+          if (path === "/healthz") return void res.writeHead(200, { "content-type": "text/plain" }).end(req.method === "HEAD" ? undefined : isReady() ? "ready" : "starting");
           if (path === "/connect") {
-            const html = connectPage(o.token, o.allowedHost);
+            const html = connectPage(o.token, o.allowedHost, isReady());
             res.writeHead(200, { "content-type": TYPES[".html"], "cache-control": "no-store" }).end(req.method === "HEAD" ? undefined : html);
             return;
           }

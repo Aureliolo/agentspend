@@ -7,3 +7,5 @@ export class ConfigError extends Error {
     super(message);
   }
 }
+
+export const SIM_BASE = "Simulated chain: the ledger lives in memory and no chain is contacted. The scripts are the real compiled validators. ";
