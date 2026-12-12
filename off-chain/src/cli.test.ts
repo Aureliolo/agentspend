@@ -10,6 +10,12 @@ const run = promisify(execFile);
 const tsx = resolve(import.meta.dirname, "../node_modules/tsx/dist/cli.mjs");
 const cli = resolve(import.meta.dirname, "cli.ts");
 
+const failure = (words: string[], options?: { env: Record<string, string | undefined> }) =>
+  run(process.execPath, [tsx, cli, ...words], options).then(
+    () => undefined,
+    (e: unknown) => e as { stderr: string; code: number },
+  );
+
 async function cliRun(...words: string[]) {
   return run(process.execPath, [tsx, cli, ...words]).catch(
     (e: unknown) => e as { stdout: string; stderr: string; code: number },
@@ -65,10 +71,7 @@ it.each([
 ])(
   "%s with missing words prints the usage before it connects",
   async (...words) => {
-    const failed = await run(process.execPath, [tsx, cli, ...words]).then(
-      () => undefined,
-      (e: unknown) => e as { stderr: string; code: number },
-    );
+    const failed = await failure(words);
     expect(failed?.code).toBe(1);
     expect(failed?.stderr).toMatch(/^usage:/);
   },
@@ -149,12 +152,9 @@ it.each([["demo"], ["AB".repeat(28)], ["ab".repeat(27)], ["ab".repeat(61)]])(
   "invoice refuses the account id %s",
   async (account) => {
     const { newSupplierKey } = await import("./invoice.js");
-    const failed = await run(process.execPath, [tsx, cli, "invoice", account, "addr_test1x", "10", "1"], {
+    const failed = await failure(["invoice", account, "addr_test1x", "10", "1"], {
       env: { PATH: process.env.PATH, SUPPLIER_SECRET_KEY: newSupplierKey().secretKey },
-    }).then(
-      () => undefined,
-      (e: unknown) => e as { stderr: string; code: number },
-    );
+    });
     expect(failed?.code).toBe(1);
     expect(failed?.stderr).toMatch(/accountId must be the wallet policy id/);
   },
