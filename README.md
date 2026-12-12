@@ -1,12 +1,12 @@
 # AgentSpend
 
-AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain checks each of those rules on every payment, so a jailbroken model or a stolen agent key cannot get a forged, replayed, redirected or over-cap invoice paid. The exceptions are listed under [Security model and known limits](#security-model-and-known-limits): the fee cap is the library's and has no test here, a hostile agent can keep the small ADA that rides with a token invoice, and nothing is audited.
+AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain checks each of those rules on every payment, so a jailbroken model or a stolen agent key cannot get a forged, replayed, redirected or over-cap invoice paid. Three gaps matter most. A jailbroken agent or a stolen agent key can keep the small ADA that rides with a token invoice. The fee cap comes from ContractsLibrary and has no test here. Nothing is audited. [Security model and known limits](#security-model-and-known-limits) lists the rest.
 
-Why not an allow-list? An allow-list names who may be paid. Here the amount, payee and due date are bound to the supplier's signature, so they cannot be swapped or replayed.
+An allow-list only says who may be paid. Here the supplier's signature also fixes the amount, payee and due date, so none can be changed. A nonce stops the same invoice being paid twice.
 
-The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts-library) smart wallet. Each payout also runs our `invoice_mandate` validator, a withdraw-0 script that checks the invoice signature, payee, amount, due date, replay protection and the freeze flag. Any AI model can drive it through an MCP server.
+The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts-library) smart wallet. Each payout also runs our `invoice_mandate` validator, a withdraw-0 script that enforces those rules. Any model with an MCP client can drive it.
 
-Proof on preprod: five attacks were sent to the live account and refused by the ledger, each a failed-script transaction with a Cardanoscan link, in [Refused on preprod](#refused-on-preprod). [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet) operating a fresh account on the simulated chain over the MCP server, including a jailbreak prompt.
+On preprod, five attacks sent to the live account are on chain as failed-script transactions. The ledger ran the validators, confirmed they fail, and took only the agent's collateral. Each has a Cardanoscan link in [Refused on preprod](#refused-on-preprod). [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet) operating a fresh account on the simulated chain over the MCP server, including a jailbreak prompt. In the jailbreak run the model sends every invoice. The off-chain package still stops two before anything is submitted: the builder finds no validity window for the expired one, and the co-signature guard stops the one that needs the owner. The validators refuse the other five. `demo jailbroken` below builds each payment as a malicious agent would, with no owner signer and no cut to the due date, and there the validators refuse all seven.
 
 The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its source is [docs/pitch.md](docs/pitch.md).
 
@@ -14,8 +14,8 @@ The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its 
 
 | Requirement | Where it lives |
 |---|---|
-| First commit is the cardano-init scaffold | Commit `8038444`, "chore: scaffold project with cardano-init", made on 10 December 2026 at 20:55 UTC. The rule is a repository created after 12:00 UTC on 10 December, and GitHub records this one as created at 20:59:14 UTC. `git log --reverse` lists it first. |
-| Built on the ContractsLibrary | The smart wallet, its Settings contract and its period limit, fee cap and asset allow scripts are used unchanged. `invoice_mandate` in `on-chain/` plugs into them. See "What is new, and what is the library's" below. |
+| First commit is the cardano-init scaffold | Commit `8038444`, "chore: scaffold project with cardano-init", made on 10 December 2026 at 20:55 UTC, is first in `git log --reverse`. GitHub records the repository as created on the same day at 20:59:14 UTC, after the 12:00 UTC start. |
+| Built on the ContractsLibrary | The smart wallet, its Settings contract and its period limit, fee cap and asset allow scripts are used unchanged. `invoice_mandate` in `on-chain/` plugs into them. See "What is new, and what comes from ContractsLibrary" below. |
 | `just build` and `just test` pass, devnet end-to-end tests included | The root `Justfile`. The [CI workflow](.github/workflows/ci.yml) runs `just gate` on Linux with Yaci DevKit installed and fails if the devnet tests are skipped. On Windows and other unsupported platforms they skip with a notice. |
 | Validators deployed on preprod, with transaction links | [Preprod deployment](#preprod-deployment) below, with the explorer link of every transaction. The account stays open on preprod, and `just -f off-chain/Justfile state agentspend-live` reads it from the chain. |
 | The frontend runs with one command | `just frontend`. With no keys it runs in demo mode. With a preprod key in `frontend/.env` (copied from `frontend/.env.example`), the same command runs against preprod. A [hosted copy](https://aureliolo.github.io/agentspend/) runs the same dashboard. |
@@ -26,7 +26,7 @@ The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its 
 ```
 supplier --signs invoice--> inbox ---> MCP server (agent key) --pay tx--> smart wallet
                                             ^                                |
-        any AI model (MCP client) ----------+                  invoice_mandate + library scripts
+        any AI model (MCP client) ----------+                  invoice_mandate + ContractsLibrary scripts
                                                                              |
 owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chain
 ```
@@ -34,25 +34,29 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 | Folder | What it holds |
 |---|---|
 | `on-chain/` | The `invoice_mandate` validator in Aiken. Writes `blueprint/plutus.json`. |
-| `off-chain/` | The MeshJS library and command line: open, deploy, fund, pay, freeze. |
+| `off-chain/` | The MeshJS package and command line: open, deploy, fund, pay, freeze. |
 | `agent/` | The MCP server and a demo agent. See [agent/README.md](agent/README.md). |
 | `frontend/` | The owner's dashboard (Vite and React). |
 | `devnet/` | Yaci DevKit setup and the end-to-end test. See [devnet/README.md](devnet/README.md). |
 | `spec/` | The protocol specification. See [spec/agentspend.md](spec/agentspend.md). |
 
-### What is new, and what is the library's
+### What is new, and what comes from ContractsLibrary
 
 | Piece | Origin |
 |---|---|
 | Period limit, fee cap and asset allow scripts, and the Settings contract (members and freeze flag) | ContractsLibrary, used unchanged |
 | `invoice_mandate` validator, with its golden vectors in `spec/` | New |
-| Off-chain library and command line | New |
+| Off-chain package and command line | New |
 | MCP server and demo agent | New |
 | Dashboard | New |
 
 ### Who signs, and how the invoice reaches the agent
 
-The supplier makes an Ed25519 key pair once with `supplier-key` and gives the owner the public key, which the owner registers with the supplier's caps when opening the account. For each invoice the supplier runs `invoice` (or uses the signing tool in the dashboard). It signs the account, payee, asset, amount, nonce and due date and prints the signed invoice as a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. The supplier gains an on-chain receipt: each payment output carries a datum naming the account, supplier and nonce. The datum names the invoice, but it is not proof on its own. A supplier confirms payment by checking that its invoice is in the Pay redeemer of a transaction that spent from the account, and that the outputs to its payee hold the full amount. In the dashboard signing tool the cost to the supplier is one key and one signing step, with only the account id as input. The command line `invoice` needs more: the owner's account file for that name, a chain connection and the owner's `MNEMONIC`.
+The supplier makes an Ed25519 key pair once with `supplier-key` and gives the owner the public key. The owner registers it with the supplier's caps when opening the account.
+
+For each invoice the supplier signs the account, payee, asset, amount, nonce and due date, with the dashboard's Supplier tool or the `invoice` command. The result is a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. In the dashboard the cost to the supplier is one key and one signing step, with only the account id as input. The `invoice` command runs through the owner's command line, which opens the owner wallet for every command but `supplier-key`, `state` and `history`. So it needs the owner's account file for that name, a chain connection and the owner's `MNEMONIC`.
+
+Each payment output carries a datum naming the account, supplier and nonce. Anyone can write such a datum, so it is not proof on its own. A supplier confirms payment by checking that a transaction that spent from the account carries a Pay redeemer naming its invoice, and that the outputs to its payee hold the full amount.
 
 ## Prerequisites
 
@@ -74,17 +78,19 @@ just frontend         # the dashboard on a local port, in demo mode with no keys
 
 The first `just build` takes about 12 minutes and the first `just test` about 8 minutes.
 
-`just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. The devnet end-to-end tests need Yaci DevKit, which runs on Linux x64 and macOS arm64 only. They are the devnet smoke test and the off-chain devnet test, which is one of the off-chain tests below. Without a usable install `just test` ends with a loud notice that they were skipped. On a supported platform with it installed, they run here too. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
+`just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. Two tests need Yaci DevKit: the devnet smoke test and the off-chain devnet test. Without it, `just test` skips them and prints a notice saying so. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
 
 ### Try the dashboard
 
-Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. Demo mode needs no keys. When no key is set, `just frontend` first reads the preprod account through Koios, so the local page has the button too. If that read fails, for example offline, it says so and runs without the button, and any older snapshot is removed. The **View the live preprod account (read-only)** button in its banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Then click through three steps. In **Supplier tool**, press **Use demo supplier Northwind Cloud**, enter an amount and what it is for, and sign an invoice. Submit it as the agent, and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**, and watch **Agent activity** show the refusal.
+Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. Then try three steps. In **Supplier tool**, press **Use demo supplier Northwind Cloud**, enter an amount and what it is for, and sign an invoice. Submit it as the agent and see it paid in **Payments**. Then try an attack, such as an amount over the supplier's cap or the same invoice twice, or freeze the account in **Account**. **Agent activity** shows the refusal.
 
-Demo mode runs the real invoice signing and checking against a simulated chain in the browser. It needs no wallet and no key.
+The **View the live preprod account (read-only)** button in the banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Locally, `just frontend` first saves a copy of that account, read through Koios, when no key is set. If that read fails, for example offline, it says so, deletes any older copy and runs without the button.
+
+Demo mode signs real invoices and checks them with the off-chain package's rules on a simulated chain in the browser. The compiled validators do not run there. It needs no wallet and no key.
 
 ### Agent demo
 
-No keys needed, and no chain is contacted. This runs the agent on a simulated chain held in memory, with the real compiled validators. It pays the honest invoice, then shows a jailbroken agent being refused by the validators on all seven attacks. They break six rules, because the forged supplier and the prompt-injection invoice both break the supplier rule. Each refusal names the rule it broke, from the off-chain package's diagnosis:
+This runs the agent on a simulated chain held in memory, with the real compiled validators. It needs no keys and contacts no chain. It pays the honest invoice, then plays a jailbroken agent and shows the validators refuse all seven attacks. They break six rules, because the forged supplier and the prompt-injection invoice both break the supplier rule. The off-chain package names the likely rule for each refusal:
 
 ```bash
 just -f agent/Justfile demo-sim       # also what "demo" does when there is no agent/.env
@@ -103,7 +109,7 @@ just -f agent/Justfile demo jailbroken
 just -f agent/Justfile dev            # the MCP server on stdio
 ```
 
-With no model key set, a scripted agent makes the same calls. With one set, the model reads the inbox, so the invoices and prompts go to its provider. [agent/README.md](agent/README.md) shows how to plug the server into Claude, Cursor, Gemini CLI or a local model. [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet, through Claude Code) operating the account over the MCP server on the simulated chain, including a jailbreak prompt.
+With no model key set, a scripted agent makes the same calls. With one set, the model reads the inbox, so the invoices and prompts go to its provider. [agent/README.md](agent/README.md) shows how to plug the server into Claude, Cursor, Gemini CLI or a local model. [docs/agent-run.md](docs/agent-run.md) shows two such runs with Claude Sonnet, one careful and one jailbroken.
 
 ### Devnet end-to-end test
 
@@ -123,9 +129,11 @@ The network is set by `CARDANO_NETWORK` in the root `.env`. It is `preprod`. The
 
 | File | Holds |
 |---|---|
-| `off-chain/.env.local` | For the off-chain command line: an optional `DEMETER_API_KEY` (blank uses the public Koios API, with lower rate limits), `MNEMONIC` (the owner wallet), `AGENT_MNEMONIC` (the agent wallet). Copy it from `off-chain/.env.example`. |
-| `agent/.env` | An optional `DEMETER_API_KEY` (blank uses the public Koios API, with lower rate limits), `AGENT_MNEMONIC`, `OWNER_MNEMONIC`, the optional model settings and `AGENT_MCP_TOKEN`. Copy it from `agent/.env.example`. |
+| `off-chain/.env.local` | For the off-chain command line: an optional `DEMETER_API_KEY`, `MNEMONIC` (the owner wallet), `AGENT_MNEMONIC` (the agent wallet). Copy it from `off-chain/.env.example`. |
+| `agent/.env` | An optional `DEMETER_API_KEY`, `AGENT_MNEMONIC`, `OWNER_MNEMONIC`, the optional model settings and `AGENT_MCP_TOKEN`. Copy it from `agent/.env.example`. |
 | `frontend/.env` | `VITE_BLOCKFROST_KEY`, a Blockfrost preprod project id, or `VITE_DEMETER_API_KEY`, a Demeter preprod key. Leave both blank for demo mode. With a key the dashboard opens the deployed preprod account read-only, with no wallet. Actions such as funding or freezing need a CIP-30 browser wallet extension on preprod, such as Lace or Eternl. Copy it from `frontend/.env.example`. |
+
+A blank `DEMETER_API_KEY` uses the public Koios API, which has lower rate limits.
 
 Use throwaway wallets funded from the preprod faucet. Run `just build` once first, since the commands read the built blueprint. They run from the repository root:
 
@@ -135,9 +143,26 @@ just -f off-chain/Justfile open demo <supplierPublicKey>:<maxPerInvoice>:<cosign
 just -f off-chain/Justfile fund demo 50000000
 ```
 
-`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. `open` deploys the scripts, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. Amounts are in lovelace. `open` already deploys every script, so `deploy demo` is only a repair command that puts any missing script back into its reference UTxO. The account is saved to `deployments/preprod/demo.json`. A supplier makes an invoice with `just -f off-chain/Justfile invoice <name> <payee> <amount> <nonce> --key-file supplier.json`, which signs it with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints the signed invoice as JSON. Save that to a file and `pay` takes it. `fund-agent <lovelace>` sends ADA from the owner wallet to the agent wallet, which pays fees and collateral. The remaining commands are `pay`, `attempt` (sends an invoice the validators refuse with the validity flag false, see "Refused on preprod"), `state`, `history`, `freeze` and `unfreeze`. Each takes the account name. `state` and `history` print a readable summary, and `--json` gives the full data as JSON instead. `just -f off-chain/Justfile --list` shows them all. `state` and `history` need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. The live preprod account's file is `deployments/preprod/agentspend-live.json`, so on a fresh clone, after `just build`, `just -f off-chain/Justfile state agentspend-live` and `just -f off-chain/Justfile history agentspend-live` read it from the chain with no keys.
+`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. Amounts are in lovelace. The account is saved to `deployments/preprod/demo.json`. All commands but `supplier-key` and `fund-agent` take the account name first. `just -f off-chain/Justfile --list` shows them all.
+
+| Command | What it does |
+|---|---|
+| `supplier-key` | Makes a supplier's key pair. |
+| `open <name> <supplier>...` | Deploys every script, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. |
+| `deploy <name>` | A repair command that puts any missing script back into its reference UTxO. |
+| `fund <name> <lovelace>` | Sends ADA from the owner wallet to the account. |
+| `fund-agent <lovelace>` | Sends ADA from the owner wallet to the agent wallet, which pays fees and collateral. |
+| `invoice <name> <payee> <amount> <nonce> --key-file supplier.json` | Signs an invoice with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints it as JSON. Save that to a file for `pay`. |
+| `pay <name> <invoiceFile>...` | Pays signed invoices. |
+| `attempt <name> <invoiceFile>...` | Sends an invoice the validators refuse, with the validity flag false. See "Refused on preprod". |
+| `state <name>`, `history <name>` | Print a readable summary, or the full data as JSON with `--json`. They need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. |
+| `freeze <name>`, `unfreeze <name>` | Set the freeze flag. |
+
+The live preprod account's file is `deployments/preprod/agentspend-live.json`, so on a fresh clone the two commands in the next section read it from the chain.
 
 ### Preprod deployment
+
+The account has been live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. Five attacks are on chain as failed-script transactions, listed under "Refused on preprod". The other refusals and the jailbroken run further down are not on chain. They were local checks made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one more.
 
 To see the live account yourself, with no keys, run these from the repository root after `just build`:
 
@@ -145,8 +170,6 @@ To see the live account yourself, with no keys, run these from the repository ro
 just -f off-chain/Justfile state agentspend-live
 just -f off-chain/Justfile history agentspend-live
 ```
-
-Live on Cardano preprod since 11 December 2026. The tables and the state below were read back from the chain through the public Koios API. Five attacks are on chain as failed-script transactions, listed under "Refused on preprod". The other refusals and the jailbroken run further down are not on chain. They were local checks made before anything was submitted. The section "The same attack sent to the preprod node" is the node's own answer to one more.
 
 | What | Value |
 |---|---|
@@ -190,20 +213,20 @@ Each attack below was sent to the preprod node with the script-validity flag fal
 | 5 ADA invoice (nonce 4) signed for the approved payee, then its payee changed to another address | [`5424431306`](https://preprod.cardanoscan.io/transaction/54244313067270e0ebe695a77fd4e8bef9b30304d2437567b8bdc26ac3b077c0) | bad-signature |
 | 5 ADA invoice (nonce 4) signed by the approved supplier for a different account | [`691b25c7c4`](https://preprod.cardanoscan.io/transaction/691b25c7c432c5a76efac10ff4cc03e8d51b8737b1f95a0a14e509bf9d7a8566) | wrong-account |
 
-Koios `tx_info` (asked with `_inputs` true) lists one input for each, the agent UTxO spent as collateral, and one output, the collateral return, and its fee field equals the collateral taken. The account UTxO is not involved. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace in the same UTxO (`681f4332…19dd#1`) after all five. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. The last two invoices are valid for a day and use the next unused nonce, so each breaks only its own rule: the local check of each names that one reason and no other. The dashboard's read-only view lists all five under Agent activity, with these links, from the same attempts file.
+For each, Koios `tx_info` (asked with `_inputs` true) lists one input and one output. The input is the agent UTxO spent as collateral. The output is the collateral return. The fee field equals the collateral taken. The account UTxO is not involved. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace in the same UTxO (`681f4332…19dd#1`) after all five. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. The last two invoices are valid for a day and use the next unused nonce, so each breaks only its own rule: the local check of each names that one reason and no other. The dashboard's read-only view lists all five under Agent activity, with these links, from the same attempts file.
 
-#### Refusals during these runs
+#### Refused before submission
 
-The off-chain package refused both before anything was submitted, so there is no transaction to look up. The first came from the guard in `Account.pay`, which runs after the agent has built and signed the payment. The second came from the package's check.
+Neither attempt reached the chain, so there is no transaction to look up. The 40 ADA invoice failed the off-chain package's co-signature guard in `Account.pay`, which runs after the agent has built and signed the payment. The frozen-account invoice failed the off-chain check.
 
-| Attempt | Refused | Reason |
-|---|---|---|
-| 40 ADA invoice (nonce 2) paid by the agent alone, which is over the 30 ADA co-sign threshold | before submission | `An invoice above the cosign threshold needs the owner wallet`, from the agent's payment call made without the owner wallet |
-| 5 ADA invoice (nonce 3) while the account was frozen | before submission | `invoice 3: frozen`, then `The account would reject these invoices.` |
+| Attempt | Reason |
+|---|---|
+| 40 ADA invoice (nonce 2) paid by the agent alone, which is over the 30 ADA co-sign threshold | `An invoice above the cosign threshold needs the owner wallet`, from the agent's payment call made without the owner wallet |
+| 5 ADA invoice (nonce 3) while the account was frozen | `invoice 3: frozen`, then `The account would reject these invoices.` |
 
 #### The jailbroken run, checked locally
 
-The agent builds each payment, and the off-chain package runs the validator scripts on it against the live preprod state before anything is submitted. In the jailbroken run all eight invoices failed that check, the seven attacks and the honest invoice again as a replay, and no transaction went out. Here is the refusal for the overpay. The diagnosis in it comes from the off-chain package's own check of the same rules:
+The agent builds each payment, and the off-chain package runs the validator scripts on it against the live preprod state before anything is submitted. In the jailbroken run all eight invoices failed that check, the seven attacks and the honest invoice again as a replay, and no transaction went out. Here is the refusal for the overpay. "Library diagnosis" here means the off-chain package's check of the same rules, not ContractsLibrary:
 
 ```
 REFUSED 02-overpay.json  refused by the validator: script evaluation failed. Library diagnosis, from its own check of the same rules: Invoice 2 from supplier e9638073: The amount is above what the owner allows this supplier per invoice. The amount needs the owner to co-sign, which the agent cannot do.
@@ -222,7 +245,7 @@ ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid Tr
   Caused by: error ...
 ```
 
-The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's UTxO `c4fcd2e3…3f49#2`, which the transaction used as collateral, was still unspent when the attack was sent. Only the 40 ADA payment (`4dece4171b…`) spent it. The agent UTxO `681f4332…19dd#2` was later spent as collateral by the first refused attack in "Refused on preprod" above.
+The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's UTxO `c4fcd2e3…3f49#2`, which the transaction used as collateral, was still unspent when the attack was sent. The 40 ADA payment (`4dece4171b…`) spent it later. The agent UTxO `681f4332…19dd#2` was later spent as collateral by the first refused attack in "Refused on preprod" above.
 
 #### State on chain
 
@@ -262,25 +285,25 @@ Each attack below except the last has a test that expects a refusal. The Aiken t
 | Over the cap | `fail_over_the_per_invoice_cap` |
 | Wrong account | `fail_wrong_account` |
 | Frozen account | `fail_frozen` |
-| Fee drain | None. The fee cap is a library script that we reuse unchanged, and no test here pushes a fee over it. `fail_extra_lovelace_leaves_the_wallet` shows that value beyond the invoices and the fee cannot leave |
+| Fee drain | None. The fee cap is a ContractsLibrary script that we reuse unchanged, and no test here pushes a fee over it. `fail_extra_lovelace_leaves_the_wallet` shows that value beyond the invoices and the fee cannot leave |
 
 The agent tests in `agent/test/sim.test.ts` also send the overpay, forged supplier, replay, expired invoice, swapped payee, prompt-injection and needs-co-signature invoices through the real validators and expect each refusal. The injection invoice is signed by an unapproved key and carries a memo that asks the agent to pay a new address, so it is refused by the same supplier rule as the forged supplier. Those seven invoices break six rules.
 
 ## Security model and known limits
 
-The owner controls the supplier list, the caps and the freeze. The agent holds one key. It can sign payouts and has no other power. A supplier's signature is the only thing that makes an invoice payable, and each invoice pays once.
+The owner controls the supplier list, the caps and the freeze. The agent holds one key. It can sign payouts and has no other power. No invoice is payable without a registered supplier's signature, and each invoice pays once.
 
 Known limits:
 
 - Nonces rise strictly per supplier. If the agent pays a later invoice first, every earlier invoice of that supplier becomes unpayable. This is a denial, not a theft, and the supplier signs a new invoice with a higher nonce.
 - A supplier keeps its own key. A leaked supplier key lets its holder invoice, in that supplier's one asset, up to the supplier's per-invoice and per-period caps (the owner co-signs above the threshold) until the owner zeroes those caps or freezes the account.
 - The owner key sets the suppliers, caps and freeze flag, and can close the account. Guard it like any treasury key.
-- The agent key can sign only payments, but a hostile agent could keep the small ADA amount that rides with each token invoice. The period limit bounds it.
-- The history in the dashboard and the CLI lists a receipt only when the transaction that made it carries a Pay redeemer naming the same invoice: account, supplier, nonce, payee, asset and amount. Outputs with the same receipt to one payee count as one payment, and the payee must hold at least the amount. A receipt-shaped output without one is left out, not shown as unverified. Suppliers should still check the redeemer themselves, since the list is a convenience and not a proof.
+- The agent key can sign only payments, but a jailbroken agent or a stolen agent key can keep the small ADA that rides with each token invoice. The period limit bounds it.
+- The history in the dashboard and the CLI lists a receipt only when the transaction that made it carries a Pay redeemer naming the same invoice: account, supplier, nonce, payee, asset and amount. Outputs with the same receipt to one payee count as one payment, and the payee must hold at least the amount. A receipt-shaped output with no matching redeemer is left out. The list is a convenience, not a proof. Suppliers should still make the check in [Who signs](#who-signs-and-how-the-invoice-reaches-the-agent).
 - Each account locks about 87.6 ADA for good. Its scripts sit in reference UTxOs at an always-fail address, so nobody can spend them or take the scripts away.
 - A freeze takes effect only once its transaction lands. A payment already in the mempool can still go through.
 - Cost grows quadratically with the number of invoices in one transaction, so keep batches small.
-- The contracts library is pre-release and not audited, and its Aiken and npm versions are pinned. Neither is `invoice_mandate` audited.
+- ContractsLibrary is pre-release and not audited, and its Aiken and npm versions are pinned. `invoice_mandate` is not audited either.
 - The dashboard's provider key is compiled into the browser bundle and anyone who opens the page can read it. Use a key made for preprod only.
 - The agent wallet needs ADA of its own for fees and collateral.
 
