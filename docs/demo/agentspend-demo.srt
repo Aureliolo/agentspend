@@ -1,0 +1,80 @@
+1
+00:00:00,000 --> 00:00:07,567
+Companies want AI agents to pay their bills. But an agent
+holding a wallet key can pay anyone, any amount.
+
+2
+00:00:07,567 --> 00:00:14,800
+AgentSpend is a spending account for an AI agent. This
+demo runs in the browser on a simulated chain.
+
+3
+00:00:15,400 --> 00:00:20,901
+The owner sees the account, its approved
+suppliers and its spending limits.
+
+4
+00:00:20,901 --> 00:00:25,734
+Now the agent receives a bill from a
+supplier the owner approved.
+
+5
+00:00:25,734 --> 00:00:31,041
+The agent pays 50 ADA to Northwind
+Cloud. This one is allowed.
+
+6
+00:00:31,041 --> 00:00:36,008
+Refusal one: the same bill sent a
+second time. The account says no.
+
+7
+00:00:36,008 --> 00:00:40,575
+Refusal two: a bill from a supplier
+the owner never approved.
+
+8
+00:00:40,575 --> 00:00:45,211
+Refusal three: a bill far above
+what this supplier is allowed.
+
+9
+00:00:45,211 --> 00:00:48,912
+Now the owner freezes the account, in one press.
+
+10
+00:00:48,912 --> 00:00:52,679
+Nothing can be paid until the owner unfreezes it.
+
+11
+00:00:52,679 --> 00:00:56,046
+The agent tries to pay a normal bill again.
+
+12
+00:00:56,046 --> 00:01:00,215
+Refusal four: a normal bill, but
+the account is frozen.
+
+13
+00:01:00,215 --> 00:01:07,383
+The rules live in the account itself, not in the
+agent. So even a stolen agent key cannot overspend.
+
+14
+00:01:07,383 --> 00:01:13,416
+The real account is a Cardano smart contract,
+deployed on the preprod test network.
+
+15
+00:01:14,016 --> 00:01:20,382
+This view is read from the real chain, not
+simulated. Five real attacks were sent to it.
+
+16
+00:01:20,382 --> 00:01:27,083
+All five were refused. Each failed on the ledger
+and cost the attacker only a collateral fee.
+
+17
+00:01:27,083 --> 00:01:30,583
+The code and the hosted demo are linked here.
