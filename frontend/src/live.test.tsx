@@ -85,7 +85,7 @@ describe("a refused key", () => {
     });
     render(<App backend={backend} />);
     expect(await screen.findByText(/key was refused/)).toHaveTextContent(
-      "The Blockfrost or Demeter key was refused. Check VITE_BLOCKFROST_KEY or VITE_DEMETER_API_KEY.",
+      "The Demeter or Blockfrost key was refused. Check VITE_DEMETER_API_KEY or VITE_BLOCKFROST_KEY.",
     );
     expect(screen.queryByText(/not at addr/)).toBeNull();
     expect(screen.queryByText(/Reading the account/)).toBeNull();

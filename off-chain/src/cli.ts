@@ -181,16 +181,22 @@ async function main(): Promise<void> {
     console.log(stringify(newSupplierKey()));
     return;
   }
-  const known = ["open", "fund", "pay", "invoice", "state", "history", "freeze", "unfreeze", "deploy", "attempt", "fund-agent"];
-  if (!known.includes(command)) throw new Error(`Unknown command "${command}"\n${USAGE}`);
-  // The words each command needs after its name, checked before anything connects.
+  // Every command that needs a chain or an account, with the words it needs after its name.
+  // They are checked before anything connects.
   const wordsNeeded: Record<string, number> = {
     open: 1,
     fund: 1,
     pay: 1,
     attempt: 1,
     invoice: 3,
+    state: 0,
+    history: 0,
+    freeze: 0,
+    unfreeze: 0,
+    deploy: 0,
+    "fund-agent": 0,
   };
+  if (!Object.hasOwn(wordsNeeded, command)) throw new Error(`Unknown command "${command}"\n${USAGE}`);
   if (name === undefined || rest.length < (wordsNeeded[command] ?? 0))
     throw new Error(USAGE);
   if (values.json && command !== "state" && command !== "history")

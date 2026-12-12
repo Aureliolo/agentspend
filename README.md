@@ -10,6 +10,22 @@ On preprod, seven attacks sent to the live account are on chain as failed-script
 
 The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its source is [docs/pitch.md](docs/pitch.md).
 
+## Quick start
+
+```bash
+just build            # on-chain first, so the blueprint exists, then every component
+just test             # on-chain, off-chain, agent and frontend tests, plus the browser smoke test
+just frontend         # the dashboard on a local port, in demo mode with no keys
+```
+
+The first `just build` takes about 12 minutes and the first `just test` about 8 minutes. [Prerequisites](#prerequisites) lists the tools. Or open the [hosted demo](https://aureliolo.github.io/agentspend/).
+
+The account is live on preprod. [Preprod deployment](#preprod-deployment) links every transaction, [Refused on preprod](#refused-on-preprod) links the seven failed attacks, and after `just build` this reads the account from the chain with no keys:
+
+```bash
+just -f off-chain/Justfile state agentspend-live
+```
+
 ## Hackathon requirements
 
 | Requirement | Where it lives |
@@ -68,21 +84,13 @@ Each payment output carries a datum naming the account, supplier and nonce. Anyo
 - The browser smoke test downloads Chromium on its first run, on every platform.
 - Yaci DevKit (`npm install -g @bloxbean/yaci-devkit`) for the devnet test and the devnet agent demo. It runs on Linux x64 and macOS arm64 only.
 
-## Quick start
-
-```bash
-just build            # on-chain first, so the blueprint exists, then every component
-just test             # on-chain, off-chain, agent and frontend tests, plus the browser smoke test
-just frontend         # the dashboard on a local port, in demo mode with no keys
-```
-
-The first `just build` takes about 12 minutes and the first `just test` about 8 minutes.
+## Running and testing
 
 `just test` always runs the Aiken tests, the off-chain tests (including the in-memory ledger tests), the agent tests, the dashboard tests and the headless browser smoke test. Two tests need Yaci DevKit: the devnet smoke test and the off-chain devnet test. Without it, `just test` skips them and prints a notice saying so. The [CI workflow](.github/workflows/ci.yml) installs Yaci DevKit on Linux and runs every test, devnet test included, on every push.
 
 ### Try the dashboard
 
-Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. The first screen has a scripted story. Press **Play the story** and a scripted AI agent is handed six bills, one after another, with three owner actions between them. It pays the honest one and is refused the replay, the stranger, the bill over the limit, the large bill that needs the owner's co-signature and the bill sent while the account is frozen, with the reason each time. Press **Open the full dashboard** to see the same account and its history, where **Recent activity** shows the latest payments and refusals. The **Try the agent** tab lets you sign an invoice yourself or send one valid invoice or one of three ready-made attacks.
+Open the [hosted demo](https://aureliolo.github.io/agentspend/), or run `just frontend` and open the local address it prints. The first screen has a scripted story. Press **Play the story** and a scripted AI agent is handed six bills, one after another, with three owner actions between them. It pays the honest one and is refused the replay, the stranger, the bill over the limit, the large bill that needs the owner's co-signature and the bill sent while the account is frozen, with the reason each time. Press **Open the full dashboard** to see the same account and its history, where **Recent activity** shows the latest payments and refusals. The **Supplier tool** tab lets you sign an invoice yourself: press **Use demo supplier Northwind Cloud** to fill in a demo supplier's key. Its **Try the agent** card sends one valid invoice or one of three ready-made attacks.
 
 The **View the real preprod account (read-only snapshot)** button on the first screen and in the banner opens the real preprod account as it was when the site was last built, with each payment linked to its transaction. Nothing can be signed there. Locally, `just frontend` first saves a copy of that account, read through Koios, when no key is set. If that read fails, for example offline, it says so, deletes any older copy and runs without the button.
 
@@ -133,7 +141,7 @@ The network is set by `CARDANO_NETWORK` in the root `.env`. It is `preprod`. The
 |---|---|
 | `off-chain/.env.local` | For the off-chain command line: an optional `DEMETER_API_KEY`, `MNEMONIC` (the owner wallet), `AGENT_MNEMONIC` (the agent wallet). Copy it from `off-chain/.env.example`. |
 | `agent/.env` | An optional `DEMETER_API_KEY`, `AGENT_MNEMONIC`, `OWNER_MNEMONIC`, the optional model settings and `AGENT_MCP_TOKEN`. Copy it from `agent/.env.example`. |
-| `frontend/.env` | `VITE_BLOCKFROST_KEY`, a Blockfrost preprod project id, or `VITE_DEMETER_API_KEY`, a Demeter preprod key. Leave both blank for demo mode. With a key the dashboard opens the deployed preprod account read-only, with no wallet. Actions such as funding or freezing need a CIP-30 browser wallet extension on preprod, such as Lace or Eternl. Copy it from `frontend/.env.example`. |
+| `frontend/.env` | `VITE_DEMETER_API_KEY`, a Demeter preprod key, or `VITE_BLOCKFROST_KEY`, a Blockfrost preprod project id. If both are set, the Blockfrost id is used. Leave both blank for demo mode, where `just frontend` still saves the read-only preprod snapshot through the keyless public Koios API. With a key the dashboard opens the deployed preprod account read-only, with no wallet. Actions such as funding or freezing need a CIP-30 browser wallet extension on preprod, such as Lace or Eternl. Copy it from `frontend/.env.example`. |
 
 A blank `DEMETER_API_KEY` uses the public Koios API, which has lower rate limits.
 
@@ -315,7 +323,7 @@ Known limits:
 - ContractsLibrary is pre-release and not audited, and its Aiken and npm versions are pinned. `invoice_mandate` is not audited either.
 - The dashboard's provider key is compiled into the browser bundle and anyone who opens the page can read it. Use a key made for preprod only.
 - The agent wallet needs ADA of its own for fees and collateral.
-- Within the cap, a jailbroken agent or a stolen agent key can spend up to the fee cap (5 ADA by default) in network fees on each invoice it pays.
+- Within the cap, a jailbroken agent or a stolen agent key can spend up to the fee cap (5 ADA by default in the command line, 2 ADA in the dashboard's open-account form) in network fees on each invoice it pays.
 
 ## Team
 

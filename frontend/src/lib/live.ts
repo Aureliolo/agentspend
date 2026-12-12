@@ -9,7 +9,7 @@ export interface ProviderKeys {
   demeter?: string | undefined;
 }
 
-/** A Blockfrost project id wins over a Demeter key, which Mesh reaches by its Blockfrost-compatible URL. */
+/** A Blockfrost project id wins when both keys are set. A Demeter key is reached by its Blockfrost-compatible URL. */
 export function providerEndpoint({
   blockfrost,
   demeter,
