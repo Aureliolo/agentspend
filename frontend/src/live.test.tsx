@@ -200,6 +200,7 @@ describe("the snapshot read-only view", () => {
       await screen.findByText(/Signature does not match the invoice/),
     ).toBeInTheDocument();
     expect(screen.getByText("Refused")).toBeInTheDocument();
+    expect(screen.getByText(/The chain records no reason/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: /opens the explorer/ });
     expect(link).toHaveAttribute(
       "href",
