@@ -8,7 +8,25 @@ import {
 } from "./lib/snapshot";
 
 // The dashboard and the chain code behind it load after the first screen is up.
-const App = lazy(() => import("./App").then((m) => ({ default: m.App })));
+const loadApp = () => import("./App");
+const App = lazy(() => loadApp().then((m) => ({ default: m.App })));
+
+// Once the first screen has painted, the browser fetches the dashboard while the visitor reads.
+function prefetchWhenIdle(): () => void {
+  const fetchApp = () => {
+    loadApp().catch(() => undefined);
+  };
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(fetchApp, { timeout: 2_000 });
+    return () => {
+      cancelIdleCallback(id);
+    };
+  }
+  const id = setTimeout(fetchApp, 200);
+  return () => {
+    clearTimeout(id);
+  };
+}
 
 export function Root({
   load,
@@ -37,6 +55,7 @@ export function Root({
       live = false;
     };
   }, [load]);
+  useEffect(prefetchWhenIdle, []);
   useEffect(() => {
     // Keys take priority, so the snapshot view is offered only from the demo.
     if (!keyed) void fetchSnapshot(snapshotUrl).then(setSnapshot);

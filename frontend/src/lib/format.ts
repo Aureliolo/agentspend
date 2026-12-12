@@ -1,4 +1,5 @@
 import type {
+  CheckReason,
   Invoice,
   SignedInvoice,
   SupplierTerms,
@@ -19,6 +20,9 @@ export function formatAda(lovelace: bigint, places = 6): string {
 }
 
 /** Whole or decimal ADA (up to six places) to lovelace, or undefined. */
+/** The one wording for an amount that is zero or negative. */
+export const ABOVE_ZERO = "Enter an amount above zero.";
+
 /** The one wording for an ADA amount that does not parse. */
 export const ADA_ERROR = "Enter a number in ADA, such as 2.5";
 
@@ -31,6 +35,21 @@ export function parseAda(text: string): bigint | undefined {
 /** One date format everywhere, in UTC, so a figure reads the same for every visitor. */
 export function formatTime(ms: number): string {
   return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+/**
+ * Drops the co-sign hint when the owner signs, and when the invoice is over the per-invoice cap,
+ * which an owner's signature cannot lift.
+ */
+export function withoutCosignHint(
+  reasons: CheckReason[],
+  ownerSigns: boolean,
+): CheckReason[] {
+  return reasons.filter(
+    (r) =>
+      r !== "needs-owner-cosign" ||
+      (!ownerSigns && !reasons.includes("over-invoice-cap")),
+  );
 }
 
 export function shortHex(hex: string, keep = 8): string {

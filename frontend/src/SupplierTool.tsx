@@ -17,6 +17,7 @@ import {
 } from "react";
 import { DEMO_PAYEE, DEMO_SUPPLIERS, demoInvoice } from "./lib/fake";
 import {
+  ABOVE_ZERO,
   formatAmount,
   formatTime,
   invoiceUnit,
@@ -26,6 +27,7 @@ import {
   shortHex,
   signedInvoiceJson,
   supplierLabel,
+  withoutCosignHint,
 } from "./lib/format";
 import { message, useKept, useSession } from "./session";
 import { Card, Field, SupplierLimits } from "./ui";
@@ -166,7 +168,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     if (amount === undefined || amount === 0n) {
       setError(
         amount === 0n || f.amount.trim() === ""
-          ? "Enter an amount above zero."
+          ? ABOVE_ZERO
           : unit.policy === ""
             ? "Write the amount in ADA as a plain number with up to 6 decimals, such as 2.5"
             : "Write the amount as a whole number of units",
@@ -224,15 +226,10 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     try {
       const checked = await account.check([inv]);
       // The owner's signature answers the co-sign rule, as in the fake account's pay.
-      // Above the per-invoice cap it cannot help, so that hint would mislead.
       const result: CheckResult = {
         ...checked,
         perInvoice: checked.perInvoice.map((p) => {
-          const reasons = p.reasons.filter(
-            (r) =>
-              r !== "needs-owner-cosign" ||
-              (!cosign && !p.reasons.includes("over-invoice-cap")),
-          );
+          const reasons = withoutCosignHint(p.reasons, cosign);
           return { ...p, reasons, ok: reasons.length === 0 };
         }),
       };
@@ -295,6 +292,9 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
   const json = signed ? signedInvoiceJson(signed) : "";
   const terms = state?.suppliers.find((s) => s.supplier === pair?.publicKey);
   const known = terms !== undefined;
+
+  // A refused submission stays refused until the invoice or the signers change.
+  const refusedSubmit = submitted && verdict !== undefined && !verdict.ok;
 
   const pay = async (inv: SignedInvoice | undefined = signed) => {
     if (!inv) return;
@@ -664,8 +664,10 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             {backend.mode === "demo" ? (
               <button
                 type="button"
-                className="btn primary"
-                disabled={busy || !signed || paid !== undefined}
+                className={refusedSubmit ? "btn" : "btn primary"}
+                disabled={
+                  busy || !signed || paid !== undefined || refusedSubmit
+                }
                 onClick={() => void pay()}
               >
                 Submit as the agent
@@ -678,6 +680,8 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                   checked={cosign}
                   onChange={(e) => {
                     setCosign(e.target.checked);
+                    // The owner's signature can change the verdict, so a refusal no longer stands.
+                    setVerdict(undefined);
                   }}
                 />{" "}
                 Also sign as the owner (needed above the co-sign limit)
