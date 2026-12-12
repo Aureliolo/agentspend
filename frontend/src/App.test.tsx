@@ -14,7 +14,7 @@ vi.mock("@meshsdk/react", () => ({
 const visitorRefusals = () =>
   screen
     .queryAllByText("Refused")
-    .map((e) => e.closest("li"))
+    .map((e) => e.closest("tr"))
     .filter((li) => li && !li.classList.contains("seeded"));
 
 beforeEach(() => {
@@ -82,26 +82,25 @@ describe("owner dashboard in demo mode", () => {
   it("keeps the form when you visit another tab", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    await user.click(
-      await screen.findByRole("button", { name: "Switch account" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Switch account" }));
     const agent = screen.getByLabelText(/^Agent key hash/);
     await user.clear(agent);
     await user.type(agent, "abc");
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
-    await user.click(screen.getByRole("button", { name: "Account" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
+    await user.click(screen.getByRole("button", { name: "Overview" }));
     expect(screen.getByLabelText(/^Agent key hash/)).toHaveValue("abc");
   });
 
   it("leaves the demo account one click away after switching", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    await user.click(
-      await screen.findByRole("button", { name: "Switch account" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Switch account" }));
     await user.click(
       screen.getByRole("button", { name: "Go back to the demo account" }),
     );
+    await user.click(screen.getByRole("button", { name: "Overview" }));
     expect(await screen.findByText("5,000 ADA")).toBeInTheDocument();
   });
 });
@@ -110,18 +109,15 @@ describe("first screen and notices", () => {
   it("says what AgentSpend is and links the three steps", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    const guide = await screen.findByRole("region", {
-      name: "How to try AgentSpend",
-    });
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      /agent pays approved suppliers/i,
-    );
-    expect(within(guide).getAllByRole("listitem")).toHaveLength(3);
-    await user.click(
-      within(guide).getByRole("button", { name: "Pay it as the agent" }),
-    );
     expect(
-      screen.getByRole("heading", { name: "Try the agent" }),
+      await screen.findByText(/agent can pay approved suppliers/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Overview",
+    );
+    await user.click(screen.getByRole("button", { name: "View all" }));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Agent activity" }),
     ).toBeInTheDocument();
   });
 
@@ -132,20 +128,23 @@ describe("first screen and notices", () => {
       await screen.findByRole("button", { name: "Freeze account" }),
     );
     expect(await screen.findByText("Account frozen")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Payments" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     expect(screen.queryByText("Account frozen")).not.toBeInTheDocument();
   });
 
   it("gives a reason for funding input that is not a number", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
     await user.type(await screen.findByLabelText(/^Amount \(ADA\)/), "abc");
     expect(screen.getByText(/Enter a number in ADA/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fund account" })).toBeDisabled();
   });
 
   it("names the reference scripts in plain words", async () => {
+    const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
     expect(await screen.findByText("Period spending cap")).toBeInTheDocument();
     expect(screen.queryByText("periodLimit")).not.toBeInTheDocument();
   });
@@ -174,7 +173,7 @@ describe("supplier tool and the activity feed", () => {
     user: ReturnType<typeof userEvent.setup>,
     amount: string,
   ) {
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
     );
@@ -201,7 +200,7 @@ describe("supplier tool and the activity feed", () => {
     await user.click(
       screen.getByRole("button", { name: "Submit as the agent" }),
     );
-    await user.click(screen.getByRole("button", { name: "Payments" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     const row = (await screen.findAllByRole("row")).find((r) =>
       within(r).queryByText("#3"),
     );
@@ -375,9 +374,7 @@ describe("supplier tool and the activity feed", () => {
   it("pays a new scenario after a refusal without calling it refused", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    await user.click(
-      await screen.findByRole("button", { name: "Try the agent" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Bills" }));
     await user.click(
       screen.getByRole("button", { name: "Over the cap, 700 ADA" }),
     );
@@ -475,8 +472,8 @@ describe("supplier tool and the activity feed", () => {
     expect(screen.queryByText(/would accept/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Invoice number/)).toHaveValue("4");
 
-    await user.click(screen.getByRole("button", { name: "Account" }));
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Overview" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     expect(screen.getByLabelText(/^Invoice number/)).toHaveValue("4");
     expect(screen.getByLabelText(/^Amount/)).toHaveValue("50");
 
@@ -495,7 +492,7 @@ describe("supplier tool and the activity feed", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App backend={createFakeBackend()} />);
     await screen.findByText("Active");
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     await user.click(screen.getByText("Advanced: sign by hand"));
     await user.click(screen.getByRole("button", { name: "Generate a key" }));
     await user.click(screen.getByRole("button", { name: "Sign invoice" }));
@@ -625,7 +622,7 @@ describe("supplier tool and the activity feed", () => {
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
     expect(await screen.findAllByText("Starting demo history")).toHaveLength(6);
     const items = screen
-      .getAllByRole("listitem")
+      .getAllByRole("row")
       .filter((li) => li.classList.contains("feed-item"));
     expect(items.filter((li) => li.classList.contains("seeded"))).toHaveLength(
       6,
@@ -650,7 +647,7 @@ describe("supplier tool and the activity feed", () => {
       await screen.findByRole("button", { name: "Submit as the agent" }),
     );
     await screen.findAllByText(/owner has frozen the account/);
-    await user.click(screen.getByRole("button", { name: "Account" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Switch account" }));
     await user.click(
       screen.getByRole("button", { name: "Go back to the demo account" }),
@@ -691,14 +688,14 @@ describe("supplier tool and the activity feed", () => {
     );
     await screen.findAllByText(/owner has frozen the account/);
 
-    await user.click(screen.getByRole("button", { name: "Account" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Switch account" }));
     await user.click(
       await screen.findByRole("button", { name: /^Open account/ }),
     );
     await screen.findByText("Active");
 
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     expect(screen.queryByLabelText("Signed invoice JSON")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Submit as the agent" }),
@@ -712,9 +709,7 @@ describe("the one-press scenarios", () => {
   const press = async (label: string) => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    await user.click(
-      await screen.findByRole("button", { name: "Try the agent" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Bills" }));
     await user.click(screen.getByRole("button", { name: label }));
   };
 
@@ -766,6 +761,7 @@ describe("notices and the fund field", () => {
   it("says the same thing for zero and a negative fund amount", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
     const field = await screen.findByLabelText(/^Amount \(ADA\)/);
     await user.type(field, "-5");
     expect(screen.getByText("Enter an amount above zero.")).toBeInTheDocument();
@@ -774,16 +770,18 @@ describe("notices and the fund field", () => {
     expect(screen.getByText("Enter an amount above zero.")).toBeInTheDocument();
   });
 
-  it("lists each supplier's caps in the rules and recent activity above the tiles", async () => {
+  it("lists each supplier's caps beside the recent activity", async () => {
     render(<App backend={createFakeBackend()} />);
+    const spend = await screen.findByRole("heading", {
+      name: "Spend by supplier this period",
+    });
+    const section = spend.closest("section");
+    if (!section) throw new Error("card missing");
+    const table = within(section).getByRole("table");
+    expect(within(table).getByText("Northwind Cloud")).toBeInTheDocument();
+    expect(within(table).getAllByText("600 ADA")).not.toHaveLength(0);
     expect(
-      await screen.findAllByText(/per invoice, owner signs above/),
-    ).not.toHaveLength(0);
-    const recent = screen.getByRole("heading", { name: "Recent activity" });
-    const balance = screen.getByRole("heading", { name: "Balance" });
-    expect(
-      recent.compareDocumentPosition(balance) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      screen.getByRole("heading", { name: "Recent activity" }),
+    ).toBeInTheDocument();
   });
 });

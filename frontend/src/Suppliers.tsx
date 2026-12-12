@@ -8,8 +8,71 @@ import {
   type SupplierRow,
 } from "./SupplierEditor";
 import { useSession } from "./session";
-import { supplierLabel } from "./lib/format";
-import { Card, SupplierLimits } from "./ui";
+import {
+  formatAmount,
+  invoiceUnit,
+  shortHex,
+  spentInPeriod,
+  supplierLabel,
+} from "./lib/format";
+import { Card } from "./ui";
+
+function SupplierTable() {
+  const { state, backend } = useSession();
+  const [now] = useState(Date.now);
+  if (!state) return null;
+  const { periodCap: cap } = state;
+  const periodOver = backend.readOnly === true && cap.periodEnd <= now;
+  return (
+    <Card title="Approved suppliers" className="fill">
+      <div className="table-wrap">
+        <table className="grid-table">
+          <caption className="sr-only">
+            Approved suppliers and their limits
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Key</th>
+              <th scope="col" className="num">
+                Max per invoice
+              </th>
+              <th scope="col" className="num">
+                Owner co-signs above
+              </th>
+              <th scope="col" className="num">
+                Max per period
+              </th>
+              <th scope="col" className="num">
+                Spent
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {state.suppliers.map((t) => {
+              const unit = invoiceUnit(t);
+              return (
+                <tr key={t.supplier}>
+                  <td>{supplierLabel(state.suppliers, t.supplier)}</td>
+                  <td className="mono">{shortHex(t.supplier, 6)}</td>
+                  <td className="num">{formatAmount(unit, t.maxPerInvoice)}</td>
+                  <td className="num">{formatAmount(unit, t.cosignAbove)}</td>
+                  <td className="num">{formatAmount(unit, t.maxPerPeriod)}</td>
+                  <td className="num">
+                    {formatAmount(
+                      unit,
+                      spentInPeriod(t, cap.periodMs, now, periodOver),
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
 
 export function Suppliers() {
   const { state, backend, loadFailed } = useSession();
@@ -23,14 +86,9 @@ export function Suppliers() {
     );
   if (backend.readOnly)
     return (
-      <Card title="Approved suppliers">
-        {state.suppliers.map((t) => (
-          <section key={t.supplier} aria-label={supplierLabel([t], t.supplier)}>
-            <h3>{supplierLabel([t], t.supplier)}</h3>
-            <SupplierLimits terms={t} />
-          </section>
-        ))}
-      </Card>
+      <div className="split">
+        <SupplierTable />
+      </div>
     );
   return (
     <SuppliersForm
@@ -66,40 +124,43 @@ function SuppliersForm() {
   };
 
   return (
-    <div className="stack">
-      <Card title="Approved suppliers">
-        <p className="muted">
-          Only invoices signed by these keys can be paid, each in its own asset
-          and within its own limits. A supplier cannot be deleted from the
-          account. Removing one sets its limits to zero here, and the change
-          takes effect when you save it.
+    <div className="split bills">
+      <SupplierTable />
+      <div className="side editor">
+        <Card title="Edit suppliers" className="fill">
+          <p className="muted">
+            Only invoices signed by these keys can be paid, each in its own
+            asset and within its own limits. A supplier cannot be deleted from
+            the account. Removing one sets its limits to zero here, and the
+            change takes effect when you save it.
+          </p>
+          <SupplierEditor
+            rows={rows}
+            errors={errors}
+            onChange={(next) => {
+              clearNotice();
+              setRows(next);
+            }}
+          />
+        </Card>
+        {error ? (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        ) : null}
+        <p className="row">
+          <button
+            className="btn primary"
+            type="button"
+            onClick={save}
+            disabled={busy || !canSign || !dirty}
+            title={signHint}
+          >
+            Save changes
+          </button>
+          {dirty ? <span className="muted">Not saved yet.</span> : null}
         </p>
-        <SupplierEditor
-          rows={rows}
-          errors={errors}
-          onChange={(next) => {
-            clearNotice();
-            setRows(next);
-          }}
-        />
-      </Card>
-      {error ? (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      ) : null}
-      <p>
-        <button
-          className="btn primary"
-          type="button"
-          onClick={save}
-          disabled={busy || !canSign || !dirty}
-          title={signHint}
-        >
-          Save changes
-        </button>
-        {dirty ? <span className="muted"> Not saved yet.</span> : null}
-      </p>
+      </div>
     </div>
   );
 }

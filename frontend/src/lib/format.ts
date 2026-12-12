@@ -115,3 +115,15 @@ export function supplierLabel(
   const name = suppliers?.find((s) => s.supplier === key)?.name;
   return name !== undefined && name !== "" ? name : shortHex(key, 6);
 }
+
+/** What a supplier has spent in the open period, zero once the period it was counted in has ended. */
+export function spentInPeriod(
+  t: SupplierTerms,
+  periodMs: number,
+  now: number,
+  periodOver: boolean,
+): bigint {
+  return !periodOver && t.period === BigInt(Math.floor(now / periodMs))
+    ? t.spentInPeriod
+    : 0n;
+}

@@ -29,38 +29,31 @@ afterAll(async () => {
   await server.close();
 });
 
-it("keeps the landing headline large once the lazy chunks have loaded", async () => {
+const openView = async (p: Page, view: string) => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
-  await page.goto(url, { waitUntil: "networkidle" });
-  const h1 = page.getByRole("heading", { level: 1 });
-  const size = () =>
-    h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  const weight = () =>
-    h1.evaluate((el) => parseInt(getComputedStyle(el).fontWeight, 10));
-  expect(await size()).toBeGreaterThan(22);
-  expect(await weight()).toBeGreaterThan(600);
-  await page.waitForTimeout(2000);
-  expect(await size()).toBeGreaterThan(22);
-  expect(await weight()).toBeGreaterThan(600);
-});
+  if (!p.url().startsWith(url)) await p.goto(url, { waitUntil: "load" });
+  await p
+    .getByRole("button", { name: view, exact: true })
+    .click({ timeout: 30_000 });
+  await p.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
+};
+
+const documentHeight = (p: Page) =>
+  p.evaluate(() => document.documentElement.scrollHeight);
 
 it("walks the journey: sign, pay twice, freeze, and a payment is refused for the freeze only", async () => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
   await page.goto(url, { waitUntil: "load" });
-  await page
-    .getByRole("button", { name: "Open the full dashboard" })
-    .click({ timeout: 30_000 });
-  await page.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
-  await page.getByRole("region", { name: "How to try AgentSpend" }).waitFor();
+  await openView(page, "Overview");
   await page
     .getByRole("button", {
       name: "View the real preprod account (read-only snapshot)",
     })
     .waitFor();
 
-  await page.getByRole("button", { name: "Try the agent" }).click();
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
   await page.getByText("Advanced: sign by hand").click();
   await page
     .getByRole("button", { name: /Use demo supplier Northwind/ })
@@ -117,7 +110,7 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
   await page.getByText(/Paid 20 ADA to Northwind Cloud, invoice #4/).waitFor();
   expect(await number.inputValue()).toBe("5");
 
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
   const slot = page.locator(".notice-slot");
   await page.getByRole("button", { name: "Freeze account" }).click();
   await page.getByText("Frozen", { exact: true }).waitFor();
@@ -134,7 +127,7 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
     .getByText("Account frozen")
     .waitFor({ state: "detached", timeout: 10_000 });
 
-  await page.getByRole("button", { name: "Try the agent" }).click();
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
   await page.getByText("Advanced: sign by hand").click();
   expect(await number.inputValue()).toBe("5");
   await signAndPay("20");
@@ -147,7 +140,8 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
   await page.getByRole("button", { name: "Agent activity" }).click();
   await page
     .locator(".feed-item.paid")
-    .filter({ hasText: /20 ADA to Northwind Cloud, invoice #4/ })
+    .filter({ hasText: /Northwind Cloud, invoice #4/ })
+    .filter({ hasText: /20 ADA/ })
     .waitFor({ timeout: 10_000 });
   expect(await page.locator(".feed-item.refused").count()).toBe(5);
   expect(await page.locator(".feed-item.seeded").count()).toBe(6);
@@ -160,11 +154,7 @@ const freshDemo = async (): Promise<Page> => {
   if (url === undefined) throw new Error("preview server has no URL");
   const fresh = await browser.newPage();
   await fresh.goto(url, { waitUntil: "load" });
-  await fresh
-    .getByRole("button", { name: "Open the full dashboard" })
-    .click({ timeout: 30_000 });
-  await fresh.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
-  await fresh.getByRole("button", { name: "Try the agent" }).click();
+  await openView(fresh, "Bills");
   await fresh.getByText("Advanced: sign by hand").click();
   await fresh
     .getByRole("button", { name: /Use demo supplier Northwind/ })
@@ -185,9 +175,8 @@ it("plays the try-it story from the first screen and shows the refusals", async 
   const p = await browser.newPage();
   await p.goto(url, { waitUntil: "load" });
   await p
-    .getByText("See what was refused and why.")
-    .waitFor({ timeout: 30_000 });
-  await p.getByRole("button", { name: "Play the story" }).click();
+    .getByRole("button", { name: "Play the story" })
+    .click({ timeout: 30_000 });
   await p.getByRole("button", { name: "Skip ahead" }).click();
   await p.locator(".story-card.paid").first().waitFor();
   expect(await p.locator(".story-card").count()).toBe(9);
@@ -210,6 +199,9 @@ it("runs the story's bills on the compiled validators and sees them refuse", asy
   if (url === undefined) throw new Error("preview server has no URL");
   const p = await browser.newPage();
   await p.goto(url, { waitUntil: "load" });
+  await p
+    .getByRole("button", { name: "Validator check", exact: true })
+    .click({ timeout: 30_000 });
   await p.getByRole("button", { name: "Run the validators" }).click();
   await p
     .getByText(/Built and accepted, in/)
@@ -222,6 +214,7 @@ it("runs the story's bills on the compiled validators and sees them refuse", asy
   await p
     .getByText("Pay a bill that takes the day past its cap: 600 ADA")
     .waitFor();
+  expect(await documentHeight(p)).toBeLessThanOrEqual(900);
   await p.close();
 });
 
@@ -269,11 +262,11 @@ it("asks for the owner's co-signature above the co-sign limit", async () => {
 it("fits a 390 px screen on every tab", async () => {
   await page.setViewportSize({ width: 390, height: 800 });
   for (const tab of [
-    "Account",
+    "Overview",
     "Suppliers",
-    "Payments",
+    "Bills",
     "Agent activity",
-    "Try the agent",
+    "Settings",
   ]) {
     await page.getByRole("button", { name: tab, exact: true }).click();
     const wide = await page.evaluate(() => {
@@ -284,7 +277,7 @@ it("fits a 390 px screen on every tab", async () => {
         }
         return false;
       };
-      return [...document.querySelectorAll("main *, header *")]
+      return [...document.querySelectorAll("main *, header *, aside *")]
         .filter(
           (el) =>
             el.getBoundingClientRect().right > window.innerWidth + 1 &&
@@ -293,8 +286,8 @@ it("fits a 390 px screen on every tab", async () => {
         .map((el) => `${el.tagName}.${el.className}`);
     });
     expect(wide, tab).toEqual([]);
-    // The tabs wrap onto more rows, so every one is on screen without scrolling.
-    const edges = await page.locator(".tabs button").evaluateAll((els) =>
+    // The sidebar wraps onto more rows, so every item is on screen without scrolling.
+    const edges = await page.locator(".sidebar nav button").evaluateAll((els) =>
       els.map((el) => {
         const b = el.getBoundingClientRect();
         return [b.left, b.right];
@@ -306,11 +299,58 @@ it("fits a 390 px screen on every tab", async () => {
     }
   }
 
-  await page.getByRole("button", { name: "Payments", exact: true }).click();
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
   const receipt = await page
     .getByText(/demo, no receipt/)
     .first()
     .boundingBox();
   expect(receipt?.x).toBeGreaterThanOrEqual(0);
   expect((receipt?.x ?? 0) + (receipt?.width ?? 0)).toBeLessThanOrEqual(390);
+});
+
+it.each([
+  [1440, 900],
+  [1280, 800],
+])("fits every view in one screen at %i x %i", async (width, height) => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  const p = await browser.newPage({ viewport: { width, height } });
+  const nav = p.getByRole("navigation", { name: "Sections" });
+  const tall: string[] = [];
+  const measure = async (mode: string, view: string) => {
+    await nav.getByRole("button", { name: view, exact: true }).click();
+    if (view !== "Agent demo" && view !== "Validator check")
+      await p.locator(".bar .pill").nth(0).waitFor({ timeout: 30_000 });
+    if ((await documentHeight(p)) > height) tall.push(`${mode} ${view}`);
+  };
+  await p.goto(url, { waitUntil: "load" });
+  await p
+    .getByRole("button", { name: "Play the story" })
+    .click({ timeout: 30_000 });
+  await p.getByRole("button", { name: "Skip ahead" }).click();
+  for (const view of [
+    "Agent demo",
+    "Validator check",
+    "Overview",
+    "Bills",
+    "Suppliers",
+    "Agent activity",
+    "Settings",
+  ])
+    await measure("demo", view);
+  await p
+    .getByRole("button", {
+      name: "View the real preprod account (read-only snapshot)",
+    })
+    .click();
+  for (const view of [
+    "Overview",
+    "Bills",
+    "Suppliers",
+    "Agent activity",
+    "Settings",
+  ])
+    await measure("preprod", view);
+  expect(tall).toEqual([]);
+  await p.close();
 });

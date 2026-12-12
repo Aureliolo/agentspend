@@ -66,15 +66,22 @@ export function Field({
 
 export function Card({
   title,
+  action,
+  className,
   children,
 }: {
   title: string;
+  action?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="card">
-      <h2>{title}</h2>
-      {children}
+    <section className={className ? `card ${className}` : "card"}>
+      <header className="card-head">
+        <h2>{title}</h2>
+        {action}
+      </header>
+      <div className="card-body">{children}</div>
     </section>
   );
 }

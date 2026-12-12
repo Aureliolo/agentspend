@@ -1,5 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import type { IntroView } from "./App";
+import { Frame, Page, VIEW_LABELS, type View } from "./Frame";
 import { TryIt } from "./TryIt";
+import { useTheme } from "./theme";
+import { ValidatorCheck } from "./ValidatorCheck";
 import type { Backend } from "./lib/backend";
 import {
   createSnapshotBackend,
@@ -46,7 +50,11 @@ export function Root({
   const [other, setOther] = useState<Backend>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   // Keys put the dashboard first, so only the demo opens on the story.
-  const [intro, setIntro] = useState(!keyed);
+  const [intro, setIntro] = useState<IntroView | undefined>(
+    keyed ? undefined : "demo",
+  );
+  const [start, setStart] = useState<View>("overview");
+  const [theme, toggleTheme] = useTheme();
   const backend = other ?? first;
   useEffect(() => {
     let live = true;
@@ -75,27 +83,47 @@ export function Root({
   }, [keyed, snapshotUrl]);
   if (intro) {
     return (
-      <TryIt
-        play={async () => {
-          const [{ playStory }, b] = await Promise.all([
-            import("./lib/story"),
-            load(),
-          ]);
-          return playStory(b);
+      <Frame
+        view={intro}
+        views={Object.keys(VIEW_LABELS) as View[]}
+        onSelect={(next) => {
+          if (next === "demo" || next === "validators") setIntro(next);
+          else {
+            setStart(next);
+            setIntro(undefined);
+          }
         }}
-        onBusy={setBusy}
-        onOpenDashboard={() => {
-          setIntro(false);
-        }}
-        onViewLive={
+        mode={{ kind: "demo" }}
+        theme={theme}
+        toggleTheme={toggleTheme}
+        onSwitch={
           snapshot
             ? () => {
                 setOther(createSnapshotBackend(snapshot));
-                setIntro(false);
+                setStart("overview");
+                setIntro(undefined);
               }
             : undefined
         }
-      />
+      >
+        <Page title={VIEW_LABELS[intro]}>
+          <div className="view" hidden={intro !== "demo"}>
+            <TryIt
+              play={async () => {
+                const [{ playStory }, b] = await Promise.all([
+                  import("./lib/story"),
+                  load(),
+                ]);
+                return playStory(b);
+              }}
+              onBusy={setBusy}
+            />
+          </div>
+          <div className="view" hidden={intro !== "validators"}>
+            <ValidatorCheck />
+          </div>
+        </Page>
+      </Frame>
     );
   }
   if (!backend)
@@ -115,6 +143,7 @@ export function Root({
       <App
         backend={backend}
         attemptsUrl={attemptsUrl}
+        initial={start}
         onViewLive={
           snapshot
             ? () => {
@@ -122,12 +151,12 @@ export function Root({
               }
             : undefined
         }
-        onStory={
+        onIntro={
           keyed
             ? undefined
-            : () => {
+            : (next) => {
                 setOther(undefined);
-                setIntro(true);
+                setIntro(next);
               }
         }
         onViewDemo={

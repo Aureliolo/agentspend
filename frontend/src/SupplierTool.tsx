@@ -311,7 +311,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
         setVerdict(undefined);
         setSubmitted(false);
         setPaid(
-          `Paid ${formatAmount(invoiceUnit(inv.invoice), inv.invoice.amount)} to ${supplierLabel(state?.suppliers, inv.invoice.supplier)}, invoice #${inv.invoice.nonce.toString()}. See it under Payments and Agent activity.`,
+          `Paid ${formatAmount(invoiceUnit(inv.invoice), inv.invoice.amount)} to ${supplierLabel(state?.suppliers, inv.invoice.supplier)}, invoice #${inv.invoice.nonce.toString()}. See it under Bills and Agent activity.`,
         );
       }
     });

@@ -24,7 +24,7 @@ function stored(): string {
 }
 
 async function generate(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Try the agent" }));
+  await user.click(screen.getByRole("button", { name: "Bills" }));
   await user.click(screen.getByRole("button", { name: "Generate a key" }));
   return screen.getByText(/^Public key$/).nextElementSibling?.textContent ?? "";
 }
@@ -44,8 +44,8 @@ describe("the supplier secret key", () => {
     render(<App backend={createFakeBackend()} />);
     await screen.findByText("Active");
     const pub = await generate(user);
-    await user.click(screen.getByRole("button", { name: "Account" }));
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Overview" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     expect(screen.getByText(pub)).toBeInTheDocument();
 
     const link = screen.getByRole("link", { name: "Download key file" });
@@ -96,10 +96,10 @@ describe("the demo's attack hint and the supplier's limits", () => {
   it("names the cap and shows the selected supplier's three limits", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
+    await user.click(await screen.findByRole("button", { name: "Bills" }));
     expect(
       await screen.findByText(/sign more than 600 ADA, its cap per invoice/),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
     );
@@ -119,7 +119,7 @@ describe("demo mode is unmistakable", () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
     await screen.findByText("Active");
-    for (const tab of ["Payments", "Agent activity", "Try the agent"]) {
+    for (const tab of ["Bills", "Agent activity", "Settings"]) {
       await user.click(screen.getByRole("button", { name: tab }));
       expect(screen.getByRole("note")).toHaveTextContent(/demo/i);
     }
@@ -129,7 +129,7 @@ describe("demo mode is unmistakable", () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
     await screen.findByText("Active");
-    await user.click(screen.getByRole("button", { name: "Payments" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     const rows = await screen.findAllByRole("row");
     expect(rows.length).toBeGreaterThan(1);
     expect(
@@ -142,13 +142,14 @@ describe("demo mode is unmistakable", () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
     await screen.findByText("Active");
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     expect(
       screen.getByRole("link", { name: "Download account file" }),
     ).toHaveAttribute("download", expect.stringMatching(/^demo-/));
     expect(document.body.textContent).not.toMatch(/the chain/i);
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
     expect(document.body.textContent).not.toMatch(/the chain/i);
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
     );

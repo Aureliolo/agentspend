@@ -55,50 +55,63 @@ export function ValidatorCheck({
   };
 
   return (
-    <section className="card" aria-labelledby="validator-check-title">
-      <h2 id="validator-check-title">Check it on the real validators</h2>
-      {built ? (
-        <>
-          <p className="muted fine">
-            This runs bills like the story's on an in-browser ledger with the
-            off-chain check skipped for the refused bills, so only the compiled
-            validators decide. The freeze switch is not part of it.
-          </p>
-          <div className="row actions">
-            <button
-              type="button"
-              className="btn"
-              aria-disabled={running}
-              onClick={start}
-            >
-              {running ? "Checking…" : "Run the validators"}
-            </button>
-          </div>
-          {progress ? <p role="status">{progress}</p> : null}
-          {failed ? (
-            <p role="alert" className="error">
-              The check could not run.
+    <section className="card fill" aria-labelledby="validator-check-title">
+      <header className="card-head">
+        <h2 id="validator-check-title">Check it on the real validators</h2>
+        {built ? (
+          <button
+            type="button"
+            className="btn primary"
+            aria-disabled={running}
+            onClick={start}
+          >
+            {running ? "Checking…" : "Run the validators"}
+          </button>
+        ) : null}
+      </header>
+      <div className="card-body">
+        {built ? (
+          <>
+            <p className="muted">
+              This runs bills like the story's on an in-browser ledger with the
+              off-chain check skipped for the refused bills, so only the
+              compiled validators decide. The freeze switch is not part of it.
             </p>
-          ) : null}
-          {rows.length > 0 ? (
-            <ul className="verdict-rows" aria-label="Validator verdicts">
-              {rows.map((r) => (
-                <li key={r.title} className={r.outcome}>
-                  <h3>{r.title}</h3>
-                  <p className="verdict-line">
-                    {verdict(r)}, in {seconds(r.ms)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </>
-      ) : (
-        <p className="muted">
-          The validators are not built in this copy. Run just build, then start
-          the dashboard again.
-        </p>
-      )}
+            {progress ? <p role="status">{progress}</p> : null}
+            {failed ? (
+              <p role="alert" className="error">
+                The check could not run.
+              </p>
+            ) : null}
+            {rows.length > 0 ? (
+              <table className="grid-table verdict-rows">
+                <caption className="sr-only">Validator verdicts</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Bill</th>
+                    <th scope="col">Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.title} className={r.outcome}>
+                      <td>{r.title}</td>
+                      <td className="verdict-line">
+                        {verdict(r)}, in {seconds(r.ms)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+          </>
+        ) : (
+          <p className="muted">
+            The validators are not built in this copy. Run just build, then
+            start the dashboard again.
+          </p>
+        )}
+      </div>
     </section>
   );
 }

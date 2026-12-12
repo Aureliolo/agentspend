@@ -135,10 +135,12 @@ describe("a saved account in live mode", () => {
     await screen.findByText("5,000 ADA");
     expect(loaded[0]).toBe(mine.walletTokenName);
 
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Switch account" }));
     await user.click(
       screen.getByRole("button", { name: "Go back to the preprod account" }),
     );
+    await user.click(screen.getByRole("button", { name: "Overview" }));
     await screen.findByText("5,000 ADA");
     expect(loaded.at(-1)).toBe(seed.walletTokenName);
     expect(localStorage.getItem("agentspend.ref.live")).toBeNull();
@@ -180,7 +182,7 @@ describe("the snapshot read-only view", () => {
     expect(screen.queryByLabelText(/^Amount/)).toBeNull();
     expect(screen.getByText("2026-12-11 18:05 UTC").tagName).toBe("STRONG");
 
-    await user.click(screen.getByRole("button", { name: "Payments" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     const links = await screen.findAllByRole("link", {
       name: /opens the explorer/,
     });
@@ -252,7 +254,7 @@ describe("the snapshot read-only view", () => {
     await screen.findByText("Active");
     await user.click(screen.getByRole("button", { name: "Suppliers" }));
     expect(
-      await screen.findByRole("heading", { name: "Northwind Cloud" }),
+      await screen.findByRole("cell", { name: "Northwind Cloud" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("600 ADA").length).toBeGreaterThan(0);
     expect(screen.queryByRole("textbox")).toBeNull();

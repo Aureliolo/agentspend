@@ -61,7 +61,7 @@ describe("pressing play twice", () => {
           finish = resolve;
         }),
     );
-    render(<TryIt play={play} onOpenDashboard={() => undefined} />);
+    render(<TryIt play={play} />);
     const press = screen.getByRole("button", { name: "Play the story" });
     await user.click(press);
     await user.click(press);
@@ -78,7 +78,7 @@ describe("the first screen of demo mode", () => {
   it("shows every step as waiting before play, then the story with details hidden", async () => {
     const user = userEvent.setup();
     render(root());
-    expect(screen.getByText("Press play.")).toBeInTheDocument();
+    expect(screen.getByText(/You set the rules/)).toBeInTheDocument();
     expect(storyCards()).toHaveLength(STEPS.length);
     expect(storyCards().every((c) => c.classList.contains("pending"))).toBe(
       true,
@@ -116,7 +116,7 @@ describe("the first screen of demo mode", () => {
   it("shows a loading label on Play while the story loads", async () => {
     const user = userEvent.setup();
     const play = vi.fn(() => new Promise<never>(() => undefined));
-    render(<TryIt play={play} onOpenDashboard={() => undefined} />);
+    render(<TryIt play={play} />);
     await user.click(screen.getByRole("button", { name: "Play the story" }));
     expect(
       screen.getByRole("button", { name: "Loading the story…" }),
@@ -154,12 +154,8 @@ describe("the first screen of demo mode", () => {
   it("goes back to the story from the dashboard", async () => {
     const user = userEvent.setup();
     render(root());
-    await user.click(
-      screen.getByRole("button", { name: "Open the full dashboard" }),
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Watch the story" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Overview" }));
+    await user.click(await screen.findByRole("button", { name: "Agent demo" }));
     expect(
       await screen.findByRole("button", { name: "Play the story" }),
     ).toBeInTheDocument();
@@ -171,9 +167,7 @@ describe("the first screen of demo mode", () => {
     await user.click(screen.getByRole("button", { name: "Play the story" }));
     await screen.findByText(/^Paid: /);
     await user.click(screen.getByRole("button", { name: "Skip ahead" }));
-    await user.click(
-      screen.getByRole("button", { name: "Open the full dashboard" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Overview" }));
     expect(await screen.findAllByText("Demo mode")).not.toHaveLength(0);
     expect(
       await screen.findByRole("heading", { name: "Recent activity" }),
