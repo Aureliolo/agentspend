@@ -40,7 +40,7 @@ describe("the try-it story", () => {
   it("never claims a validator or a chain ran", async () => {
     const cards = await playStory(createFakeBackend());
     const claim =
-      /\b(validator|on-chain|onchain|the chain|blockchain|transaction|ledger|script)\b/i;
+      /\b(validator|on-chain|onchain|on chain|the chain|cardano|blockchain|transaction|ledger|script)\b/i;
     for (const c of cards) {
       for (const text of [c.title, c.ask, c.call, c.verdict])
         expect(text).not.toMatch(claim);
@@ -64,6 +64,30 @@ describe("the try-it story", () => {
     expect((await account.history()).length).toBe(before + 2);
     expect((await account.attempts()).length).toBe(refusedBefore + 5);
     expect((await account.state()).frozen).toBe(false);
+  });
+
+  it("keeps the co-sign hint off the over-cap refusal in the feed", async () => {
+    const backend = createFakeBackend();
+    const ref = backend.seed;
+    if (!ref) throw new Error("no seed");
+    const account = backend.load(ref) as FakeAccount;
+    await playStory(backend);
+    const over = (await account.attempts()).filter((a) =>
+      a.reasons.includes("over-invoice-cap"),
+    );
+    expect(over.length).toBe(2);
+    for (const a of over) expect(a.reasons).not.toContain("needs-owner-cosign");
+  });
+
+  it("puts back a freeze the visitor set and says so", async () => {
+    const backend = createFakeBackend();
+    const ref = backend.seed;
+    if (!ref) throw new Error("no seed");
+    const account = backend.load(ref) as FakeAccount;
+    await account.freeze();
+    const cards = await playStory(backend);
+    expect((await account.state()).frozen).toBe(true);
+    expect(cards.at(-1)?.verdict).toMatch(/your own freeze is back on/i);
   });
 
   it("plays once per backend", async () => {
