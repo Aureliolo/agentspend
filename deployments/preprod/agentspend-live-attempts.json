@@ -83,6 +83,19 @@
       "unit": "",
       "time": "2026-12-12T13:56:44Z",
       "collateralTaken": "1566431"
+    },
+    {
+      "hash": "d76d68a77a235101957e460e7426972771c756f07d5f1c0485ea3e6f9a6bd067",
+      "attack": "5 ADA invoice (nonce 1) signed by a second registered supplier, within its caps, sent while the account was frozen",
+      "reasons": [
+        "frozen"
+      ],
+      "supplier": "8a17a0727a13b8d698bb622a114313ae17098897919151d8d41fd1abe2634473",
+      "nonce": "1",
+      "amount": "5000000",
+      "unit": "",
+      "time": "2026-12-12T14:12:36Z",
+      "collateralTaken": "1570589"
     }
   ]
 }
