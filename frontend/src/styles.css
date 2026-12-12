@@ -283,7 +283,8 @@ main {
   text-decoration: none;
   max-width: 100%;
 }
-.btn:focus-within {
+.btn:focus-visible,
+.btn:has(:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -922,9 +923,6 @@ details > textarea {
   padding: 3rem 1rem;
   text-align: center;
   color: var(--muted);
-}
-.fund-address {
-  overflow-wrap: anywhere;
 }
 @media (max-width: 40rem) {
   .top-actions {

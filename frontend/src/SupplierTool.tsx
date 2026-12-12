@@ -166,7 +166,7 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     if (amount === undefined || amount === 0n) {
       setError(
         amount === 0n || f.amount.trim() === ""
-          ? "Enter an amount above zero"
+          ? "Enter an amount above zero."
           : unit.policy === ""
             ? "Write the amount in ADA as a plain number with up to 6 decimals, such as 2.5"
             : "Write the amount as a whole number of units",

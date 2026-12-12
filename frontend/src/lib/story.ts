@@ -46,7 +46,8 @@ async function run(backend: Backend): Promise<StoryCard[]> {
   const stranger = newSupplierKey();
   const cards: StoryCard[] = [];
   const first = await account.state();
-  if (first.frozen) await account.unfreeze();
+  const wasFrozen = first.frozen;
+  if (wasFrozen) await account.unfreeze();
   const lastNonce =
     first.suppliers.find((t) => t.supplier === northwind.publicKey)
       ?.lastNonce ?? 0n;
@@ -65,7 +66,12 @@ async function run(backend: Backend): Promise<StoryCard[]> {
     const result = await account.check([signed]);
     const reasons = result.perInvoice
       .flatMap((p) => p.reasons)
-      .filter((r) => !(o.cosign && r === "needs-owner-cosign"));
+      .filter((r) => !(o.cosign && r === "needs-owner-cosign"))
+      // The owner's signature cannot lift the per-invoice cap, so that hint would mislead.
+      .filter(
+        (r, _i, all) =>
+          r !== "needs-owner-cosign" || !all.includes("over-invoice-cap"),
+      );
     const base = {
       title: STEPS[step]?.title ?? "",
       ask: STEPS[step]?.ask ?? "",
@@ -173,11 +179,16 @@ async function run(backend: Backend): Promise<StoryCard[]> {
     chain:
       "Rule 1: payments need the freeze flag to be off. After the freeze it is on. On a real chain the account's script enforces the same rule.",
   });
-  await account.unfreeze();
+  if (wasFrozen) await account.freeze();
+  else await account.unfreeze();
   owner(
     8,
-    "The owner switches the freeze off. Payments pass again.",
-    "The dashboard opens on this same account, unfrozen, with all of these payments and refusals in its history.",
+    wasFrozen
+      ? "The owner switches the freeze off. Payments pass again. Your own freeze is back on, as you left it."
+      : "The owner switches the freeze off. Payments pass again.",
+    wasFrozen
+      ? "The story ran with the freeze off, then put it back. The dashboard opens on this same account, frozen, with all of these payments and refusals in its history."
+      : "The dashboard opens on this same account, unfrozen, with all of these payments and refusals in its history.",
   );
   return cards;
 }
