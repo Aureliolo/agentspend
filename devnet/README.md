@@ -32,8 +32,7 @@ Off-chain components read `INDEXER_URL` and, when it is set, talk to this local
 devnet (MeshJS uses its `YaciProvider`). When it is absent they fall back to a
 public provider (Demeter's Blockfrost-compatible API with a `DEMETER_API_KEY`, else the keyless Koios API).
 Nothing in the off-chain code is specific to Yaci. It only checks whether
-`INDEXER_URL` is set. This is the interface contract's connection seam, owned by
-whichever component provisions a local endpoint.
+`INDEXER_URL` is set. Whichever component starts a local endpoint writes these keys. The others only read them.
 
 ## Installing Yaci DevKit
 

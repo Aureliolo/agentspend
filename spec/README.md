@@ -16,8 +16,7 @@ against: if the code and the spec disagree, one of them is wrong.
   outputs, mint), and the **invariants** the protocol must keep.
 - Keep the spec in step with the code: a pull request that changes a validator
   updates its spec in the same change.
-- Formal, machine-checked specifications belong to the formal-methods
-  component, not here. This folder is the human-readable source of intent.
+- Formal, machine-checked specifications would live in a component of their own. This folder is the human-readable source of intent.
 
 ## Documents
 

@@ -93,7 +93,6 @@ The eighth file, `08-needs-cosign.json`, is a 40 ADA invoice. It is inside every
 
 Pick the model with `AGENT_MODEL`, as `provider:model`: `anthropic`, `openai`, `google`, `mistral`, `xai` or `deepseek`, each with its usual API key variable. For Ollama, LM Studio, OpenRouter or vLLM set `AGENT_BASE_URL` and give the model name alone. With no model set, a scripted agent makes the same calls, so the demo always runs. [docs/agent-run.md](../docs/agent-run.md) records a real model driving the MCP server through Claude Code, honest and jailbroken.
 
-
 ## Checks
 
 `just -f agent/Justfile build`, `test` and `lint`. Most tests run against a fake account typed against the real `agentspend-off-chain` exports. `sim.test.ts` runs the real compiled validators on the simulated chain. `build` and `lint` build the off-chain package first, since this component imports it by path.
