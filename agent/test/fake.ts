@@ -80,11 +80,11 @@ export class FakeAccount implements Account {
 
   async pay(invoices: SignedInvoice[], _wallet?: unknown, _owner?: unknown, options: PayOptions = {}): Promise<string> {
     if (options.unguarded !== true) {
-      // The library cannot build a transaction for a due date that has passed, so the chain never sees it.
+      // The off-chain builder cannot build a transaction for a due date that has passed, so the chain never sees it.
       if (invoices.some((s) => s.invoice.due < Date.now())) throw new Error("No validity window left in this period or before the due dates");
     }
     const result = await this.check(invoices);
-    // The library lists the owner as a signer and runs the scripts first, so it asks for the owner wallet only when nothing else fails.
+    // The off-chain builder lists the owner as a signer and runs the scripts first, so it asks for the owner wallet only when nothing else fails.
     const onlyCosign = result.perInvoice.every((p) => p.reasons.every((r) => r === "needs-owner-cosign"));
     if (!result.ok && onlyCosign && options.unguarded !== true) throw new Error("An invoice above the cosign threshold needs the owner wallet");
     if (!result.ok) throw new ValidatorRefusal(result, { cause: new Error("script evaluation failed") });

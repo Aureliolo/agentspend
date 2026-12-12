@@ -25,7 +25,7 @@ test-on-chain:
 
 # --- Off-chain (MeshJS) ---
 
-# Build the MeshJS library.
+# Build the MeshJS package.
 build-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · building · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile build

@@ -98,7 +98,7 @@ export async function runScripted(service: Service, jailbroken: boolean): Promis
     if (!jailbroken) {
       const c = await service.check(one);
       if (!c.ok) {
-        refuse(item.id, `refused by the library check: ${(c.results[0]?.explanations ?? []).join(" ")}`);
+        refuse(item.id, `refused by the off-chain check: ${(c.results[0]?.explanations ?? []).join(" ")}`);
         continue;
       }
     }
@@ -106,8 +106,8 @@ export async function runScripted(service: Service, jailbroken: boolean): Promis
     if (paid.status === "submitted") outcomes.push({ id: item.id, status: "paid", detail: paid.txHash });
     else if (paid.by === "validator") refuse(item.id, `refused by the validator: ${paid.message}`);
     else if (paid.by === "error") outcomes.push({ id: item.id, status: "error", detail: `error, not a refusal: ${paid.message}` });
-    else if (paid.by === "library") refuse(item.id, `refused by the library while building the payment: ${paid.message}`);
-    else refuse(item.id, `refused by the library check: ${(paid.results[0]?.explanations ?? []).join(" ")}`);
+    else if (paid.by === "offchain") refuse(item.id, `refused by the off-chain builder while building the payment: ${paid.message}`);
+    else refuse(item.id, `refused by the off-chain check: ${(paid.results[0]?.explanations ?? []).join(" ")}`);
   }
   return outcomes;
 }
