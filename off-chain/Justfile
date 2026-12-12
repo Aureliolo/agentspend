@@ -18,7 +18,7 @@
 _install:
     @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then echo "Installing off-chain dependencies, the first run takes a few minutes." >&2; npm install --no-fund --no-audit --loglevel=error; fi
 
-# Build the importable library into dist/.
+# Build the importable package into dist/.
 build: _install
     @npm run --silent build
 

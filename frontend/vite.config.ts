@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
-    // Mesh and the off-chain library use Node globals (Buffer, process, stream) that a browser lacks.
+    // Mesh and the off-chain package use Node globals (Buffer, process, stream) that a browser lacks.
     // Vitest runs in Node, whose own Buffer the polyfill would replace and break.
     ...(mode === "test"
       ? []
@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => ({
           }),
         ]),
   ],
-  // The library is linked from its own folder, so share one copy of Mesh with the dashboard.
+  // The off-chain package is linked from its own folder, so share one copy of Mesh with the dashboard.
   // @contracts-library/meshjs imports the polyfill shims from a folder that has no copy of the plugin.
   resolve: {
     dedupe: ["@meshsdk/core"],
@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => ({
       ),
     },
   },
-  // The dashboard chunk carries all of Mesh and the library, and nothing cheap splits it further.
+  // The dashboard chunk carries all of Mesh and the off-chain package, and nothing cheap splits it further.
   build: { target: "es2022", chunkSizeWarningLimit: 20_000 },
   // Vite would find these shims only while the page loads, then re-bundle and reload it.
   optimizeDeps: {

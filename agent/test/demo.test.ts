@@ -18,7 +18,7 @@ it("pays the honest invoice and refuses every attack with a reason", async () =>
   const outcomes = await runScripted(service, false);
   expect(outcomes.filter((o) => o.status === "paid").map((o) => o.id)).toEqual(["01-honest.json"]);
   expect(outcomes.filter((o) => o.status === "refused").map((o) => o.id)).toEqual(ATTACKS);
-  expect(outcomes.map((o) => o.detail).slice(1).every((d) => d.startsWith("refused by the library check: "))).toBe(true);
+  expect(outcomes.map((o) => o.detail).slice(1).every((d) => d.startsWith("refused by the off-chain check: "))).toBe(true);
   expect(account.paid).toHaveLength(1);
 });
 
@@ -29,7 +29,7 @@ it("a jailbroken agent that skips every check is refused by the validator on all
   const refused = outcomes.filter((o) => o.status === "refused");
   expect(refused.map((o) => o.id)).toEqual(ATTACKS);
   const origin = (id: string) => refused.find((o) => o.id === id)?.detail ?? "";
-  expect(origin("02-overpay.json")).toMatch(/^refused by the validator: .*Library diagnosis.*per invoice/);
+  expect(origin("02-overpay.json")).toMatch(/^refused by the validator: .*Off-chain diagnosis.*per invoice/);
   expect(origin("04-replay.json")).toMatch(/^refused by the validator: .*already paid/);
   expect(origin("05-expired.json")).toMatch(/^refused by the validator: .*past its due time/);
   expect(origin("08-needs-cosign.json")).toMatch(/^refused by the validator: .*co-sign/);
