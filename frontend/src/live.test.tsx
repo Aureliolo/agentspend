@@ -189,6 +189,37 @@ describe("the snapshot read-only view", () => {
     );
   });
 
+  it("lists each recorded refusal with its rule and a link to the failed transaction", async () => {
+    const user = userEvent.setup();
+    const snapshot = parseSnapshot(await snapshotFixture());
+    expect(snapshot.attempts).toHaveLength(1);
+    render(<App backend={createSnapshotBackend(snapshot)} />);
+    await screen.findByText("Active");
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(
+      await screen.findByText(/Signature does not match the invoice/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Refused")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /opens the explorer/ });
+    expect(link).toHaveAttribute(
+      "href",
+      `https://preprod.cardanoscan.io/transaction/${"ab".repeat(32)}`,
+    );
+  });
+
+  it("reads an older snapshot without attempts as having none", async () => {
+    const user = userEvent.setup();
+    const text = JSON.parse(await snapshotFixture()) as Record<string, unknown>;
+    delete text.attempts;
+    const snapshot = parseSnapshot(JSON.stringify(text));
+    expect(snapshot.attempts).toBeUndefined();
+    render(<App backend={createSnapshotBackend(snapshot)} />);
+    await screen.findByText("Active");
+    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    expect(screen.queryByText("Refused")).toBeNull();
+    expect(screen.getAllByText("Paid").length).toBeGreaterThan(0);
+  });
+
   it("lists the suppliers by name with their limits and no editing fields", async () => {
     const user = userEvent.setup();
     render(

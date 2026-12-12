@@ -5,7 +5,8 @@ import { deserializeAddress } from "@meshsdk/core";
 
 import { AgentSpend } from "./account.js";
 import { hasBundledBlueprint } from "./blueprint.js";
-import { showHistory, showState, stringify } from "./format.js";
+import { waitForTx } from "./chain.js";
+import { attemptConfirmed, attemptSubmitted, attemptUnseen, showHistory, showState, stringify } from "./format.js";
 import { newSupplierKey, publicKeyOf, signInvoice } from "./invoice.js";
 import {
   createProvider,
@@ -15,6 +16,7 @@ import {
   networkName,
   refPath,
   saveRef,
+  sendLovelace,
   topupOnDevnet,
 } from "./node.js";
 import type { SignedInvoice } from "./types.js";
@@ -26,6 +28,7 @@ import type { SignedInvoice } from "./types.js";
 //   npx tsx src/cli.ts --help
 //   npx tsx src/cli.ts deploy <name>     (only needed if a reference script is gone: `open` already deploys them)
 //   npx tsx src/cli.ts fund <name> <quantity> [unit]
+//   npx tsx src/cli.ts fund-agent <lovelace>   (the owner sends the agent wallet collateral)
 //   npx tsx src/cli.ts supplier-key
 //   npx tsx src/cli.ts open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [options]
 //   npx tsx src/cli.ts invoice <name> <payee> <amount> <nonce> [--unit u] [--due ms] [--reference text]
@@ -117,6 +120,7 @@ const USAGE = [
   "  deploy <name>              redeploy reference scripts that are gone. Needs the owner key.",
   "  fund <name> <quantity> [unit]",
   "                             add funds to the account. Needs the owner key.",
+  "  fund-agent <lovelace>      send ADA from the owner wallet to the agent wallet, which pays fees and collateral. Needs the owner key and the agent key.",
   "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
   "                             sign an invoice. Needs the supplier secret key (--key-file or SUPPLIER_SECRET_KEY) and, for now, the owner key to look up the account.",
   "  pay <name> <invoiceFile>...",
@@ -176,7 +180,7 @@ async function main(): Promise<void> {
     console.log(stringify(newSupplierKey()));
     return;
   }
-  const known = ["open", "fund", "pay", "invoice", "state", "history", "freeze", "unfreeze", "deploy", "attempt"];
+  const known = ["open", "fund", "pay", "invoice", "state", "history", "freeze", "unfreeze", "deploy", "attempt", "fund-agent"];
   if (!known.includes(command)) throw new Error(`Unknown command "${command}"\n${USAGE}`);
   // The words each command needs after its name, checked before anything connects.
   const wordsNeeded: Record<string, number> = {
@@ -217,6 +221,7 @@ async function main(): Promise<void> {
     feeCap: whole("--fee-cap", values["fee-cap"]),
     fund: values.fund === undefined ? undefined : whole("--fund", values.fund),
     quantity: command === "fund" ? whole("quantity", rest[0] ?? "") : 0n,
+    agentFunds: command === "fund-agent" ? whole("lovelace", name) : 0n,
     invoiceAmount: command === "invoice" ? whole("amount", rest[1] ?? "") : 0n,
     nonce: command === "invoice" ? whole("nonce", rest[2] ?? "") : 0n,
   };
@@ -272,6 +277,12 @@ async function main(): Promise<void> {
     console.log(
       `Opened ${name} (${c.path}). Transactions: ${txHashes.join(" ")}`,
     );
+    return;
+  }
+
+  if (command === "fund-agent") {
+    const agent = await agentWallet(c.provider, c.env.networkId);
+    console.log(await sendLovelace(c.provider, c.owner, await agent.getChangeAddress(), amounts.agentFunds));
     return;
   }
 
@@ -337,8 +348,13 @@ async function main(): Promise<void> {
     case "attempt": {
       const agent = await agentWallet(c.provider, c.env.networkId);
       const { txHash, refusal } = await account.attempt(rest.map(readInvoice), agent);
-      console.log(`Sent ${txHash} with the validity flag false. The ledger records it and takes only the collateral.`);
+      console.log(attemptSubmitted(txHash));
       console.log(refusal.message);
+      const seen = await waitForTx(c.provider, txHash, await agent.getChangeAddress()).then(
+        () => true,
+        () => false,
+      );
+      console.log(seen ? attemptConfirmed(txHash) : attemptUnseen(txHash));
       break;
     }
     case "freeze":

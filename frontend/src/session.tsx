@@ -136,7 +136,9 @@ export function SessionProvider({
         const [s, p, r] = await Promise.all([
           account.state(),
           account.history(),
-          attemptsUrl ? fetchAttempts(attemptsUrl) : Promise.resolve([]),
+          attemptsUrl
+            ? fetchAttempts(attemptsUrl)
+            : (account.attempts?.() ?? Promise.resolve([])),
         ]);
         if (!live) return;
         setFailed(false);

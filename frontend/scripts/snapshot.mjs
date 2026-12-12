@@ -15,12 +15,34 @@ const account = AgentSpend.load(
 const state = withoutScripts(await account.state());
 const payments = await account.history();
 
+const recorded = JSON.parse(
+  readFileSync(
+    here("../../deployments/preprod/agentspend-live-attempts.json"),
+    "utf-8",
+  ),
+);
+const attempts = recorded.attempts.map((a) => ({
+  id: a.hash,
+  txHash: a.hash,
+  time: Date.parse(a.time),
+  supplier: a.supplier,
+  nonce: a.nonce,
+  amount: a.amount,
+  unit: a.unit,
+  reasons: a.reasons,
+}));
+
 // JSON has no bigint, so each one is tagged for the dashboard to restore.
 const tag = (_key, value) =>
   typeof value === "bigint" ? { $bigint: value.toString() } : value;
 mkdirSync(here("../public/"), { recursive: true });
 writeFileSync(
   here("../public/live-snapshot.json"),
-  JSON.stringify({ readAt: new Date().toISOString(), state, payments }, tag),
+  JSON.stringify(
+    { readAt: new Date().toISOString(), state, payments, attempts },
+    tag,
+  ),
 );
-console.log(`Snapshot written: ${payments.length.toString()} payments.`);
+console.log(
+  `Snapshot written: ${payments.length.toString()} payments, ${attempts.length.toString()} refused attempts.`,
+);

@@ -6,6 +6,8 @@ import type {
   OpenOptions,
 } from "agentspend-off-chain";
 
+import type { Attempt } from "./attempts";
+
 export type Account = Pick<
   AgentSpend,
   | "state"
@@ -16,7 +18,10 @@ export type Account = Pick<
   | "freeze"
   | "unfreeze"
   | "pay"
->;
+> & {
+  /** Refused attempts a read-only view carries with it. */
+  attempts?: () => Promise<Attempt[]>;
+};
 
 export type OpenParams = Omit<
   OpenOptions,

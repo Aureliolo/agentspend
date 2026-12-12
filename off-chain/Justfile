@@ -50,6 +50,10 @@ deploy *args: _install
 fund *args: _install
     npx tsx src/cli.ts fund {{args}}
 
+# Send ADA from the owner wallet to the agent wallet: fund-agent <lovelace>.
+fund-agent *args: _install
+    npx tsx src/cli.ts fund-agent {{args}}
+
 # Make an Ed25519 key pair for a supplier.
 supplier-key: _install
     npx tsx src/cli.ts supplier-key

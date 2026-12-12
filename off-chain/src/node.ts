@@ -5,12 +5,15 @@ import { config as loadDotenv } from "dotenv";
 import {
   type Asset,
   BlockfrostProvider,
+  type IFetcher,
   KoiosProvider,
   MeshWallet,
+  Transaction,
   type UTxO,
   YaciProvider,
 } from "@meshsdk/core";
 
+import { waitForTx } from "./chain.js";
 import type { AccountRef, AccountState } from "./types.js";
 
 // Node-only helpers: reading configuration from the environment, persisting
@@ -213,6 +216,19 @@ export async function createWalletFromEnv(env: AgentEnv): Promise<{
   });
   await wallet.init();
   return { wallet, provider };
+}
+
+/** Sends lovelace from a wallet to an address and returns the hash once the chain shows the output. */
+export async function sendLovelace(
+  provider: IFetcher,
+  wallet: MeshWallet,
+  to: string,
+  lovelace: bigint,
+): Promise<string> {
+  const unsigned = await new Transaction({ initiator: wallet }).sendLovelace(to, lovelace.toString()).build();
+  const hash = await wallet.submitTx(await wallet.signTx(unsigned));
+  await waitForTx(provider, hash, to);
+  return hash;
 }
 
 /**
