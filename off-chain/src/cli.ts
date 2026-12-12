@@ -122,7 +122,7 @@ const USAGE = [
   "                             add funds to the account. Needs the owner key.",
   "  fund-agent <lovelace>      send ADA from the owner wallet to the agent wallet, which pays fees and collateral. Needs the owner key and the agent key.",
   "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
-  "                             sign an invoice. Needs the supplier secret key (--key-file or SUPPLIER_SECRET_KEY) and, for now, the owner key to look up the account.",
+  "                             sign an invoice. Needs the supplier secret key (--key-file or SUPPLIER_SECRET_KEY) and, for now, the owner key, because the command line opens the owner wallet for every command.",
   "  pay <name> <invoiceFile>...",
   "                             pay signed invoices. Needs the agent key, and the owner key for amounts above the co-sign limit.",
   "  attempt <name> <invoiceFile>...",

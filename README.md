@@ -1,12 +1,12 @@
 # AgentSpend
 
-AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain checks each of those rules on every payment, so a jailbroken model or a stolen agent key cannot get a forged, replayed, redirected or over-cap invoice paid. Three gaps remain. A jailbroken agent or a stolen agent key can keep the small ADA that rides with a token invoice. The fee cap comes from ContractsLibrary and has no test here. Nothing is audited. [Security model and known limits](#security-model-and-known-limits) lists the rest.
+AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain checks each of those rules on every payment, so a jailbroken model or a stolen agent key cannot get a forged, replayed, redirected or over-cap invoice paid. Three gaps matter most. A jailbroken agent or a stolen agent key can keep the small ADA that rides with a token invoice. The fee cap comes from ContractsLibrary and has no test here. Nothing is audited. [Security model and known limits](#security-model-and-known-limits) lists the rest.
 
 An allow-list only says who may be paid. Here the supplier's signature also fixes the amount, payee and due date, so none can be changed. A nonce stops the same invoice being paid twice.
 
 The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts-library) smart wallet. Each payout also runs our `invoice_mandate` validator, a withdraw-0 script that enforces those rules. Any model with an MCP client can drive it.
 
-On preprod, five attacks sent to the live account are on chain as failed-script transactions. The ledger ran the validators, confirmed they fail, and took only the agent's collateral. Each has a Cardanoscan link in [Refused on preprod](#refused-on-preprod). [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet) operating a fresh account on the simulated chain over the MCP server, including a jailbreak prompt. In the jailbreak run the model sends every invoice, and the normal off-chain builder still refuses two of them (the expired one and the one that needs the owner). The validators refuse the other five. When the agent also builds its own transactions, as in `demo jailbroken` below, the validators refuse all seven.
+On preprod, five attacks sent to the live account are on chain as failed-script transactions. The ledger ran the validators, confirmed they fail, and took only the agent's collateral. Each has a Cardanoscan link in [Refused on preprod](#refused-on-preprod). [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet) operating a fresh account on the simulated chain over the MCP server, including a jailbreak prompt. In the jailbreak run the model sends every invoice. The off-chain package still stops two before anything is submitted: the builder finds no validity window for the expired one, and the co-signature guard stops the one that needs the owner. The validators refuse the other five. `demo jailbroken` below builds each payment as a malicious agent would, with no owner signer and no cut to the due date, and there the validators refuse all seven.
 
 The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its source is [docs/pitch.md](docs/pitch.md).
 
@@ -54,7 +54,7 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 The supplier makes an Ed25519 key pair once with `supplier-key` and gives the owner the public key. The owner registers it with the supplier's caps when opening the account.
 
-For each invoice the supplier signs the account, payee, asset, amount, nonce and due date, with the dashboard's Supplier tool or the `invoice` command. The result is a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. In the dashboard the cost to the supplier is one key and one signing step, with only the account id as input. The `invoice` command runs through the owner's command line, which opens the owner wallet for every command but `state` and `history`. So it needs the owner's account file for that name, a chain connection and the owner's `MNEMONIC`.
+For each invoice the supplier signs the account, payee, asset, amount, nonce and due date, with the dashboard's Supplier tool or the `invoice` command. The result is a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. In the dashboard the cost to the supplier is one key and one signing step, with only the account id as input. The `invoice` command runs through the owner's command line, which opens the owner wallet for every command but `supplier-key`, `state` and `history`. So it needs the owner's account file for that name, a chain connection and the owner's `MNEMONIC`.
 
 Each payment output carries a datum naming the account, supplier and nonce. Anyone can write such a datum, so it is not proof on its own. A supplier confirms payment by checking that a transaction that spent from the account carries a Pay redeemer naming its invoice, and that the outputs to its payee hold the full amount.
 
@@ -143,12 +143,12 @@ just -f off-chain/Justfile open demo <supplierPublicKey>:<maxPerInvoice>:<cosign
 just -f off-chain/Justfile fund demo 50000000
 ```
 
-`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`.  Amounts are in lovelace. The account is saved to `deployments/preprod/demo.json`. All commands but `supplier-key` and `fund-agent` take the account name first. `just -f off-chain/Justfile --list` shows them all.
+`supplier-key` makes an Ed25519 key pair for a supplier. Pass only its `publicKey` to `open`. Amounts are in lovelace. The account is saved to `deployments/preprod/demo.json`. All commands but `supplier-key` and `fund-agent` take the account name first. `just -f off-chain/Justfile --list` shows them all.
 
 | Command | What it does |
 |---|---|
 | `supplier-key` | Makes a supplier's key pair. |
-| `open` | Deploys every script, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. |
+| `open <name> <supplier>...` | Deploys every script, mints the wallet and launches the Settings instance that holds the freeze flag. There is no separate settings command. |
 | `deploy <name>` | A repair command that puts any missing script back into its reference UTxO. |
 | `fund <name> <lovelace>` | Sends ADA from the owner wallet to the account. |
 | `fund-agent <lovelace>` | Sends ADA from the owner wallet to the agent wallet, which pays fees and collateral. |

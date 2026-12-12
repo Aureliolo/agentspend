@@ -5,7 +5,7 @@ This component lets an AI model operate an AgentSpend account. It has two parts.
 - An MCP server that gives any MCP client five tools: `account_state`, `read_inbox`, `check_invoices`, `pay_invoices` and `payment_history`.
 - A demo agent on the Vercel AI SDK that reads an inbox, checks each invoice and pays the good ones.
 
-The server holds the agent key. The validators enforce the owner's rules, so a jailbroken model or a leaked agent key cannot pay an invoice the rules forbid. The [README](../README.md#security-model-and-known-limits) lists what this leaves open.
+The server holds the agent key. The validators enforce the owner's rules, so a jailbroken model or a stolen agent key cannot pay an invoice the rules forbid. The [README](../README.md#security-model-and-known-limits) lists what this leaves open.
 
 `check_invoices` and `pay_invoices` take the ids `read_inbox` returns, such as `01-honest.json`, or the full signed invoices. `check_invoices` judges each invoice on its own, then adds one batch line for any cap or balance the passing ones break together. A refusal comes back as a list of reasons with a plain explanation each, so the model can tell the user what went wrong.
 
@@ -30,7 +30,7 @@ Add `--http --port N` to `mcp-sim` for HTTP, which needs `AGENT_MCP_TOKEN` even 
 
 The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. `demo-sim` makes two runs. In the first, the off-chain check refuses every attack before anything is built. The second plays a jailbroken agent. It builds each transaction with no owner signer and a validity range that is not cut to the due date, so the validator scripts refuse all seven attacks. Each run opens a fresh account.
 
-`mcp-sim` leaves the off-chain check off by default but builds payments as normal. A client sees the off-chain builder refuse invoices 05 and 08 and the validators refuse the other five.
+`mcp-sim` leaves the off-chain check off by default but builds payments as normal. A client sees the off-chain package refuse invoices 05 and 08 and the validators refuse the other five.
 
 `demo` does the same as `demo-sim` when there is no `agent/.env`. If `AGENT_MODEL` and its key are set, the demo agent is that model, so the invoices and prompts go to its provider even here. A bad or missing setting is reported as one line naming it.
 

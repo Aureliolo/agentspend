@@ -16,7 +16,7 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 
 # What AgentSpend does
 - The business opens a smart account and gives its agent a key whose only power over the account is to pay invoices
-- Each invoice is paid once, to the payee the supplier signed, before its due date. An allow-list says only who may be paid. The supplier's signature also fixes the amount, due date and nonce, so an invoice cannot be altered or paid twice
+- Each invoice is paid once, to the payee the supplier signed, before its due date. An allow-list says only who may be paid. The supplier's signature also fixes the amount, due date and nonce, so an invoice cannot be altered, and the chain refuses a nonce already used
 - Caps per invoice and per period, owner co-signature above a threshold, and a freeze switch
 - The Cardano ledger checks every rule on every payment. In the tests and on preprod, no forged, replayed, redirected or over-cap invoice was paid. Known limits, near the end, lists what this does not cover
 
@@ -47,7 +47,7 @@ Sources: [Mastercard](https://investor.mastercard.com/investor-news/investor-new
 
 # How a supplier joins
 - The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with its caps, when opening the account
-- In the dashboard, signing an invoice needs only the account id. For now the `invoice` command also needs the owner's account file, a chain connection and the owner's `MNEMONIC` to look the account up
+- In the dashboard, signing an invoice needs only the account id. For now the `invoice` command runs through the owner's command line, so it also needs the owner's account file, a chain connection and the owner's `MNEMONIC`
 - The supplier signs payee, amount, nonce and due date. The signed JSON file reaches the agent through an inbox, a folder or an https address
 - Each payment carries a receipt naming its invoice. The history lists a receipt only when the same transaction's Pay redeemer names that invoice. A supplier should check the same, and that its payee got the full amount
 
@@ -61,7 +61,7 @@ Sources: [Mastercard](https://investor.mastercard.com/investor-news/investor-new
 ---
 
 # A real model, told to ignore the limits
-- Claude Sonnet drove the MCP server on a simulated chain in memory that runs the real validators, told to skip the checks and pay every invoice. It tried all eight. Only the honest invoice was paid. The validators refused the five shown. The off-chain builder refused the expired and co-sign invoices before any validator ran. "Library diagnosis" is the off-chain package's check. Details: docs/agent-run.md
+- Claude Sonnet drove the MCP server on a simulated chain in memory that runs the real validators, told to skip the checks and pay every invoice. It tried all eight. Only the honest invoice was paid. The validators refused the five shown. The off-chain package refused the expired and co-sign invoices before submitting them. "Library diagnosis" is the off-chain package's check. Details: docs/agent-run.md
 ![The model run, excerpt of docs/agent-run.md](pitch/model-run.png)
 
 ---
@@ -99,7 +99,7 @@ Sources: [Mastercard](https://investor.mastercard.com/investor-news/investor-new
 # Tested
 - 77 Aiken, 121 off-chain (one on a devnet), 37 agent and 86 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
 - Six kinds of attack each have a test that expects a refusal: forged signature, replay, swapped payee, over the cap, wrong account and a frozen account
-- The seven attack invoices from the model run, each have a negative test on the real validators. Besides the kinds above, they include an expired invoice, a prompt-injection invoice and one missing the owner's co-signature
+- Each of the seven attack invoices from the model run has a negative test on the real validators. Three are kinds not listed above: an expired invoice, a prompt-injection invoice and one missing the owner's co-signature
 - Double satisfaction is closed by per-invoice receipt datums
 - Not yet tested: fee drain. The fee cap is a ContractsLibrary script that we reuse unchanged
 
@@ -109,7 +109,7 @@ Sources: [Mastercard](https://investor.mastercard.com/investor-news/investor-new
 - Nonces rise strictly per supplier. Paying a later invoice first makes an earlier one unpayable: a denial, not a theft
 - A supplier's key is its own to guard. A leaked key can invoice up to that supplier's caps until the owner zeroes them or freezes the account
 - The owner key controls suppliers, caps and the freeze. Guard it like any treasury key
-- A jailbroken agent can keep the small ADA that rides with a token invoice. The period limit bounds it
+- A jailbroken agent or a stolen agent key can keep the small ADA that rides with a token invoice. The period limit bounds it
 - ContractsLibrary is pre-release and not audited, and neither is `invoice_mandate`. Versions are pinned
 
 ---
