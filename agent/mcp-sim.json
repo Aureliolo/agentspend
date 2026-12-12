@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "agentspend": {
+      "command": "node",
+      "args": [
+        "agent/node_modules/tsx/dist/cli.mjs",
+        "agent/src/main.ts",
+        "serve",
+        "--sim"
+      ]
+    }
+  }
+}
