@@ -51,7 +51,7 @@ export const TOOLS: ToolDef[] = [
       "Pay signed invoices from the account. Submits one transaction. The validators refuse anything outside the owner's limits, so a rejection is final: report the reasons to the user and do not retry or work around them. A status of 'error' is a provider or network failure, not a refusal, and may be retried. Returns the transaction hash, the rejection or the error.",
     shape: invoices.shape,
     readOnly: false,
-    run: async (s, args) => s.payInvoices(await s.resolve(invoices.parse(args).invoices)),
+    run: async (s, args) => s.payInvoices(await s.resolve(invoices.parse(args).invoices, "pay")),
   },
   {
     name: "payment_history",

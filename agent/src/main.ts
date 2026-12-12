@@ -75,6 +75,7 @@ async function readAccount(path: string): Promise<AccountRef> {
   } catch (e) {
     if (e instanceof Error && "code" in e && e.code === "ENOENT")
       throw new ConfigError(`The account file ${path} does not exist. Run setup to open an account`, { env: false, sim: true });
+    if (e instanceof SyntaxError) throw new ConfigError(`The account file ${path} is not valid JSON`, { env: false, sim: false });
     throw e;
   }
 }
@@ -257,7 +258,11 @@ try {
     if (!["", "-h", "--help", "help"].includes(cmd)) process.exitCode = 1;
   }
 } catch (e) {
-  if (!(e instanceof ConfigError)) throw e;
+  if (!(e instanceof ConfigError)) {
+    log(`${e instanceof Error ? e.message : String(e)}.`);
+    process.exitCode = 1;
+    process.exit();
+  }
   const canSim = !sim && (cmd === "serve" || cmd === "demo");
   const way = [
     e.fix.env ? "set it in agent/.env (copy agent/.env.example) or in the environment" : "",

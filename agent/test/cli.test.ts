@@ -30,6 +30,7 @@ describe("a config error is one plain line, chosen by its type and true for the 
       says: "missing-account.json",
       simAdvice: true,
     },
+    { name: "unreadable account file", args: ["serve"], env: { AGENTSPEND_ACCOUNT: "README.md" }, says: "not valid JSON", simAdvice: false },
     { name: "HTTP token on the real chain", args: ["serve", "--http"], env: {}, says: "AGENT_MCP_TOKEN", simAdvice: false },
     { name: "HTTP token in the simulation", args: ["serve", "--sim", "--http"], env: {}, says: "AGENT_MCP_TOKEN", simAdvice: false },
   ];
