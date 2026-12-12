@@ -205,9 +205,10 @@ unpayable. That is a denial, not a theft: the supplier signs a new one. The
 owner key sets suppliers, caps and the freeze, and the contracts library is
 pre-release and not audited, as is `invoice_mandate`. The off-chain history
 lists a receipt only when the transaction's Pay redeemer holds the same
-invoice (account, supplier, nonce, payee, asset and amount, with the outputs to the payee together holding at least the amount, as the validator allows). A receipt-shaped
-output without a matching Pay is dropped from the list, not shown as
-unverified. Suppliers still check the Pay redeemer themselves.
+invoice (account, supplier, nonce, payee, asset and amount, with the outputs
+to the payee together holding at least the amount, as the validator allows).
+A receipt-shaped output without a matching Pay is dropped from the list, not
+shown as unverified. Suppliers still check the Pay redeemer themselves.
 
 ## Encoding
 

@@ -1,10 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Vitest runs from the frontend folder, and jsdom's URL cannot turn import.meta.url into a path.
-const script = join(process.cwd(), "scripts", "local-snapshot.mjs");
+const original = join(process.cwd(), "scripts", "local-snapshot.mjs");
 
 /** Runs the script in an empty folder, with a stand-in for the snapshot script that leaves a mark. */
 function run(opts: {
@@ -12,8 +18,14 @@ function run(opts: {
   dotenv?: string;
   fail?: boolean;
   stale?: boolean;
+  elsewhere?: boolean;
 }) {
   const dir = mkdtempSync(join(tmpdir(), "local-snapshot-"));
+  // The script finds public/ from its own location, so it runs from a copy in a frontend-shaped folder.
+  mkdirSync(join(dir, "scripts"));
+  const script = join(dir, "scripts", "local-snapshot.mjs");
+  copyFileSync(original, script);
+  const cwd = opts.elsewhere ? mkdtempSync(join(tmpdir(), "elsewhere-")) : dir;
   if (opts.stale) {
     mkdirSync(join(dir, "public"));
     writeFileSync(join(dir, "public", "live-snapshot.json"), "{}");
@@ -25,7 +37,7 @@ function run(opts: {
   );
   if (opts.dotenv !== undefined) writeFileSync(join(dir, ".env"), opts.dotenv);
   const out = spawnSync(process.execPath, [script, stub], {
-    cwd: dir,
+    cwd,
     encoding: "utf-8",
     env: {
       PATH: process.env.PATH ?? "",
@@ -59,6 +71,10 @@ describe("the keyless snapshot step of just frontend", () => {
     expect(run({ env: { VITE_DEMETER_API_KEY: "k" }, stale: true }).stale).toBe(
       false,
     );
+  });
+
+  it("drops the snapshot beside the script even from another folder", () => {
+    expect(run({ fail: true, stale: true, elsewhere: true }).stale).toBe(false);
   });
 
   it("says so in one line and goes on when the read fails", () => {

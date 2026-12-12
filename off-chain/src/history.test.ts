@@ -91,7 +91,7 @@ describe("history reads the Pay redeemer", () => {
     expect(await historyOf([{ tx: koiosTx("f2", undefined, payRedeemer(larger)), outputs: [receiptOutput("f2", 1n)] }])).toEqual([]);
   });
 
-it("lists one payment when an agent adds a second output with the same receipt", async () => {
+  it("lists one payment when an agent adds a second output with the same receipt", async () => {
     const a = invoice(1n);
     const out = receiptOutput("d1", 1n);
     expect(await historyOf([{ tx: koiosTx("d1", undefined, payRedeemer(a)), outputs: [out, second(out)] }])).toEqual([1n]);
