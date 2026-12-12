@@ -15,6 +15,18 @@ export async function snapshotFixture(): Promise<string> {
       readAt: "2026-12-11T18:05:00.000Z",
       state: { ...state, ref },
       payments: await account.history(),
+      attempts: [
+        {
+          id: "ab".repeat(32),
+          txHash: "ab".repeat(32),
+          time: Date.parse("2026-12-11T22:30:45Z"),
+          supplier: "cd".repeat(32),
+          nonce: "4",
+          amount: "5000000",
+          unit: "",
+          reasons: ["bad-signature"],
+        },
+      ],
     },
     (_key, v: unknown) =>
       typeof v === "bigint" ? { $bigint: v.toString() } : v,
