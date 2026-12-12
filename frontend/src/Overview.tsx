@@ -6,6 +6,7 @@ import {
   formatTime,
   invoiceUnit,
   supplierLabel,
+  ABOVE_ZERO,
   ADA_ERROR,
   parseAda,
   shortHex,
@@ -13,8 +14,6 @@ import {
 import { FeedList } from "./Activity";
 import { useSession } from "./session";
 import { Card, Field } from "./ui";
-
-const ABOVE_ZERO = "Enter an amount above zero.";
 
 export function Overview({ guide }: { guide?: ReactNode }) {
   const {

@@ -17,6 +17,7 @@ export function TryIt({
   const [cards, setCards] = useState<StoryCard[]>();
   const [shown, setShown] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [theme, toggleTheme] = useTheme();
   const list = useRef<HTMLOListElement>(null);
   const playing = cards !== undefined && shown < cards.length;
@@ -37,18 +38,24 @@ export function TryIt({
   }, [shown]);
 
   const start = () => {
+    if (loading) return;
+    setLoading(true);
     setFailed(false);
     setCards(undefined);
     setShown(0);
-    play().then(
-      (next) => {
-        setCards(next);
-        setShown(1);
-      },
-      () => {
-        setFailed(true);
-      },
-    );
+    play()
+      .then(
+        (next) => {
+          setCards(next);
+          setShown(1);
+        },
+        () => {
+          setFailed(true);
+        },
+      )
+      .finally(() => {
+        setLoading(false);
+      });
   };
 
   // Focus moves only when the user asks to skip, never as the story plays.
@@ -88,7 +95,12 @@ export function TryIt({
             <li>See what was refused and why.</li>
           </ol>
           <div className="row actions">
-            <button type="button" className="btn primary" onClick={start}>
+            <button
+              type="button"
+              className="btn primary"
+              aria-disabled={loading}
+              onClick={start}
+            >
               {cards ? "Play the story again" : "Play the story"}
             </button>
             <button type="button" className="btn" onClick={onOpenDashboard}>

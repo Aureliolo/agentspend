@@ -7,7 +7,13 @@ import type { SignedInvoice } from "agentspend-off-chain";
 import type { Backend } from "./backend";
 import { demoInvoice, DEMO_SUPPLIERS } from "./fake";
 import type { FakeAccount } from "./fake";
-import { formatAmount, invoiceUnit, REASON_TEXT, shortHex } from "./format";
+import {
+  formatAmount,
+  invoiceUnit,
+  REASON_TEXT,
+  shortHex,
+  withoutCosignHint,
+} from "./format";
 import { STEPS } from "./steps";
 
 export interface StoryCard {
@@ -27,18 +33,58 @@ export interface StoryCard {
 
 const plain = (r: CheckReason): string => `Refused. ${REASON_TEXT[r]}`;
 
-const played = new WeakMap<Backend, StoryCard[]>();
+const played = new WeakMap<
+  Backend,
+  { cards: StoryCard[]; wasFrozen: boolean }
+>();
+
+/** The last card says where the account stands, so it is worded from the freeze as it is now. */
+function ending(
+  wasFrozen: boolean,
+  frozenNow: boolean,
+): Pick<StoryCard, "verdict" | "chain"> {
+  if (wasFrozen && frozenNow)
+    return {
+      verdict:
+        "The story's freeze is lifted and payments pass again. Your own freeze is back on, as you left it.",
+      chain:
+        "The story ran with the freeze off, then put it back. The dashboard opens on this same account, frozen, with all of these payments and refusals in its history.",
+    };
+  if (!wasFrozen && !frozenNow)
+    return {
+      verdict: "The owner switches the freeze off. Payments pass again.",
+      chain:
+        "The dashboard opens on this same account, unfrozen, with all of these payments and refusals in its history.",
+    };
+  return {
+    verdict: `The story's freeze was lifted. The account is ${frozenNow ? "frozen" : "unfrozen"} now, as you left it since.`,
+    chain:
+      "The dashboard opens on this same account, with all of these payments and refusals in its history.",
+  };
+}
 
 /** Plays the story once on the backend's own account, so the dashboard opens on the same history. */
 export async function playStory(backend: Backend): Promise<StoryCard[]> {
   const done = played.get(backend);
-  if (done) return done;
-  const cards = await run(backend);
-  played.set(backend, cards);
-  return cards;
+  if (!done) {
+    const fresh = await run(backend);
+    played.set(backend, fresh);
+    return fresh.cards;
+  }
+  // A visitor may have frozen or unfrozen the account since, and the cards are kept.
+  const ref = backend.seed;
+  const last = done.cards.at(-1);
+  if (ref && last)
+    Object.assign(
+      last,
+      ending(done.wasFrozen, (await backend.load(ref).state()).frozen),
+    );
+  return done.cards;
 }
 
-async function run(backend: Backend): Promise<StoryCard[]> {
+async function run(
+  backend: Backend,
+): Promise<{ cards: StoryCard[]; wasFrozen: boolean }> {
   const ref = backend.seed;
   const [northwind] = DEMO_SUPPLIERS;
   if (!ref || !northwind) throw new Error("The demo account has no seed");
@@ -64,14 +110,10 @@ async function run(backend: Backend): Promise<StoryCard[]> {
     const unit = invoiceUnit(invoice);
     const amount = formatAmount(unit, invoice.amount);
     const result = await account.check([signed]);
-    const reasons = result.perInvoice
-      .flatMap((p) => p.reasons)
-      .filter((r) => !(o.cosign && r === "needs-owner-cosign"))
-      // The owner's signature cannot lift the per-invoice cap, so that hint would mislead.
-      .filter(
-        (r, _i, all) =>
-          r !== "needs-owner-cosign" || !all.includes("over-invoice-cap"),
-      );
+    const reasons = withoutCosignHint(
+      result.perInvoice.flatMap((p) => p.reasons),
+      o.cosign === true,
+    );
     const base = {
       title: STEPS[step]?.title ?? "",
       ask: STEPS[step]?.ask ?? "",
@@ -136,7 +178,9 @@ async function run(backend: Backend): Promise<StoryCard[]> {
 
   const honest = demoInvoice(ref, northwind, next(1n), 50n);
   await attempt(0, honest, {
-    paid: "Paid: the supplier is on your list and the bill is within your limits.",
+    paid: wasFrozen
+      ? "Paid: the supplier is on your list and the bill is within your limits. Your own freeze is lifted for the story and put back at the end."
+      : "Paid: the supplier is on your list and the bill is within your limits.",
     chain:
       "The account checks the signed invoice against its rules, here with the off-chain library. On a real chain the account's script reads the same invoice and enforces the same rules. Every rule passes.",
   });
@@ -181,14 +225,7 @@ async function run(backend: Backend): Promise<StoryCard[]> {
   });
   if (wasFrozen) await account.freeze();
   else await account.unfreeze();
-  owner(
-    8,
-    wasFrozen
-      ? "The owner switches the freeze off. Payments pass again. Your own freeze is back on, as you left it."
-      : "The owner switches the freeze off. Payments pass again.",
-    wasFrozen
-      ? "The story ran with the freeze off, then put it back. The dashboard opens on this same account, frozen, with all of these payments and refusals in its history."
-      : "The dashboard opens on this same account, unfrozen, with all of these payments and refusals in its history.",
-  );
-  return cards;
+  const end = ending(wasFrozen, wasFrozen);
+  owner(8, end.verdict, end.chain);
+  return { cards, wasFrozen };
 }

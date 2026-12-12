@@ -1,4 +1,30 @@
-import { formatAda, formatTime, invoiceUnit, parseAda } from "./format";
+import {
+  formatAda,
+  formatTime,
+  invoiceUnit,
+  parseAda,
+  withoutCosignHint,
+} from "./format";
+
+describe("the co-sign hint", () => {
+  it("stays when only the owner's signature is missing", () => {
+    expect(withoutCosignHint(["needs-owner-cosign"], false)).toEqual([
+      "needs-owner-cosign",
+    ]);
+  });
+
+  it("goes when the owner signs, keeping the other reasons", () => {
+    expect(withoutCosignHint(["needs-owner-cosign", "frozen"], true)).toEqual([
+      "frozen",
+    ]);
+  });
+
+  it("goes over the per-invoice cap, which a signature cannot lift", () => {
+    expect(
+      withoutCosignHint(["over-invoice-cap", "needs-owner-cosign"], false),
+    ).toEqual(["over-invoice-cap"]);
+  });
+});
 
 describe("ADA amounts", () => {
   it("reads whole and decimal ADA as lovelace", () => {

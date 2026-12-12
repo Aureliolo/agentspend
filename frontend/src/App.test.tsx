@@ -259,6 +259,25 @@ describe("supplier tool and the activity feed", () => {
     });
   });
 
+  it("turns the submit button off after a refusal until the owner's signature changes it", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "50");
+    const submit = screen.getByRole("button", { name: "Submit as the agent" });
+    expect(submit).toHaveClass("primary");
+    await user.click(submit);
+    await screen.findAllByText(/owner has frozen the account/);
+    expect(submit).toBeDisabled();
+    expect(submit).not.toHaveClass("primary");
+
+    await user.click(screen.getByLabelText(/Also sign as the owner/));
+    expect(submit).toBeEnabled();
+  });
+
   it("explains and lists a refusal when the owner also signs", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
