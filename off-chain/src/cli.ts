@@ -364,8 +364,6 @@ async function main(): Promise<void> {
     case "unfreeze":
       console.log(await account.unfreeze(c.owner));
       break;
-    default:
-      throw new Error(`Unknown command "${command}"`);
   }
 }
 
