@@ -31,8 +31,9 @@ import type { SignedInvoice } from "./types.js";
 //   npx tsx src/cli.ts fund-agent <lovelace>   (the owner sends the agent wallet collateral)
 //   npx tsx src/cli.ts supplier-key
 //   npx tsx src/cli.ts open <name> <supplierKey>:<maxPerInvoice>:<cosignAbove>:<maxPerPeriod>[:<unit>]... [options]
-//   npx tsx src/cli.ts invoice <name> <payee> <amount> <nonce> [--unit u] [--due ms] [--reference text]
-//     the supplier secret key is read from --key-file, else from SUPPLIER_SECRET_KEY
+//   npx tsx src/cli.ts invoice <accountId> <payee> <amount> <nonce> [--unit u] [--due ms] [--reference text]
+//     the supplier secret key is read from --key-file, else from SUPPLIER_SECRET_KEY.
+//     It needs no owner key and no chain connection.
 //   npx tsx src/cli.ts pay <name> <invoice.json>...
 //   npx tsx src/cli.ts state|history|freeze|unfreeze <name>
 
@@ -121,8 +122,8 @@ const USAGE = [
   "  fund <name> <quantity> [unit]",
   "                             add funds to the account. Needs the owner key.",
   "  fund-agent <lovelace>      send ADA from the owner wallet to the agent wallet, which pays fees and collateral. Needs the owner key and the agent key.",
-  "  invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
-  "                             sign an invoice. Needs the supplier secret key (--key-file or SUPPLIER_SECRET_KEY) and, for now, the owner key, because the command line opens the owner wallet for every command.",
+  "  invoice <accountId> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]",
+  "                             sign an invoice for the account id (the wallet policy id followed by the asset name, as shown by state). Needs only the supplier secret key (--key-file or SUPPLIER_SECRET_KEY): no owner key and no chain connection.",
   "  pay <name> <invoiceFile>...",
   "                             pay signed invoices. Needs the agent key, and the owner key for amounts above the co-sign limit.",
   "  attempt <name> <invoiceFile>...",
@@ -239,6 +240,33 @@ async function main(): Promise<void> {
     );
   }
 
+  if (command === "invoice") {
+    const [payee] = rest;
+    if (!payee) throw new Error(USAGE);
+    if (!/^([0-9a-f]{2}){28,}$/.test(name))
+      throw new Error("accountId must be the wallet policy id followed by the asset name, in lowercase hex");
+    const unit = values.unit;
+    console.log(
+      stringify(
+        signInvoice(
+          {
+            account: name,
+            supplier: publicKeyOf(secretKey),
+            nonce: amounts.nonce,
+            payee,
+            policy: unit.slice(0, 56),
+            asset: unit.slice(56),
+            amount: amounts.invoiceAmount,
+            due: Number(values.due ?? Date.now() + 86_400_000),
+            reference: values.reference,
+          },
+          secretKey,
+        ),
+      ),
+    );
+    return;
+  }
+
   if (command === "state" || command === "history") {
     const r = readOnly(name);
     const ref = loadRef(r.path);
@@ -302,27 +330,6 @@ async function main(): Promise<void> {
           ? "Scripts are already deployed."
           : result.txHashes.join(" "),
       );
-      break;
-    }
-    case "invoice": {
-      const [payee] = rest;
-      if (!payee) throw new Error(USAGE);
-      const unit = values.unit;
-      const signed = signInvoice(
-        {
-          account: account.ref.walletScriptHash + account.ref.walletTokenName,
-          supplier: publicKeyOf(secretKey),
-          nonce: amounts.nonce,
-          payee,
-          policy: unit.slice(0, 56),
-          asset: unit.slice(56),
-          amount: amounts.invoiceAmount,
-          due: Number(values.due ?? Date.now() + 86_400_000),
-          reference: values.reference,
-        },
-        secretKey,
-      );
-      console.log(stringify(signed));
       break;
     }
     case "pay": {

@@ -54,7 +54,7 @@ owner --CLI: open, fund, freeze. Dashboard also edits suppliers-----------> chai
 
 The supplier makes an Ed25519 key pair once with `supplier-key` and gives the owner the public key. The owner registers it with the supplier's caps when opening the account.
 
-For each invoice the supplier signs the account, payee, asset, amount, nonce and due date, with the dashboard's Supplier tool or the `invoice` command. The result is a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. In the dashboard the cost to the supplier is one key and one signing step, with only the account id as input. The `invoice` command runs through the owner's command line, which opens the owner wallet for every command but `supplier-key`, `state` and `history`. So it needs the owner's account file for that name, a chain connection and the owner's `MNEMONIC`.
+For each invoice the supplier signs the account, payee, asset, amount, nonce and due date, with the dashboard's Supplier tool or the `invoice` command. The result is a small JSON file. The agent reads such files from an inbox, either a folder or an https address, and pays them through the MCP server. In the dashboard the cost to the supplier is one key and one signing step, with only the account id as input. The `invoice` command takes the same account id and the supplier's own key (`--key-file` or `SUPPLIER_SECRET_KEY`). It needs no owner key and no chain connection.
 
 Each payment output carries a datum naming the account, supplier and nonce. Anyone can write such a datum, so it is not proof on its own. A supplier confirms payment by checking that a transaction that spent from the account carries a Pay redeemer naming its invoice, and that the outputs to its payee hold the full amount.
 
@@ -152,7 +152,7 @@ just -f off-chain/Justfile fund demo 50000000
 | `deploy <name>` | A repair command that puts any missing script back into its reference UTxO. |
 | `fund <name> <lovelace>` | Sends ADA from the owner wallet to the account. |
 | `fund-agent <lovelace>` | Sends ADA from the owner wallet to the agent wallet, which pays fees and collateral. |
-| `invoice <name> <payee> <amount> <nonce> --key-file supplier.json` | Signs an invoice with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints it as JSON. Save that to a file for `pay`. |
+| `invoice <accountId> <payee> <amount> <nonce> --key-file supplier.json` | Signs an invoice for the account id (shown by `state`) with the supplier's secret key (the `secretKey` from `supplier-key`, held in the file or in `SUPPLIER_SECRET_KEY`) and prints it as JSON. It needs no owner key and no chain connection. Save that to a file for `pay`. |
 | `pay <name> <invoiceFile>...` | Pays signed invoices. |
 | `attempt <name> <invoiceFile>...` | Sends an invoice the validators refuse, with the validity flag false. See "Refused on preprod". |
 | `state <name>`, `history <name>` | Print a readable summary, or the full data as JSON with `--json`. They need no keys. They read an account file that `open` writes on your own machine, so they work on the account you open. The agent's `setup` command also writes one, named `agentspend-demo`. |

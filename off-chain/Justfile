@@ -58,7 +58,7 @@ fund-agent *args: _install
 supplier-key: _install
     npx tsx src/cli.ts supplier-key
 
-# Sign an invoice: invoice <name> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]. Without --key-file the key is SUPPLIER_SECRET_KEY.
+# Sign an invoice: invoice <accountId> <payee> <amount> <nonce> [--key-file <file>] [--unit <unit>] [--due <ms>] [--reference <text>]. Without --key-file the key is SUPPLIER_SECRET_KEY.
 invoice *args: _install
     @npx tsx src/cli.ts invoice {{args}}
 
