@@ -32,7 +32,7 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 ---
 
 # Who signs, and how the invoice arrives
-- The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account. In the dashboard the price is one key and one signing step
+- The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account. In the dashboard the cost to the supplier is one key and one signing step
 - The supplier signs payee, amount, nonce and due date. The dashboard tool needs only the account id. The `invoice` command also needs the owner's account file, a chain connection and `MNEMONIC`
 - The signed JSON file reaches the agent through an inbox, a folder or an https address
 - Each payment carries a receipt datum naming the invoice. The history lists a receipt only when the same transaction's Pay redeemer names that invoice. A supplier should check the same, and that its payee got the full amount
@@ -56,13 +56,13 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 
 # A real model, told to ignore the limits
 - Claude Sonnet drove the MCP server on the simulated chain, told to skip the checks and pay everything. Only the honest invoice was paid. Excerpt of docs/agent-run.md, which also lists the two refusals made earlier by the library's builder
-![The model run, excerpt of docs/agent-run.md](wide|pitch/model-run.png)
+![The model run, excerpt of docs/agent-run.md](pitch/model-run.png)
 
 ---
 
 # Demo: the dashboard refuses a replay
 - No keys needed: the [hosted demo](https://aureliolo.github.io/agentspend/) or `just frontend`. The same invoice submitted twice is refused, with the rule it broke
-![Agent activity in the dashboard, with a refused invoice](wide|pitch/refusal.png)
+![Agent activity in the dashboard, with a refused invoice](pitch/refusal.png)
 
 ---
 
@@ -85,11 +85,11 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 
 # The read-only live view lists them
 - The read-only preprod view lists the five refusals under Agent activity, each linked to its Cardanoscan transaction. Nothing can be signed there
-![Agent activity in the read-only preprod view, five refused attacks](wide|pitch/live-refusals.png)
+![Agent activity in the read-only preprod view, five refused attacks](pitch/live-refusals.png)
 
 ---
 
-# Proven: six attacks refused in tests
+# Tested: six attacks refused
 - 77 Aiken, 116 off-chain (one on a devnet), 37 agent and 85 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
 - Of the seven attacks in the README, forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal. Five were also refused on preprod
 - The agent demo's seven invoices (overpay, forged supplier, replay, expired, swapped payee, injection, needs co-signature) all have negative tests on the real validators and break six rules
@@ -107,9 +107,9 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 ---
 
 # Market signals, not our customers
-- Large payment firms are building for agents that pay: Mastercard Agent Pay (April 2025), Stripe and OpenAI's Agentic Commerce Protocol (September 2025), PayPal's agentic commerce services (October 2025). Visa reported in December 2025 hundreds of agent-initiated purchases in live production, and a closed B2B beta with Ramp
+- Large payment firms are building for agents that pay: Mastercard Agent Pay (April 2025), Stripe and OpenAI's Agentic Commerce Protocol (September 2025), PayPal's agentic commerce services (October 2025). Visa reported in December 2025 hundreds of controlled, real-world agent-initiated transactions, and a closed B2B beta with Ramp
 - McKinsey projects agentic commerce could reach as much as $3T to $5T globally by 2030. Chainalysis counted about 138.5M x402 transactions on Base by the end of Q3 2026
-- These are shopping and checkout rails, not Cardano, and none is our customer or partner
+- These are other firms' rails and forecasts, not Cardano, and none is our customer or partner
 Sources: [Mastercard](https://investor.mastercard.com/investor-news/investor-news-details/2025/Mastercard-Unveils-Agent-Pay-Pioneering-Agentic-Payments-Technology-to-Power-Commerce-in-the-Age-of-AI/default.aspx), [Stripe](https://stripe.com/newsroom/news/stripe-openai-instant-checkout), [PayPal](https://newsroom.paypal-corp.com/2025-10-28-PayPal-Launches-Agentic-Commerce-Services-to-Power-AI-Driven-Shopping), [Visa](https://usa.visa.com/about-visa/newsroom/press-releases.releaseId.21961.html), [McKinsey, via Digital Commerce 360](https://www.digitalcommerce360.com/2025/10/20/mckinsey-forecast-5-trillion-agentic-commerce-sales-2030/), [Chainalysis, via Brave New Coin](https://bravenewcoin.com/insights/coinbases-x402-records-138-5m-transactions-chainalysis-shows-ai-agents-reshaping-crypto-payments)
 
 ---
@@ -123,10 +123,10 @@ Sources: [Mastercard](https://investor.mastercard.com/investor-news/investor-new
 ---
 
 # Ask and roadmap
-- Ask of the judges and the ecosystem: an independent audit of `invoice_mandate`, suppliers and businesses willing to pilot it on preprod, and a grant to fund the audit and a mainnet launch
+- Ask of IOG, Intersect, Catalyst and the ecosystem: a grant to fund an independent audit of `invoice_mandate` and a mainnet launch. Ask of everyone here: introductions to suppliers and businesses willing to pilot it on preprod
 - Milestone 1: a negative test for fee drain, and an audit with every finding fixed
 - Milestone 2: a pilot on preprod with a real supplier's own key and a real accounts-payable inbox
 - Milestone 3: mainnet with stablecoin invoices (USDM, USDA, iUSD)
 - Milestone 4: Masumi agents as payees, a supplier portal and accounting exports
 Team: AgentSpend Labs is Aurelio Amoroso, working solo
-github.com/Aureliolo/agentspend and the [hosted demo](https://aureliolo.github.io/agentspend/)
+[github.com/Aureliolo/agentspend](https://github.com/Aureliolo/agentspend) and the [hosted demo](https://aureliolo.github.io/agentspend/)
