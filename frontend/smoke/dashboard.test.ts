@@ -205,6 +205,26 @@ it("plays the try-it story from the first screen and shows the refusals", async 
   await p.close();
 });
 
+it("runs the story's bills on the compiled validators and sees them refuse", async () => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  const p = await browser.newPage();
+  await p.goto(url, { waitUntil: "load" });
+  await p.getByRole("button", { name: "Run the validators" }).click();
+  await p
+    .getByText(/Built and accepted, in/)
+    .first()
+    .waitFor({ timeout: 120_000 });
+  await p
+    .getByText(/Refused by the \w+ validator, in/)
+    .first()
+    .waitFor({ timeout: 120_000 });
+  await p
+    .getByText("Pay a bill that takes the day past its cap: 600 ADA")
+    .waitFor();
+  await p.close();
+});
+
 it("shows the story's waiting rows before play and never scrolls sideways on a phone", async () => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
