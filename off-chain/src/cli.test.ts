@@ -42,6 +42,13 @@ it("reports a malformed supplier before a missing configuration", async () => {
   expect(out.stderr).toMatch(/suppliers are/);
 }, 60_000);
 
+it("an unknown account fails before the slow-read line", async () => {
+  const out = (await cliRun("state", "nosuch")) as { stderr: string; code: number };
+  expect(out.code).toBe(1);
+  expect(out.stderr).toMatch(/No account named nosuch/);
+  expect(out.stderr).not.toMatch(/Reading the account/);
+}, 60_000);
+
 it("status says whether the environment is ready", async () => {
   const out = await cliRun("status");
   expect(out.stdout).toMatch(/Environment (ready|incomplete)/);

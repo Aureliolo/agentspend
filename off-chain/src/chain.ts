@@ -65,19 +65,27 @@ export async function txRecord(
     fetcher.fetchUTxOs(hash),
     getJson(fetcher, `txs/${hash}/utxos`),
     fetcher.get(`txs/${hash}/redeemers`) as Promise<
-      { purpose: string; script_hash: string; redeemer_data_hash?: string; datum_hash?: string }[]
+      { purpose: string; script_hash: string; redeemer_data_hash?: string }[]
     >,
   ]);
-  const redeemers = await Promise.all(
-    listed
-      .filter((r) => r.purpose === "reward")
-      .map(async (r) => ({
-        scriptHash: r.script_hash,
-        data: deserializeDatum<Json>(
-          ((await getJson(fetcher, `scripts/datum/${r.redeemer_data_hash ?? r.datum_hash ?? ""}/cbor`)) as { cbor: string }).cbor,
-        ),
-      })),
-  );
+  // `datum_hash` on Yaci is the spent output's, not the redeemer's, so it is no fallback.
+  // A redeemer whose data is missing (404) is left out, so only its own payment drops from the history.
+  const redeemers = (
+    await Promise.all(
+      listed
+        .filter((r) => r.purpose === "reward")
+        .map(async (r): Promise<Redeemer[]> => {
+          if (r.redeemer_data_hash === undefined) return [];
+          try {
+            const { cbor } = (await getJson(fetcher, `scripts/datum/${r.redeemer_data_hash}/cbor`)) as { cbor: string };
+            return [{ scriptHash: r.script_hash, data: deserializeDatum<Json>(cbor) }];
+          } catch (e) {
+            if (String(e).includes('"status":404')) return [];
+            throw e;
+          }
+        }),
+    )
+  ).flat();
   const spent = (io.inputs ?? []) as { tx_hash: string; amount: { unit: string }[] }[];
   return {
     time: Number(info.block_time ?? 0) * 1000,
@@ -183,7 +191,8 @@ export async function waitUntil(fetcher: IFetcher, time: number, timeoutMs = 600
 
 /** The offset just past the CBOR item that starts at `at`. */
 function cborEnd(b: Uint8Array, at: number): number {
-  const head = b[at] ?? 0;
+  const head = b[at];
+  if (head === undefined) throw new Error("Truncated CBOR while locating the script-validity flag");
   const major = head >> 5;
   const info = head & 31;
   let pos = at + 1;

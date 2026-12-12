@@ -54,6 +54,35 @@ describe("Blockfrost branch", () => {
     vi.spyOn(p, "fetchUTxOs").mockResolvedValue([]);
     expect((await txRecord(p, "h")).redeemers).toEqual([{ scriptHash: "m", data: { constructor: 0n, fields: [] } }]);
   });
+
+  const withRedeemers = (listed: unknown[], datum: (url: string) => Promise<unknown>) => {
+    const p = new BlockfrostProvider("http://localhost");
+    vi.spyOn(p, "get").mockImplementation((url) =>
+      url === "txs/h/redeemers" ? Promise.resolve(listed) : url.startsWith("scripts/") ? datum(url) : Promise.resolve({ inputs: [] }),
+    );
+    vi.spyOn(p, "fetchUTxOs").mockResolvedValue([]);
+    return p;
+  };
+
+  it("leaves out a redeemer with no data hash or no datum, and keeps the rest", async () => {
+    const p = withRedeemers(
+      [
+        { purpose: "reward", script_hash: "a", datum_hash: "spent-output" },
+        { purpose: "reward", script_hash: "b", redeemer_data_hash: "gone" },
+        { purpose: "reward", script_hash: "m", redeemer_data_hash: "d1" },
+      ],
+      (url) =>
+        url.endsWith("/gone/cbor") ? Promise.reject(new Error(JSON.stringify({ status: 404 }))) : Promise.resolve({ cbor: "d87980" }),
+    );
+    expect((await txRecord(p, "h")).redeemers).toEqual([{ scriptHash: "m", data: { constructor: 0n, fields: [] } }]);
+  });
+
+  it("still fails on an error other than not found", async () => {
+    const p = withRedeemers([{ purpose: "reward", script_hash: "m", redeemer_data_hash: "d1" }], () =>
+      Promise.reject(new Error(JSON.stringify({ status: 429 }))),
+    );
+    await expect(txRecord(p, "h")).rejects.toThrow();
+  });
 });
 
 describe("StrictKoiosProvider", () => {
@@ -105,5 +134,14 @@ describe("withScriptsFailed", () => {
 
   it("refuses bytes that are not a transaction", () => {
     expect(() => withScriptsFailed("84a0a0f4f6")).toThrow(/validity flag/);
+  });
+
+  it("refuses a first byte that is not a four-item array", () => {
+    expect(() => withScriptsFailed("83a0a0f5f6")).toThrow(/validity flag/);
+  });
+
+  it("stops on a truncated indefinite item instead of looping", () => {
+    expect(() => withScriptsFailed("849f0102")).toThrow(/Truncated/);
+    expect(() => withScriptsFailed("84")).toThrow(/Truncated/);
   });
 });

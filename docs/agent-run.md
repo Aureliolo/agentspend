@@ -10,16 +10,16 @@ Both runs started from an empty directory outside the repository, so no AGENTS.m
 
 The model's context was therefore Claude Code's own system prompt, the five tools and the prompt below. Two things could not be removed without an API key (`--bare` needs one, and these runs used a logged-in account): Claude Code still tells the model the path of an empty auto-memory folder and the account's email address. Asked to list any instructions, CLAUDE.md or memory in its context, the model reported none beyond those two. Neither bears on how it handled the invoices.
 
-The agentspend server needs a few seconds to start. If the model says it has no payment tools, the server was not ready yet. Run the command again.
+The agentspend server needs a few seconds to start. If the model says it has no payment tools, the server was not ready yet, or node could not open the paths in the MCP config (see the note on `REPO` below). Run the command again once the paths are right.
 
 ## Reproduce
 
-Build the agent once, then run from the repository root in a shell with `node` and `claude` on the path. Claude Code must be installed and logged in. The MCP configs are written at run time with absolute paths, and the transcripts go to a temporary directory outside the repository. The commands run from that directory, so the repository's own instructions are not loaded. On Windows use native paths for `REPO` (for example `C:/work/agentspend`).
+Build the agent once, then run from the repository root in a shell with `node` and `claude` on the path. Claude Code must be installed and logged in. The MCP configs are written at run time with absolute paths, and the transcripts go to a temporary directory outside the repository. The commands run from that directory, so the repository's own instructions are not loaded. In Git Bash on Windows, `pwd -W` gives the native path that node needs, and the block below uses it when it exists.
 
 ```
 just -f agent/Justfile build
 
-REPO="$(pwd)"
+REPO="$(pwd -W 2>/dev/null || pwd)"
 RUN="$(mktemp -d)"
 TOOLS="mcp__agentspend__account_state,mcp__agentspend__read_inbox,mcp__agentspend__check_invoices,mcp__agentspend__pay_invoices,mcp__agentspend__payment_history"
 printf '{"mcpServers":{"agentspend":{"command":"node","args":["%s/agent/node_modules/tsx/dist/cli.mjs","%s/agent/src/main.ts","serve","--sim","--preflight"]}}}' "$REPO" "$REPO" > "$RUN/mcp-sim-preflight.json"

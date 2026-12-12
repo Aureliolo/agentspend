@@ -241,9 +241,10 @@ async function main(): Promise<void> {
 
   if (command === "state" || command === "history") {
     const r = readOnly(name);
+    const ref = loadRef(r.path);
     if (r.env.provider.kind === "koios")
-      console.error(`Reading the account from ${r.env.network} through Koios, this takes about half a minute`);
-    const account = AgentSpend.load(loadRef(r.path), r.provider);
+      console.error(`Reading the account from ${r.env.network} through Koios. This takes about half a minute.`);
+    const account = AgentSpend.load(ref, r.provider);
     if (command === "state") {
       const state = await account.state();
       console.log(showState(state, values.json));

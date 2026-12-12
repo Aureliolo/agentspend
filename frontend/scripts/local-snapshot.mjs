@@ -16,7 +16,12 @@ const keyed = KEYS.some(
 );
 
 // An earlier run's snapshot must never ship as the current state when this read fails.
-rmSync("public/live-snapshot.json", { force: true });
+rmSync(
+  fileURLToPath(new URL("../public/live-snapshot.json", import.meta.url)),
+  {
+    force: true,
+  },
+);
 
 if (!keyed) {
   const script =
