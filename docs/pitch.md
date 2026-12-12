@@ -14,8 +14,8 @@ Sources: [FBI IC3 2025 report](https://www.ic3.gov/AnnualReport/Reports/2025_IC3
 ---
 # A tricked agent cannot empty the account
 - The agent key can pay only an invoice a registered supplier signed, within the per-invoice and per-period caps the owner sets for that supplier. Above a threshold the owner must co-sign, and the owner can freeze
-- What others lack: the supplier signs each invoice over payee, amount, nonce and due date, and the chain checks the signature. None of Privy, Turnkey, Fireblocks, Coinbase CDP or Zodiac Roles documents this.
-- Every rule, the supplier signature included, is checked by the Cardano ledger on every payment.
+- What others lack: the supplier signs each invoice over payee, amount, nonce and due date, and the chain checks the signature. None of Privy, Turnkey, Fireblocks, Coinbase CDP or Zodiac Roles documents this
+- Every rule, the supplier signature included, is checked by the Cardano ledger on every payment
 Sources: policy engines compared: [Privy](https://docs.privy.io/controls/policies/overview), [Turnkey](https://docs.turnkey.com/concepts/policies/overview), [Fireblocks](https://developers.fireblocks.com/docs/set-transaction-authorization-policy), [Coinbase CDP](https://docs.cdp.coinbase.com/wallet-api/v2/evm-features/spend-permissions) and [Zodiac Roles](https://docs.zodiac.eco/developers/roles/permissions)
 
 ---
@@ -62,20 +62,21 @@ The payment tool, which the model cannot change, refused 05 and 08 before sendin
 ---
 
 # Can it make a profit?
-- Price: the contract, SDK and MCP server stay free and open source. A business pays $49 a month per account for a hosted service, not built yet: the invoice inbox, monitoring and freeze alerts, and a portal where suppliers sign with keys they keep. AgentSpend never holds a supplier key. Anyone can self-host. The fee buys running it, not access to it
-- Compared: Bill.com charges $49 per user a month and Tipalti from $99, and both move dollars by bank. Melio and Ramp start free. AgentSpend does not replace them. It is for firms that already pay suppliers on Cardano and want an agent to do it. What it adds is one guarantee none of them give: the agent cannot pay an invoice the supplier did not sign
-- Costs: network fee about 0.73 ADA ($0.09) per invoice, paid by the customer's wallet. Hosting $50 a month
-- Break-even on running costs: 2 accounts, $50 / $49. With the audit spread over 24 months: 23 accounts, ($1,042 + $50) / $49. The audit is paid up front, so it needs about $25,000 of outside money. At 23 accounts it takes about 23 months to earn back. None of these figures include founder pay, sales or support
-Sources: [Bill.com](https://www.bill.com/pricing), [Tipalti](https://tipalti.com/pricing/), [Melio](https://melio.com/pricing/), [Ramp](https://ramp.com/accounts-payable), [Koios preprod transactions](https://preprod.koios.rest/api/v1/tx_info), [Lenfi V2 audit budget, EUR 250 an hour](https://projectcatalyst.io/funds/10/products-and-integrations/lenfi-v2-aiken-audit-bug-bounty). Assumed: the price, the $50 hosting, an audit of 60 to 100 hours plus one fix review ($16,000 to $35,000), the 24 months
+- Price: $49 a month per account for a hosted service, not built yet: an invoice inbox, freeze alerts and a portal where suppliers sign with keys they keep. The contract, SDK and MCP server stay free, and anyone can self-host
+- Compared: Bill.com charges $49 a user a month and Tipalti from $99. Melio and Ramp start free. They pay by bank and check invoices on their own servers. AgentSpend is for firms that pay suppliers on Cardano, and the chain refuses an invoice the supplier did not sign
+- Costs: hosting $50 a month. The customer's wallet pays the network fee, about $0.09 an invoice
+- Break-even: 2 accounts on running costs. The audit, about $25,000, needs outside money up front. Spread over 24 months, break-even is 23 accounts
+- Profit: at 250 accounts, about $11,150 a month after hosting and the audit, enough to pay one person. That is 0.6% of the ceiling on the next slide. Sales and support are not included
+Sources: [Bill.com](https://www.bill.com/pricing), [Tipalti](https://tipalti.com/pricing/), [Melio](https://melio.com/pricing/), [Ramp](https://ramp.com/accounts-payable), [Koios](https://preprod.koios.rest/api/v1/tx_info), [Lenfi V2 audit, EUR 250 an hour](https://projectcatalyst.io/funds/10/products-and-integrations/lenfi-v2-aiken-audit-bug-bounty). Assumed: the price, the $50 hosting, the audit ($16,000 to $35,000), the 24 months, the 250 accounts
 
 ---
 
 # How big is it, and what could kill it
-- Ceiling: 675,542 US firms have 20 or more staff (Census, 2022). Assumed: the 6% of finance teams in five countries whose AP is run fully by AI agents (Tipalti, 2026) holds in the US. That gives about 40,500 firms, or $24M a year at $49 a month each, only if every one of them paid its suppliers on Cardano. 46% use AI tools or agents in some form. How many will move to fully agent-run payables is not known
-- Reachable today: firms whose suppliers already take ADA (stablecoins planned). Nobody has measured how many there are. Until the pilot counts them, treat the reachable market as unknown and small
-- Demand so far: no business has been asked yet. The pilot's first job is to find five firms whose suppliers take ADA or a Cardano stablecoin
-- Main assumption: suppliers will sign invoices with their own key. The pilot tests it with 5 businesses. If at least 3 of them get half their Cardano-paid suppliers signing by the end of the pilot, it holds. If not, we stop
-Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables/2022/us_state_naics_detailedsizes_2022.txt) and [Tipalti Global Finance Outlook 2026](https://tipalti.com/blog/global-finance-outlook-index-2026/)
+- Ceiling: 675,542 US firms have 20 or more staff (Census, 2022). Assumed: the 6% of finance teams in five countries whose AP is run fully by AI agents (Tipalti, 2026) holds in the US. That gives about 40,500 firms, or $24M a year at $49 a month each, only if every one of them paid its suppliers on Cardano
+- Reachable today: firms whose suppliers already take ADA. Invoices in any Cardano token, a stablecoin included, pass the validator's tests but none has been paid on preprod. Nobody has measured how many such firms there are. Until the pilot counts them, treat the reachable market as unknown and small
+- Demand so far: no business has been asked yet. Before the pilot, we look for five firms whose suppliers take ADA
+- Main assumption: suppliers will sign invoices with their own key. The pilot tests it with 5 businesses. If at least 3 of them get half their Cardano-paid suppliers signing within 3 months, it holds. If not, we stop
+Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables/2022/us_state_naics_detailedsizes_2022.txt) and [Tipalti Global Finance Outlook 2026](https://tipalti.com/blog/global-finance-outlook-index-2026/). Assumed: the 3 months
 
 ---
 
@@ -94,9 +95,9 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 ---
 
 # Ask and roadmap
-- Ask: choose us for the Cardano Foundation's $5,000 to ship, with Always True's mainnet support. It buys a scoped review of invoice_mandate's 477 lines (about $4,500, 16 hours at EUR 250), the mainnet deployment (about 87 ADA in deposits, refundable) and pilot hosting. Balances stay small, on the smart wallet as it stands, until ContractsLibrary's audit is done
-- The full audit, about $25,000, comes first. No grant round is open today. We have not found the money for it yet. Until we do, the pilot stays at small balances
-- How we reach them: agent builders get the contract, SDK and MCP server free and bring their business clients. The first candidates are firms already paying suppliers in ADA
-- Milestones: a fee-drain test and the review's fixes, the pilot with real suppliers' keys, stablecoin invoices and the hosted portal, then 23 paying accounts
+- Ask: choose us for the Cardano Foundation's $5,000 to ship, with Always True's mainnet support. We use it to ship on mainnet: a scoped review of invoice_mandate's 477 lines (about $4,300, 16 hours at EUR 250), the deployment (about 87 ADA in deposits, refundable) and pilot hosting
+- Pilot balances stay at most 1,000 ADA (assumed) per business until two audits are done: ours of invoice_mandate, about $25,000, and ContractsLibrary's own. No grant round is open today, and we have not found the money for ours yet
+- How we reach businesses: agent builders get the contract, SDK and MCP server free and bring their clients. First candidates come from the Cardano agent builders and ContractsLibrary users we approach before the pilot
+- Milestones: a fee-drain test and the review's fixes, the pilot with real suppliers' keys and the hosted portal, a stablecoin invoice paid on preprod, the full audit once funded, then 23 paying accounts
 Team: AgentSpend Labs is Aurelio Amoroso, working solo
 [github.com/Aureliolo/agentspend](https://github.com/Aureliolo/agentspend) and the hosted demo, [aureliolo.github.io/agentspend](https://aureliolo.github.io/agentspend/)
