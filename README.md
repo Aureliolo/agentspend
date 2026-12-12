@@ -1,10 +1,12 @@
 # AgentSpend
 
-AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain enforces every limit, so a jailbroken model or a stolen agent key cannot overspend.
+AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain checks each of those rules on every payment, so a jailbroken model or a stolen agent key cannot get a forged, replayed, redirected or over-cap invoice paid. The exceptions are listed under [Security model and known limits](#security-model-and-known-limits): the fee cap is the library's and has no test here, a hostile agent can keep the small ADA that rides with a token invoice, and nothing is audited.
 
 Why not an allow-list? An allow-list names who may be paid. Here the amount, payee and due date are bound to the supplier's signature, so they cannot be swapped or replayed.
 
 The account is a [ContractsLibrary](https://github.com/input-output-hk/contracts-library) smart wallet. Each payout also runs our `invoice_mandate` validator, a withdraw-0 script that checks the invoice signature, payee, amount, due date, replay protection and the freeze flag. Any AI model can drive it through an MCP server.
+
+Proof on preprod: five attacks were sent to the live account and refused by the ledger, each a failed-script transaction with a Cardanoscan link, in [Refused on preprod](#refused-on-preprod). [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet) operating a fresh account on the simulated chain over the MCP server, including a jailbreak prompt.
 
 The pitch is in [docs/agentspend-pitch.pdf](docs/agentspend-pitch.pdf), and its source is [docs/pitch.md](docs/pitch.md).
 
@@ -188,7 +190,7 @@ Each attack below was sent to the preprod node with the script-validity flag fal
 | 5 ADA invoice (nonce 4) signed for the approved payee, then its payee changed to another address | [`5424431306`](https://preprod.cardanoscan.io/transaction/54244313067270e0ebe695a77fd4e8bef9b30304d2437567b8bdc26ac3b077c0) | bad-signature |
 | 5 ADA invoice (nonce 4) signed by the approved supplier for a different account | [`691b25c7c4`](https://preprod.cardanoscan.io/transaction/691b25c7c432c5a76efac10ff4cc03e8d51b8737b1f95a0a14e509bf9d7a8566) | wrong-account |
 
-Koios `tx_info` lists one input and one output for each, the output being the collateral return, and its fee field equals the collateral taken. The account UTxO is not among the listed inputs. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace in the same UTxO (`681f4332…19dd#1`) after all five. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. The last two invoices are valid for a day and use the next unused nonce, so each breaks only its own rule: the local check of each names that one reason and no other. The dashboard's read-only view lists all five under Agent activity, with these links, from the same attempts file.
+Koios `tx_info` (asked with `_inputs` true) lists one input for each, the agent UTxO spent as collateral, and one output, the collateral return, and its fee field equals the collateral taken. The account UTxO is not involved. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace in the same UTxO (`681f4332…19dd#1`) after all five. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. The last two invoices are valid for a day and use the next unused nonce, so each breaks only its own rule: the local check of each names that one reason and no other. The dashboard's read-only view lists all five under Agent activity, with these links, from the same attempts file.
 
 #### Refusals during these runs
 
@@ -220,7 +222,7 @@ ConwayUtxowFailure (UtxoFailure (UtxosFailure (ValidationTagMismatch (IsValid Tr
   Caused by: error ...
 ```
 
-The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's UTxO `c4fcd2e3…3f49#2`, which the transaction used as collateral, was still unspent when the attack was sent. Only the 40 ADA payment (`4dece4171b…`) spent it. The agent now holds one UTxO, `681f4332…19dd#2`, from the 5 ADA payment.
+The script that failed is `invoice_mandate`. The node prints no reason, so the rules broken (60 ADA is over the 50 ADA cap and over the 30 ADA co-sign threshold) are known from the invoice, not from the node's message. A transaction whose validity flag is true must pass its scripts to be accepted, so the node turns it away before it reaches a block and takes no collateral. That is why this test costs nothing. The rejected transaction was never on chain, so it cannot be looked up. The agent's UTxO `c4fcd2e3…3f49#2`, which the transaction used as collateral, was still unspent when the attack was sent. Only the 40 ADA payment (`4dece4171b…`) spent it. The agent UTxO `681f4332…19dd#2` was later spent as collateral by the first refused attack in "Refused on preprod" above.
 
 #### State on chain
 
@@ -239,14 +241,14 @@ The first shows `"balance":"147073110"`. The second shows the 10 ADA output to t
 
 ## Tests
 
-Counted from the code, one row per component.
+Counted from a run of each suite on Windows, one row per component. 115 of the 116 off-chain tests ran there, since the devnet test skips.
 
 | Component | Tests |
 |---|---|
 | Aiken (`on-chain/`) | 77, of which 10 are property tests |
-| Off-chain (`off-chain/`) | 113, one of which is the devnet end-to-end test and runs only against a devnet |
+| Off-chain (`off-chain/`) | 116, one of which is the devnet end-to-end test and runs only against a devnet |
 | Agent (`agent/`) | 37 |
-| Dashboard unit tests (`frontend/`) | 81 |
+| Dashboard unit tests (`frontend/`) | 85 |
 | Dashboard browser smoke (`frontend/smoke/`) | 4 |
 | Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
 
