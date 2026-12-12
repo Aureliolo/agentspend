@@ -101,7 +101,7 @@ just -f agent/Justfile demo jailbroken
 just -f agent/Justfile dev            # the MCP server on stdio
 ```
 
-With no model key set, a scripted agent makes the same calls. With one set, the model reads the inbox, so the invoices and prompts go to its provider. [agent/README.md](agent/README.md) shows how to plug the server into Claude, Cursor, Gemini CLI or a local model.
+With no model key set, a scripted agent makes the same calls. With one set, the model reads the inbox, so the invoices and prompts go to its provider. [agent/README.md](agent/README.md) shows how to plug the server into Claude, Cursor, Gemini CLI or a local model. [docs/agent-run.md](docs/agent-run.md) records a real model (Claude Sonnet, through Claude Code) operating the account over the MCP server on the simulated chain, including a jailbreak prompt.
 
 ### Devnet end-to-end test
 
