@@ -19,12 +19,14 @@ Sources: [FBI IC3 2025 report](https://www.ic3.gov/AnnualReport/Reports/2025_IC3
 Sources: policy engines compared: [Privy](https://docs.privy.io/controls/policies/overview), [Turnkey](https://docs.turnkey.com/concepts/policies/overview), [Fireblocks](https://developers.fireblocks.com/docs/set-transaction-authorization-policy), [Coinbase CDP](https://docs.cdp.coinbase.com/wallet-api/v2/evm-features/spend-permissions) and [Zodiac Roles](https://docs.zodiac.eco/developers/roles/permissions)
 
 ---
-# Proof: five attacks refused on preprod
+# Proof: seven attacks refused on preprod
 - [Over the 50 ADA cap (over-invoice-cap) `86ac82ae`](https://preprod.cardanoscan.io/transaction/86ac82ae1ad2a85c31535cbe3f891730564195a4caeb28fd4e97613f6d3d90b1)
 - [Signed with another key (bad-signature) `46a33521`](https://preprod.cardanoscan.io/transaction/46a33521ac3e45e6ec10fe50fc233a8405239b79427bc56d13b7e603b007e0a4)
 - [Nonce already used (replayed-nonce) `167a378a`](https://preprod.cardanoscan.io/transaction/167a378a850f97f1114ef4168b7951597a1ed0ca9eef0c2e9db11a8ad323419f)
 - [Payee changed after signing (bad-signature) `54244313`](https://preprod.cardanoscan.io/transaction/54244313067270e0ebe695a77fd4e8bef9b30304d2437567b8bdc26ac3b077c0)
 - [Signed for another account (wrong-account) `691b25c7`](https://preprod.cardanoscan.io/transaction/691b25c7c432c5a76efac10ff4cc03e8d51b8737b1f95a0a14e509bf9d7a8566)
+- [Unknown supplier (unknown-supplier) `c2a1e4af`](https://preprod.cardanoscan.io/transaction/c2a1e4afe6fc7a09fdb29ca8fda29aad743af07de0509f4e205ce8cc6cc03367)
+- [Account frozen (frozen) `d76d68a7`](https://preprod.cardanoscan.io/transaction/d76d68a77a235101957e460e7426972771c756f07d5f1c0485ea3e6f9a6bd067)
 The labels are the off-chain package's diagnosis. The ledger records only that the script failed.
 
 The account lost nothing. Each attack was sent with Cardano's flag for a transaction expected to fail, so the failed attempt itself is recorded on chain for anyone to inspect. The ledger ran the validator, confirmed the failure and kept only the agent's collateral, about 1.57 ADA.
