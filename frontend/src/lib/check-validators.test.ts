@@ -1,20 +1,26 @@
 import * as offChain from "agentspend-off-chain";
 import { AgentSpend } from "agentspend-off-chain";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { runValidatorChecks } from "./check-validators";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { runValidatorChecks, type BillResult } from "./check-validators";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the validator check", () => {
-  it("shows the validators refusing the story's bad bills and accepting the good ones", async () => {
-    const seen: string[] = [];
-    const rows = await runValidatorChecks(
+const seen: string[] = [];
+let rows: BillResult[] = [];
+
+beforeAll(async () => {
+  rows =
+    (await runValidatorChecks(
       (m) => seen.push(m),
       () => undefined,
-    );
-    expect(rows?.map((r) => r.outcome)).toEqual([
+    )) ?? [];
+}, 120_000);
+
+describe("the validator check", () => {
+  it("accepts the good bills and refuses the bad ones", () => {
+    expect(rows.map((r) => r.outcome)).toEqual([
       "accepted",
       "refused",
       "refused",
@@ -23,12 +29,24 @@ describe("the validator check", () => {
       "accepted",
       "refused",
     ]);
-    expect(
-      rows?.filter((r) => r.outcome === "refused").map((r) => r.script),
-    ).toEqual(["mandate", "mandate", "mandate", "mandate", "periodLimit"]);
     expect(seen).toContain("Loading the compiled validators…");
     expect(seen).toContain("Opening the account…");
-  }, 120_000);
+  });
+
+  // Each refused row breaks one rule alone, so turning that rule off would let the row through.
+  it.each([
+    [1, "mandate", "replayed-nonce"],
+    [2, "mandate", "unknown-supplier"],
+    [3, "mandate", "over-invoice-cap"],
+    [4, "mandate", "needs-owner-cosign"],
+    [6, "periodLimit", "over-period-cap"],
+  ])(
+    "row %i is refused by the %s validator for one rule, %s",
+    (i, script, rule) => {
+      expect(rows[i]?.script).toBe(script);
+      expect(rows[i]?.reasons).toEqual([rule]);
+    },
+  );
 
   it("turns every refusal into an acceptance when the evaluator accepts", async () => {
     vi.spyOn(AgentSpend.prototype, "buildPay").mockResolvedValue({

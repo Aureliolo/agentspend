@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
@@ -18,6 +19,12 @@ export default defineConfig(({ mode }) => ({
           }),
         ]),
   ],
+  // True when the on-chain build left a blueprint, so the panel can say so before it loads the ledger code.
+  define: {
+    __BLUEPRINT_BUILT__: JSON.stringify(
+      existsSync(new URL("../blueprint/plutus.json", import.meta.url)),
+    ),
+  },
   // The library is linked from its own folder, so share one copy of Mesh with the dashboard.
   // @contracts-library/meshjs imports the polyfill shims from a folder that has no copy of the plugin.
   resolve: {
@@ -46,6 +53,8 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: "jsdom",
     globals: true,
+    // The validator test saturates the CPU, so files run beside it need more than the 5 s default.
+    testTimeout: 20_000,
     setupFiles: ["./src/test-setup.ts"],
     exclude: ["smoke/**", "node_modules/**", "dist/**"],
   },

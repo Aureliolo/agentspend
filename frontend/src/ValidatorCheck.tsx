@@ -14,12 +14,21 @@ const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
 function verdict(r: BillResult): string {
   if (r.outcome === "accepted") return "Built and accepted";
-  if (r.outcome === "refused") return `Refused by the ${r.script} validator`;
+  if (r.outcome === "refused")
+    return r.script === ""
+      ? "Refused by a validator"
+      : `Refused by the ${r.script} validator`;
   return "The run failed, which is not a rule's verdict";
 }
 
-export function ValidatorCheck({ run = runLazily }: { run?: Run }) {
-  const [built, setBuilt] = useState(true);
+export function ValidatorCheck({
+  run = runLazily,
+  bundled = __BLUEPRINT_BUILT__,
+}: {
+  run?: Run;
+  bundled?: boolean;
+}) {
+  const [built, setBuilt] = useState(bundled);
   const [rows, setRows] = useState<BillResult[]>([]);
   const [progress, setProgress] = useState("");
   const [running, setRunning] = useState(false);
@@ -51,7 +60,7 @@ export function ValidatorCheck({ run = runLazily }: { run?: Run }) {
       {built ? (
         <>
           <p className="muted fine">
-            This runs the story's bills on an in-browser ledger with the
+            This runs bills like the story's on an in-browser ledger with the
             off-chain check skipped, so only the compiled validators decide. The
             freeze switch is not part of it.
           </p>

@@ -19,6 +19,8 @@ export interface BillResult {
   outcome: "accepted" | "refused" | "failed";
   /** The script run that failed, as the evaluator reports it. */
   script: string;
+  /** The library's own diagnosis of the same bill, naming the rules it breaks. */
+  reasons: string[];
   ms: number;
 }
 
@@ -29,7 +31,7 @@ function failingScript(e: unknown, ref: AccountRef): string {
       ? e.cause.message
       : String(e);
   const hash = /script: ([0-9a-f]{56})/.exec(text)?.[1];
-  if (hash === undefined) return "an unknown script";
+  if (hash === undefined) return "";
   const known = Object.entries(ref.scripts).find(
     ([, code]) => resolveScriptHash(code, "V3") === hash,
   );
@@ -39,7 +41,7 @@ function failingScript(e: unknown, ref: AccountRef): string {
 type Progress = (message: string) => void;
 
 /**
- * Runs the story's bills on an in-browser ledger with the off-chain pre-check bypassed, so only the
+ * Runs bills like the story's on an in-browser ledger with the off-chain pre-check bypassed, so only the
  * compiled validators decide. Resolves to nothing when no blueprint was bundled. A refusal is reported only when the validator run itself failed.
  */
 export async function runValidatorChecks(
@@ -70,7 +72,8 @@ export async function runValidatorChecks(
       {
         supplier: northwind.publicKey,
         maxPerInvoice: ada(600),
-        cosignAbove: ada(600),
+        // Above the 700 ADA bill, so that bill breaks the per-invoice cap alone.
+        cosignAbove: ada(1_000),
         maxPerPeriod: ada(2_000),
       },
       {
@@ -122,17 +125,20 @@ export async function runValidatorChecks(
     const start = performance.now();
     let outcome: BillResult["outcome"] = "accepted";
     let script = "";
+    let reasons: string[] = [];
     try {
       if (submit) await account.pay([invoice], agent);
       else await account.buildPay([invoice], agent, { unguarded: true });
     } catch (e) {
       outcome = e instanceof ValidatorRefusal ? "refused" : "failed";
       script = failingScript(e, ref);
+      if (e instanceof ValidatorRefusal) reasons = e.reasons;
     }
     const r = {
       title,
       outcome,
       script,
+      reasons,
       ms: Math.round(performance.now() - start),
     };
     results.push(r);
