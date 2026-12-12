@@ -18,6 +18,7 @@ import { config as loadDotenv } from "dotenv";
 import { resolveModel, runLlmAgent, runScripted } from "./agent.js";
 import { buildInbox, DEMO_TERMS, type DemoSupplier } from "./attacks.js";
 import { ConfigError } from "./config.js";
+import { startPublic } from "./public.js";
 import { createMcpServer, startHttp } from "./server.js";
 import { openSimulated } from "./sim.js";
 import { createService } from "./service.js";
@@ -198,7 +199,31 @@ const MCP_SIM_NOTICE =
   "With --preflight the library check refuses all seven first.";
 const MCP_SIM_PREFLIGHT_NOTICE = SIM_BASE + "The library check is on, so the library refuses all seven attacks and no script runs.";
 
+// Hosted mode: one simulated account per MCP session, never a real key or chain.
+async function servePublic(args: string[]): Promise<void> {
+  const allowedHost = opt("AGENT_PUBLIC_HOST");
+  if (!allowedHost) throw new ConfigError("--public needs AGENT_PUBLIC_HOST, the Host header the proxy sends", { env: true, sim: false });
+  const token = opt("AGENT_MCP_TOKEN");
+  if (!token) throw new ConfigError("The HTTP transport needs AGENT_MCP_TOKEN", { env: true, sim: false });
+  const staticDir = opt("AGENT_STATIC_DIR") ?? join(root, "frontend", "dist");
+  const http = await startPublic({
+    port: Number(opt("PORT") ?? 3939),
+    allowedHost,
+    token,
+    staticDir: existsSync(join(staticDir, "index.html")) ? staticDir : undefined,
+    open: () => openSimulated({ preflight: args.includes("--preflight") }),
+  });
+  log(SIM_BASE + `Public mode: one account per session, host ${allowedHost}, MCP on ${http.url}`);
+  const stop = (code: number): void => void http.close().finally(() => process.exit(code));
+  process.once("SIGINT", () => { stop(130); });
+  process.once("SIGTERM", () => { stop(143); });
+}
+
 async function serve(args: string[], sim: boolean): Promise<void> {
+  if (args.includes("--public")) {
+    if (!sim) throw new ConfigError("--public runs only on the simulated chain and needs --sim", { env: false, sim: false });
+    return servePublic(args);
+  }
   const useHttp = args.includes("--http");
   const token = env.AGENT_MCP_TOKEN?.trim() ?? "";
   if (useHttp && token === "") throw new ConfigError("The HTTP transport needs AGENT_MCP_TOKEN", { env: true, sim: false });
@@ -226,7 +251,7 @@ try {
   else if (cmd === "inbox") await inbox();
   else if (cmd === "demo") await demo(rest.includes("jailbroken"), sim);
   else {
-    log("usage: main.ts serve [--sim [--preflight]] [--http [--port N]] | setup | inbox | demo [--sim] [jailbroken]");
+    log("usage: main.ts serve [--sim [--preflight] [--public]] [--http [--port N]] | setup | inbox | demo [--sim] [jailbroken]");
     if (!["", "-h", "--help", "help"].includes(cmd)) process.exitCode = 1;
   }
 } catch (e) {

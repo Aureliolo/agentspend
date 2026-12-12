@@ -54,6 +54,31 @@ just -f agent/Justfile dev --http --port 3939 # Streamable HTTP on 127.0.0.1, pa
 
 HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must carry `Authorization: Bearer <token>`, and only the Host values 127.0.0.1 and localhost are accepted. An HTTPS proxy in front of it must rewrite the Host header to `localhost`. On stdio, stdout carries only protocol messages. The server logs to stderr and never prints the key.
 
+## Hosted agent
+
+A public copy runs the MCP server on the simulated chain, so anyone can try to make it break the owner's rules. The scripts are the real compiled validators and the chain is in memory. The server holds no key and cannot reach a real chain.
+
+Add it to any MCP client that takes a remote Streamable HTTP server, with the bearer token as a header. Both values below are filled in at launch.
+
+```
+URL:    HOSTED_AGENT_URL/mcp
+Header: Authorization: Bearer <TOKEN>
+```
+
+```
+claude mcp add --transport http agentspend HOSTED_AGENT_URL/mcp --header "Authorization: Bearer <TOKEN>"
+```
+
+Each MCP session gets its own fresh account and demo inbox. At most 20 sessions are live, a new one drops the oldest when the cap is reached, and a session idle for 30 minutes is dropped. A dropped session answers 404, so the client has to initialise again. The compiled server measures about 215 MB idle, 270 MB after the first session and 335 MB with 20 live sessions, so about 6 MB per session.
+
+The same address serves the dashboard in demo mode at `/`. To run it yourself:
+
+```
+AGENT_MCP_TOKEN=<token> AGENT_PUBLIC_HOST=<host> PORT=8080 node dist/main.js serve --sim --public
+```
+
+`--public` is refused without `--sim`. It binds 0.0.0.0 on `PORT` (default 3939) and answers only the Host header in `AGENT_PUBLIC_HOST`, as the HTTPS proxy sends it. `/mcp` needs the token and the server refuses to start without one. `AGENT_STATIC_DIR` moves the dashboard folder, which defaults to `frontend/dist`. The repo's `Dockerfile` builds all of this from the repo root.
+
 ## Plug it into a client
 
 Claude Desktop, Cursor and Gemini CLI take the same entry in their MCP settings (`claude_desktop_config.json`, `.cursor/mcp.json`, `~/.gemini/settings.json`). Use absolute paths. Run `just -f agent/Justfile build` once first, so the agent's own tsx is installed. The entry below needs no keys and does not fetch anything at launch. Drop `"--sim"` to use a real account. The server answers its first request after about five seconds, the time it takes to compile and open the in-memory chain.

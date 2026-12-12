@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+agent/.demo
+agent/inbox
+deployments
+docs
+spec
+on-chain/build
+**/*.jsonl
