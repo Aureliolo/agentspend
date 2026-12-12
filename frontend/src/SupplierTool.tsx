@@ -15,7 +15,7 @@ import {
   type ChangeEvent,
   type SubmitEvent,
 } from "react";
-import { DEMO_PAYEE, DEMO_SUPPLIERS } from "./lib/fake";
+import { DEMO_PAYEE, DEMO_SUPPLIERS, demoInvoice } from "./lib/fake";
 import {
   formatAmount,
   formatTime,
@@ -31,6 +31,9 @@ import { message, useKept, useSession } from "./session";
 import { Card, Field, SupplierLimits } from "./ui";
 
 const WEEK_MS = 7 * 86_400_000;
+
+// A module-level clock read, so the render-purity lint sees an event handler's time, not render's.
+const stamp = (): number => Date.now();
 
 function isAddress(text: string): boolean {
   // Stake and other non-payment addresses also deserialize but cannot receive outputs.
@@ -82,15 +85,7 @@ const SCENARIOS: [Scenario, string][] = [
   ["stranger", "Unknown supplier"],
 ];
 
-export function SupplierTool({
-  keys,
-  autorun,
-  onAutorun,
-}: {
-  keys: KeyHolder;
-  autorun?: Scenario | undefined;
-  onAutorun: () => void;
-}) {
+export function SupplierTool({ keys }: { keys: KeyHolder }) {
   const { backend, account, ref, state, recordRefusal, actOn, busy, notice } =
     useSession();
   const { pair } = keys;
@@ -247,8 +242,8 @@ export function SupplierTool({
       const refused = result.perInvoice[0];
       if (submitting && refused && !refused.ok) {
         recordRefusal({
-          id: `demo-${Date.now().toString()}`,
-          time: Date.now(),
+          id: `demo-${stamp().toString()}`,
+          time: stamp(),
           supplier: inv.invoice.supplier,
           nonce: inv.invoice.nonce,
           amount: inv.invoice.amount,
@@ -329,34 +324,25 @@ export function SupplierTool({
     const last =
       state?.suppliers.find((t) => t.supplier === key.publicKey)?.lastNonce ??
       0n;
-    const inv = signInvoice(
-      {
-        account: ref.walletScriptHash + ref.walletTokenName,
-        supplier: key.publicKey,
-        nonce: last + 1n,
-        payee: DEMO_PAYEE,
-        policy: "",
-        asset: "",
-        amount: (kind === "over" ? 700n : 50n) * 1_000_000n,
-        due: Date.now() + 3_600_000,
-        reference: bytesToHex(sha256(new TextEncoder().encode("Demo"))),
-      },
-      key.secretKey,
-    );
+    const bill = (nonce: bigint, ada: bigint) =>
+      demoInvoice(ref, key, nonce, ada);
+    // A replay needs an earlier paid invoice to repeat, so a fresh account pays one first.
+    if (kind === "again" && last === 0n) {
+      const first = bill(1n, 50n);
+      setSigned(first);
+      await pay(first);
+    }
+    const inv =
+      kind === "again"
+        ? bill(last === 0n ? 1n : last, 50n)
+        : bill(last + 1n, kind === "over" ? 700n : 50n);
     setSigned(inv);
     await pay(inv);
-    if (kind === "again") await test(true, inv);
   };
-  useEffect(() => {
-    if (autorun === undefined || !account || !state) return;
-    onAutorun();
-    void Promise.resolve().then(() => scenario(autorun));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request
-  }, [autorun, account, state === undefined]);
 
   const result = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    result.current?.scrollIntoView({ block: "nearest" });
+    result.current?.scrollIntoView({ block: "center" });
     result.current?.focus();
   }, [verdict, paid]);
 
@@ -382,6 +368,65 @@ export function SupplierTool({
             ))}
           </div>
         </Card>
+      ) : null}
+      {backend.mode === "demo" ? (
+        <>
+          {paid !== undefined ? (
+            <div
+              role="status"
+              className="verdict ok"
+              ref={result}
+              tabIndex={-1}
+            >
+              <p className="verdict-title">Paid</p>
+              {paid}
+            </div>
+          ) : null}
+          {paid !== undefined && signed ? (
+            <p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void test(true)}
+              >
+                Submit the same invoice again (an attack)
+              </button>
+            </p>
+          ) : null}
+          {verdict ? (
+            <div
+              role="status"
+              className={verdict.ok ? "verdict ok" : "verdict no"}
+              ref={result}
+              tabIndex={-1}
+            >
+              <p className="verdict-title">
+                {verdict.ok
+                  ? "Accepted"
+                  : submitted
+                    ? "Refused"
+                    : "Would be refused"}
+              </p>
+              {verdict.ok ? (
+                "The account would accept this invoice."
+              ) : (
+                <>
+                  <p>
+                    The account {submitted ? "refused" : "would refuse"} this
+                    invoice:
+                  </p>
+                  <ul>
+                    {verdict.perInvoice
+                      .flatMap((p) => p.reasons)
+                      .map((r) => (
+                        <li key={r}>{REASON_TEXT[r]}</li>
+                      ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : null}
+        </>
       ) : null}
       <details className="advanced" open={backend.mode !== "demo" || undefined}>
         {backend.mode === "demo" ? (
@@ -563,8 +608,8 @@ export function SupplierTool({
               <dd className="mono">{shortHex(signed.invoice.payee, 14)}</dd>
             </dl>
             <p className="muted">
-              Signed with key {shortHex(signed.invoice.supplier, 6)}. Send this
-              to the agent.
+              Signed with key {shortHex(signed.invoice.supplier, 6)}.
+              {backend.mode === "demo" ? "" : " Send this to the agent."}
             </p>
           </article>
           <details>
@@ -596,7 +641,7 @@ export function SupplierTool({
         </Card>
       ) : null}
 
-      {account ? (
+      {account && (backend.mode !== "demo" || signed) ? (
         <Card
           title={
             backend.mode === "demo"
@@ -639,61 +684,65 @@ export function SupplierTool({
               </label>
             ) : null}
           </div>
-          {paid !== undefined ? (
-            <div
-              role="status"
-              className="verdict ok"
-              ref={result}
-              tabIndex={-1}
-            >
-              <p className="verdict-title">Paid</p>
-              {paid}
-            </div>
-          ) : null}
-          {paid !== undefined && signed ? (
-            <p>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void test(true)}
-              >
-                Submit the same invoice again (an attack)
-              </button>
-            </p>
-          ) : null}
-          {verdict ? (
-            <div
-              role="status"
-              className={verdict.ok ? "verdict ok" : "verdict no"}
-              ref={result}
-              tabIndex={-1}
-            >
-              <p className="verdict-title">
-                {verdict.ok
-                  ? "Accepted"
-                  : submitted
-                    ? "Refused"
-                    : "Would be refused"}
-              </p>
-              {verdict.ok ? (
-                "The account would accept this invoice."
-              ) : (
-                <>
-                  <p>
-                    The account {submitted ? "refused" : "would refuse"} this
-                    invoice:
+          {backend.mode === "demo" ? null : (
+            <>
+              {paid !== undefined ? (
+                <div
+                  role="status"
+                  className="verdict ok"
+                  ref={result}
+                  tabIndex={-1}
+                >
+                  <p className="verdict-title">Paid</p>
+                  {paid}
+                </div>
+              ) : null}
+              {paid !== undefined && signed ? (
+                <p>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void test(true)}
+                  >
+                    Submit the same invoice again (an attack)
+                  </button>
+                </p>
+              ) : null}
+              {verdict ? (
+                <div
+                  role="status"
+                  className={verdict.ok ? "verdict ok" : "verdict no"}
+                  ref={result}
+                  tabIndex={-1}
+                >
+                  <p className="verdict-title">
+                    {verdict.ok
+                      ? "Accepted"
+                      : submitted
+                        ? "Refused"
+                        : "Would be refused"}
                   </p>
-                  <ul>
-                    {verdict.perInvoice
-                      .flatMap((p) => p.reasons)
-                      .map((r) => (
-                        <li key={r}>{REASON_TEXT[r]}</li>
-                      ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          ) : null}
+                  {verdict.ok ? (
+                    "The account would accept this invoice."
+                  ) : (
+                    <>
+                      <p>
+                        The account {submitted ? "refused" : "would refuse"}{" "}
+                        this invoice:
+                      </p>
+                      <ul>
+                        {verdict.perInvoice
+                          .flatMap((p) => p.reasons)
+                          .map((r) => (
+                            <li key={r}>{REASON_TEXT[r]}</li>
+                          ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </>
+          )}
           {notice?.kind === "error" ? (
             <p role="alert" className="error">
               {notice.text}

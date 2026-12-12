@@ -6,12 +6,15 @@ import type {
 
 const LOVELACE = 1_000_000n;
 
-export function formatAda(lovelace: bigint): string {
-  const frac = (lovelace % LOVELACE)
+/** ADA with no trailing zeros. `places` rounds a figure that only needs to be read, not parsed back. */
+export function formatAda(lovelace: bigint, places = 6): string {
+  const unit = 10n ** BigInt(6 - places);
+  const rounded = ((lovelace + unit / 2n) / unit) * unit;
+  const frac = (rounded % LOVELACE)
     .toString()
     .padStart(6, "0")
     .replace(/0+$/, "");
-  const whole = (lovelace / LOVELACE).toLocaleString("en-US");
+  const whole = (rounded / LOVELACE).toLocaleString("en-US");
   return frac === "" ? whole : `${whole}.${frac}`;
 }
 
@@ -25,11 +28,9 @@ export function parseAda(text: string): bigint | undefined {
   return BigInt(m[1] ?? "0") * LOVELACE + BigInt((m[2] ?? "").padEnd(6, "0"));
 }
 
+/** One date format everywhere, in UTC, so a figure reads the same for every visitor. */
 export function formatTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
 export function shortHex(hex: string, keep = 8): string {
@@ -41,9 +42,13 @@ export function shortHex(hex: string, keep = 8): string {
 /** ADA is "lovelace" or the empty unit, which is how the library records an ADA payment. */
 const isAda = (unit: string): boolean => unit === "" || unit === "lovelace";
 
-export function formatAmount(unit: string, quantity: bigint): string {
+export function formatAmount(
+  unit: string,
+  quantity: bigint,
+  places = 6,
+): string {
   return isAda(unit)
-    ? `${formatAda(quantity)} ADA`
+    ? `${formatAda(quantity, places)} ADA`
     : `${quantity.toString()} ${shortHex(unit, 6)}`;
 }
 

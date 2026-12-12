@@ -5,12 +5,49 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>AgentSpend</title>
+    <style>
+      body {
+        margin: 0;
+        background: #f6f7f5;
+        color: #1c2420;
+        font-family: system-ui, sans-serif;
+      }
+      .splash {
+        min-height: 100vh;
+        display: grid;
+        place-content: center;
+        gap: 0.5rem;
+        text-align: center;
+        padding: 1rem;
+      }
+      .splash-brand {
+        margin: 0;
+        font-size: 1.6rem;
+        font-weight: 650;
+      }
+      .splash-line {
+        margin: 0;
+        color: #5d6a63;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #111815;
+          color: #e8eee9;
+        }
+        .splash-line {
+          color: #9aa9a0;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root">
-      <p style="font-family: system-ui, sans-serif; padding: 2rem">
-        Loading AgentSpend. The first load can take a few seconds.
-      </p>
+      <div class="splash">
+        <p class="splash-brand">AgentSpend</p>
+        <p class="splash-line">
+          A spending account for an AI agent. Loading, this takes a few seconds.
+        </p>
+      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

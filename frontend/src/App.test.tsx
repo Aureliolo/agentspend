@@ -1,12 +1,21 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createFakeBackend } from "./lib/fake";
+import { REASON_TEXT } from "./lib/format";
 
 vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: {}, connected: false }),
   CardanoWallet: () => null,
+  MeshProvider: ({ children }: { children: unknown }) => children,
 }));
+
+/** Refused rows the visitor caused, apart from the demo's starting history. */
+const visitorRefusals = () =>
+  screen
+    .queryAllByText("Refused")
+    .map((e) => e.closest("li"))
+    .filter((li) => li && !li.classList.contains("seeded"));
 
 beforeEach(() => {
   localStorage.clear();
@@ -68,7 +77,7 @@ describe("owner dashboard in demo mode", () => {
     const agent = screen.getByLabelText(/^Agent key hash/);
     await user.clear(agent);
     await user.type(agent, "abc");
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     await user.click(screen.getByRole("button", { name: "Account" }));
     expect(screen.getByLabelText(/^Agent key hash/)).toHaveValue("abc");
   });
@@ -93,13 +102,15 @@ describe("first screen and notices", () => {
     const guide = await screen.findByRole("region", {
       name: "How to try AgentSpend",
     });
-    expect(guide).toHaveTextContent(/spending account for an AI agent/);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /agent pays approved suppliers/i,
+    );
     expect(within(guide).getAllByRole("listitem")).toHaveLength(3);
     await user.click(
       within(guide).getByRole("button", { name: "Pay it as the agent" }),
     );
     expect(
-      screen.getByRole("heading", { name: "The agent pays the invoice" }),
+      screen.getByRole("heading", { name: "Try the agent" }),
     ).toBeInTheDocument();
   });
 
@@ -109,9 +120,9 @@ describe("first screen and notices", () => {
     await user.click(
       await screen.findByRole("button", { name: "Freeze account" }),
     );
-    expect(await screen.findByText("Freeze: done")).toBeInTheDocument();
+    expect(await screen.findByText("Account frozen")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Payments" }));
-    expect(screen.queryByText("Freeze: done")).not.toBeInTheDocument();
+    expect(screen.queryByText("Account frozen")).not.toBeInTheDocument();
   });
 
   it("gives a reason for funding input that is not a number", async () => {
@@ -152,7 +163,7 @@ describe("supplier tool and the activity feed", () => {
     user: ReturnType<typeof userEvent.setup>,
     amount: string,
   ) {
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
     );
@@ -201,7 +212,10 @@ describe("supplier tool and the activity feed", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    const refused = (await screen.findByText("Refused")).closest("li");
+    await waitFor(() => {
+      expect(visitorRefusals()).toHaveLength(1);
+    });
+    const refused = visitorRefusals()[0];
     expect(refused).toHaveTextContent("The owner has frozen the account.");
   });
 
@@ -217,7 +231,7 @@ describe("supplier tool and the activity feed", () => {
       await screen.findByRole("button", { name: "Check against the account" }),
     );
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(screen.queryByText("Refused")).not.toBeInTheDocument();
+    expect(visitorRefusals()).toHaveLength(0);
     expect(document.body.textContent).not.toMatch(/Updates every few seconds/);
   });
 
@@ -240,7 +254,9 @@ describe("supplier tool and the activity feed", () => {
     ).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(await screen.findAllByText("Refused")).toHaveLength(1);
+    await waitFor(() => {
+      expect(visitorRefusals()).toHaveLength(1);
+    });
   });
 
   it("explains and lists a refusal when the owner also signs", async () => {
@@ -261,7 +277,10 @@ describe("supplier tool and the activity feed", () => {
     expect(screen.queryByText(/refuses this payment: frozen/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    const refused = (await screen.findByText("Refused")).closest("li");
+    await waitFor(() => {
+      expect(visitorRefusals()).toHaveLength(1);
+    });
+    const refused = visitorRefusals()[0];
     expect(refused).toHaveTextContent("The owner has frozen the account.");
   });
 
@@ -284,7 +303,7 @@ describe("supplier tool and the activity feed", () => {
     expect(screen.getByLabelText(/^Invoice number/)).toHaveValue("4");
 
     await user.click(screen.getByRole("button", { name: "Account" }));
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     expect(screen.getByLabelText(/^Invoice number/)).toHaveValue("4");
     expect(screen.getByLabelText(/^Amount/)).toHaveValue("50");
 
@@ -303,7 +322,7 @@ describe("supplier tool and the activity feed", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App backend={createFakeBackend()} />);
     await screen.findByText("Active");
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     await user.click(screen.getByText("Advanced: sign by hand"));
     await user.click(screen.getByRole("button", { name: "Generate a key" }));
     await user.click(screen.getByRole("button", { name: "Sign invoice" }));
@@ -342,8 +361,8 @@ describe("supplier tool and the activity feed", () => {
     );
     expect(screen.queryByLabelText("Signed invoice JSON")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Submit as the agent" }),
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: "Submit as the agent" }),
+    ).toBeNull();
   });
 
   it("clears the signed invoice when any field is edited afterwards", async () => {
@@ -357,8 +376,8 @@ describe("supplier tool and the activity feed", () => {
     await user.type(amount, "20");
     expect(screen.queryByLabelText("Signed invoice JSON")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Submit as the agent" }),
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: "Submit as the agent" }),
+    ).toBeNull();
   });
 
   it("refuses a stake address before signing", async () => {
@@ -416,7 +435,9 @@ describe("supplier tool and the activity feed", () => {
     await user.click(again);
 
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(await screen.findAllByText("Refused")).toHaveLength(1);
+    await waitFor(() => {
+      expect(visitorRefusals()).toHaveLength(1);
+    });
   });
 
   it("labels the demo history as seeded and the visitor's payment as paid", async () => {
@@ -429,8 +450,19 @@ describe("supplier tool and the activity feed", () => {
     );
     await screen.findByText(/Paid 50 ADA/);
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(await screen.findAllByText("Seeded")).toHaveLength(6);
-    expect(screen.getAllByText("Paid")).toHaveLength(1);
+    expect(await screen.findAllByText("Starting demo history")).toHaveLength(6);
+    const items = screen
+      .getAllByRole("listitem")
+      .filter((li) => li.classList.contains("feed-item"));
+    expect(items.filter((li) => li.classList.contains("seeded"))).toHaveLength(
+      6,
+    );
+    expect(items.filter((li) => !li.classList.contains("seeded"))).toHaveLength(
+      1,
+    );
+    expect(items.filter((li) => li.classList.contains("refused"))).toHaveLength(
+      3,
+    );
   });
 
   it("keeps an account's refusals when you leave it and come back", async () => {
@@ -452,7 +484,9 @@ describe("supplier tool and the activity feed", () => {
     );
     await screen.findByText("Frozen");
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(await screen.findAllByText("Refused")).toHaveLength(1);
+    await waitFor(() => {
+      expect(visitorRefusals()).toHaveLength(1);
+    });
   });
 
   it("does not suggest a co-signature for an invoice above the supplier cap", async () => {
@@ -491,12 +525,92 @@ describe("supplier tool and the activity feed", () => {
     );
     await screen.findByText("Active");
 
-    await user.click(screen.getByRole("button", { name: "Supplier tool" }));
+    await user.click(screen.getByRole("button", { name: "Try the agent" }));
     expect(screen.queryByLabelText("Signed invoice JSON")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Submit as the agent" }),
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: "Submit as the agent" }),
+    ).toBeNull();
     await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(screen.queryByText("Refused")).not.toBeInTheDocument();
+    expect(visitorRefusals()).toHaveLength(0);
+  });
+});
+
+describe("the one-press scenarios", () => {
+  const press = async (label: string) => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Try the agent" }),
+    );
+    await user.click(screen.getByRole("button", { name: label }));
+  };
+
+  it("pays a valid invoice", async () => {
+    await press("Valid invoice, 50 ADA");
+    expect(await screen.findByText(/Paid 50 ADA/)).toBeInTheDocument();
+  });
+
+  it("refuses an invoice over the cap", async () => {
+    await press("Over the cap, 700 ADA");
+    expect(
+      await screen.findByText(REASON_TEXT["over-invoice-cap"]),
+    ).toBeInTheDocument();
+  });
+
+  it("refuses the same invoice a second time without paying a new one first", async () => {
+    await press("Same invoice twice");
+    expect(
+      await screen.findByText(REASON_TEXT["replayed-nonce"]),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Paid/)).toBeNull();
+  });
+
+  it("refuses an unknown supplier", async () => {
+    await press("Unknown supplier");
+    expect(
+      await screen.findByText(REASON_TEXT["unknown-supplier"]),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("notices and the fund field", () => {
+  it("lets a success notice go after a few seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<App backend={createFakeBackend()} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Freeze account" }),
+      );
+      expect(await screen.findByText("Account frozen")).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(7_000));
+      expect(screen.queryByText("Account frozen")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says the same thing for zero and a negative fund amount", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    const field = await screen.findByLabelText(/^Amount \(ADA\)/);
+    await user.type(field, "-5");
+    expect(screen.getByText("Enter an amount above zero.")).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, "0");
+    expect(screen.getByText("Enter an amount above zero.")).toBeInTheDocument();
+  });
+
+  it("lists each supplier's caps in the rules and recent activity above the tiles", async () => {
+    render(<App backend={createFakeBackend()} />);
+    expect(
+      await screen.findAllByText(/per invoice, owner signs above/),
+    ).not.toHaveLength(0);
+    const recent = screen.getByRole("heading", { name: "Recent activity" });
+    const balance = screen.getByRole("heading", { name: "Balance" });
+    expect(
+      recent.compareDocumentPosition(balance) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });

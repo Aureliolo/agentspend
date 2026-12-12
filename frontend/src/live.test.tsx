@@ -16,6 +16,7 @@ import { snapshotFixture } from "./lib/snapshot-fixture";
 vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: {}, connected: false }),
   CardanoWallet: () => <span>wallet connect</span>,
+  MeshProvider: ({ children }: { children: unknown }) => children,
 }));
 
 beforeEach(() => {

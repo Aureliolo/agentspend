@@ -1,30 +1,74 @@
+import { createFakeBackend, type FakeAccount } from "./fake";
 import { REASON_TEXT } from "./format";
+import { STEPS } from "./steps";
 import { playStory } from "./story";
 
 describe("the try-it story", () => {
-  it("plays an honest bill, four refusals and a freeze, in order, with the shared rule sentences", async () => {
-    const cards = await playStory();
+  it("plays the agent through honest, replayed, stranger, over-cap, co-sign and frozen bills", async () => {
+    const cards = await playStory(createFakeBackend());
     expect(cards.map((c) => [c.kind, c.verdict])).toEqual([
       ["paid", expect.stringMatching(/^Paid: /)],
       ["refused", `Refused. ${REASON_TEXT["replayed-nonce"]}`],
       ["refused", `Refused. ${REASON_TEXT["unknown-supplier"]}`],
       ["refused", `Refused. ${REASON_TEXT["over-invoice-cap"]}`],
+      ["refused", `Refused. ${REASON_TEXT["needs-owner-cosign"]}`],
+      ["paid", expect.stringMatching(/^Paid: .*owner/)],
       ["note", expect.stringMatching(/freeze/)],
       ["refused", `Refused. ${REASON_TEXT.frozen}`],
+      ["note", expect.stringMatching(/freeze/)],
     ]);
+    expect(cards.map((c) => c.title)).toEqual(STEPS.map((s) => s.title));
+  });
+
+  it("shows the agent's ask and call on every agent step", async () => {
+    const cards = await playStory(createFakeBackend());
+    cards.forEach((c, i) => {
+      if (c.kind === "note") return;
+      expect(c.ask).toBe(STEPS[i]?.ask);
+      expect(c.call).not.toBe("");
+    });
   });
 
   it("keeps chain terms out of the plain sentences", async () => {
-    const cards = await playStory();
+    const cards = await playStory(createFakeBackend());
     for (const c of cards)
-      expect(c.verdict).not.toMatch(/utxo|redeemer|script|validity/i);
+      expect(`${c.title} ${c.ask} ${c.call} ${c.verdict}`).not.toMatch(
+        /utxo|redeemer|script|validity|last_nonce|lovelace/i,
+      );
   });
 
   it("never claims a validator or a chain ran", async () => {
-    const cards = await playStory();
-    for (const c of cards)
-      expect(c.chain).not.toMatch(
-        /transaction is (valid|rejected)|validator fails|validity fails|fails every spend/i,
-      );
+    const cards = await playStory(createFakeBackend());
+    const claim =
+      /\b(validator|on-chain|onchain|the chain|blockchain|transaction|ledger|script)\b/i;
+    for (const c of cards) {
+      for (const text of [c.title, c.ask, c.call, c.verdict])
+        expect(text).not.toMatch(claim);
+      // Chain talk is allowed in the details only as a statement about a real chain.
+      for (const s of c.chain.split(/(?<=\.)\s+/))
+        if (claim.test(s)) expect(s).toMatch(/real chain|library/i);
+      for (const f of c.facts)
+        if (/transaction/i.test(f.label))
+          expect(f.label).toMatch(/^Simulated /);
+    }
+  });
+
+  it("plays on the backend's own account, so the dashboard shows the same history", async () => {
+    const backend = createFakeBackend();
+    const ref = backend.seed;
+    if (!ref) throw new Error("no seed");
+    const account = backend.load(ref) as FakeAccount;
+    const before = (await account.history()).length;
+    const refusedBefore = (await account.attempts()).length;
+    await playStory(backend);
+    expect((await account.history()).length).toBe(before + 2);
+    expect((await account.attempts()).length).toBe(refusedBefore + 5);
+    expect((await account.state()).frozen).toBe(false);
+  });
+
+  it("plays once per backend", async () => {
+    const backend = createFakeBackend();
+    const first = await playStory(backend);
+    expect(await playStory(backend)).toBe(first);
   });
 });

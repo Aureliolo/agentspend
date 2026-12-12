@@ -32,7 +32,12 @@ export function ThemeButton({
 }) {
   const next = theme === "dark" ? "Light theme" : "Dark theme";
   return (
-    <button type="button" className="btn quiet theme" onClick={toggle}>
+    <button
+      type="button"
+      className="btn quiet theme"
+      aria-label={next}
+      onClick={toggle}
+    >
       <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
       <span className="theme-label">{next}</span>
     </button>

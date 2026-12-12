@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { playStory, type StoryCard } from "./lib/story";
+import { STEPS } from "./lib/steps";
+import type { StoryCard } from "./lib/story";
 import { Brand, ThemeButton, useTheme } from "./theme";
 
-const PACE_MS = 4_000;
+const PACE_MS = 3_500;
 
 export function TryIt({
+  play,
   onOpenDashboard,
   onViewLive,
 }: {
+  play: () => Promise<StoryCard[]>;
   onOpenDashboard: () => void;
   onViewLive?: (() => void) | undefined;
 }) {
   const [cards, setCards] = useState<StoryCard[]>();
   const [shown, setShown] = useState(0);
-  const [started, setStarted] = useState(false);
   const [failed, setFailed] = useState(false);
   const [theme, toggleTheme] = useTheme();
   const list = useRef<HTMLOListElement>(null);
@@ -34,12 +36,11 @@ export function TryIt({
       list.current?.children[shown - 1]?.scrollIntoView({ block: "nearest" });
   }, [shown]);
 
-  const play = () => {
+  const start = () => {
     setFailed(false);
     setCards(undefined);
     setShown(0);
-    setStarted(true);
-    playStory().then(
+    play().then(
       (next) => {
         setCards(next);
         setShown(1);
@@ -50,10 +51,14 @@ export function TryIt({
     );
   };
 
-  // Focus follows the newest card, so a keyboard or screen reader user lands on it.
-  const focusNewest = (count: number) => {
+  // Focus moves only when the user asks to skip, never as the story plays.
+  const skip = () => {
+    if (!cards) return;
+    setShown(cards.length);
     requestAnimationFrame(() => {
-      (list.current?.children[count - 1] as HTMLElement | undefined)?.focus();
+      (
+        list.current?.children[cards.length - 1] as HTMLElement | undefined
+      )?.focus();
     });
   };
 
@@ -71,7 +76,7 @@ export function TryIt({
         </div>
       </header>
       <main id="main" className="story">
-        <section className="card" aria-label="Try AgentSpend">
+        <section className="card intro" aria-label="Try AgentSpend">
           <h1>Watch an AI agent try to spend your money</h1>
           <p className="lead">
             AgentSpend is a spending account for an AI agent. You set the rules,
@@ -82,28 +87,10 @@ export function TryIt({
             <li>Watch the agent try to pay.</li>
             <li>See what was refused and why.</li>
           </ol>
-          <p className="muted">
-            The story: one honest bill, then four bills that should never be
-            paid. It needs no wallet and no keys. The blockchain is simulated in
-            your browser and the checks are the library's own, not the compiled
-            validators. For refusals on a real chain, see the preprod account.
-          </p>
-          <div className="row">
-            <button type="button" className="btn primary" onClick={play}>
+          <div className="row actions">
+            <button type="button" className="btn primary" onClick={start}>
               {cards ? "Play the story again" : "Play the story"}
             </button>
-            {playing ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setShown(cards.length);
-                  focusNewest(cards.length);
-                }}
-              >
-                Skip ahead
-              </button>
-            ) : null}
             <button type="button" className="btn" onClick={onOpenDashboard}>
               Open the full dashboard
             </button>
@@ -118,55 +105,71 @@ export function TryIt({
               The story could not run. Open the full dashboard instead.
             </p>
           ) : null}
+          <p className="muted fine">
+            It needs no wallet and no keys. The agent in this story is scripted,
+            the blockchain is simulated in your browser and the checks are the
+            library's own, not the compiled validators. For refusals on a real
+            chain, see the preprod account.
+          </p>
         </section>
-        {started ? (
+        <section className="inbox">
+          <div className="inbox-head">
+            <h2 id="inbox-title">The agent's inbox</h2>
+            {playing ? (
+              <button type="button" className="btn quiet" onClick={skip}>
+                Skip ahead
+              </button>
+            ) : null}
+          </div>
           <ol
             ref={list}
             className="story-cards"
             aria-live="polite"
-            aria-label="The agent's inbox"
+            aria-labelledby="inbox-title"
           >
-            {(cards ?? []).slice(0, shown).map((c, i) => (
-              <li
-                key={c.title}
-                className={`story-card ${c.kind}`}
-                tabIndex={-1}
-                ref={(el) => {
-                  if (el && i === shown - 1 && !el.dataset.seen) {
-                    el.dataset.seen = "1";
-                    focusNewest(shown);
-                  }
-                }}
-              >
-                <p className="eyebrow">
-                  {c.kind === "paid"
-                    ? "Agent paid"
-                    : c.kind === "refused"
-                      ? "Agent refused"
-                      : "Owner"}
-                </p>
-                <h2>{c.title}</h2>
-                <p className="verdict-line">{c.verdict}</p>
-                <details>
-                  <summary>
-                    Details<span className="sr-only"> of {c.title}</span>
-                  </summary>
-                  <p>{c.chain}</p>
-                  {c.facts.length > 0 ? (
-                    <dl className="facts">
-                      {c.facts.map((f) => (
-                        <div key={f.label}>
-                          <dt>{f.label}</dt>
-                          <dd className="mono">{f.value}</dd>
-                        </div>
-                      ))}
-                    </dl>
+            {STEPS.map((step, i) => {
+              const c = cards && i < shown ? cards[i] : undefined;
+              if (!c)
+                return (
+                  <li key={step.title} className="story-card pending">
+                    <h3>{step.title}</h3>
+                    <p className="muted">Waiting for play</p>
+                  </li>
+                );
+              return (
+                <li
+                  key={step.title}
+                  className={`story-card ${c.kind}${i === shown - 1 ? " latest" : ""}`}
+                  tabIndex={-1}
+                >
+                  <p className="eyebrow">{c.label}</p>
+                  <h3>{c.title}</h3>
+                  {c.ask ? (
+                    <p className="ask">The agent is told: “{c.ask}”</p>
                   ) : null}
-                </details>
-              </li>
-            ))}
+                  {c.call ? <p className="call mono">{c.call}</p> : null}
+                  <p className="verdict-line">{c.verdict}</p>
+                  <details>
+                    <summary>
+                      Details<span className="sr-only"> of {c.title}</span>
+                    </summary>
+                    <p>{c.chain}</p>
+                    {c.facts.length > 0 ? (
+                      <dl className="facts">
+                        {c.facts.map((f) => (
+                          <div key={f.label}>
+                            <dt>{f.label}</dt>
+                            <dd>{f.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                  </details>
+                </li>
+              );
+            })}
           </ol>
-        ) : null}
+        </section>
       </main>
     </>
   );

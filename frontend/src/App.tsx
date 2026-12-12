@@ -1,4 +1,5 @@
-import { CardanoWallet } from "@meshsdk/react";
+import { CardanoWallet, MeshProvider } from "@meshsdk/react";
+import "@meshsdk/react/styles.css";
 import { useState } from "react";
 import { Activity } from "./Activity";
 import { Guide } from "./Guide";
@@ -9,7 +10,7 @@ import { Overview } from "./Overview";
 import { Payments } from "./Payments";
 import { SessionProvider, useSession } from "./session";
 import { Suppliers } from "./Suppliers";
-import { SupplierTool, type KeyPair, type Scenario } from "./SupplierTool";
+import { SupplierTool, type KeyPair } from "./SupplierTool";
 import { Brand, ThemeButton, useTheme } from "./theme";
 
 const VIEWS = [
@@ -34,10 +35,8 @@ function Shell({ onViewLive, onViewDemo, onStory }: Switch) {
   const [key, setKey] = useState<{ pair?: KeyPair; saved: boolean }>({
     saved: true,
   });
-  const [autorun, setAutorun] = useState<Scenario>();
-  const go = (next: View, run?: Scenario) => {
+  const go = (next: View) => {
     clearNotice();
-    setAutorun(run);
     setView(next);
   };
 
@@ -111,7 +110,9 @@ function Shell({ onViewLive, onViewDemo, onStory }: Switch) {
               go(id);
             }}
           >
-            {label}
+            {id === "invoice" && backend.mode === "demo"
+              ? "Try the agent"
+              : label}
           </button>
         ))}
       </nav>
@@ -135,10 +136,6 @@ function Shell({ onViewLive, onViewDemo, onStory }: Switch) {
         {shown === "activity" ? <Activity /> : null}
         {shown === "invoice" ? (
           <SupplierTool
-            autorun={autorun}
-            onAutorun={() => {
-              setAutorun(undefined);
-            }}
             keys={{
               pair: key.pair,
               saved: key.saved,
@@ -164,16 +161,18 @@ export function App({
   attemptsUrl?: string | undefined;
 } & Switch) {
   return (
-    <SessionProvider
-      key={backend.readOnly ? "readonly" : backend.mode}
-      backend={backend}
-      attemptsUrl={attemptsUrl}
-    >
-      <Shell
-        onViewLive={onViewLive}
-        onViewDemo={onViewDemo}
-        onStory={onStory}
-      />
-    </SessionProvider>
+    <MeshProvider>
+      <SessionProvider
+        key={backend.readOnly ? "readonly" : backend.mode}
+        backend={backend}
+        attemptsUrl={attemptsUrl}
+      >
+        <Shell
+          onViewLive={onViewLive}
+          onViewDemo={onViewDemo}
+          onStory={onStory}
+        />
+      </SessionProvider>
+    </MeshProvider>
   );
 }

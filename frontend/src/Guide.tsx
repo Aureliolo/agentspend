@@ -5,11 +5,6 @@ export function Guide({ go }: { go: (to: "invoice") => void }) {
   const first = useSession().state?.suppliers[0];
   return (
     <section className="card guide" aria-label="How to try AgentSpend">
-      <p className="lead">
-        AgentSpend is a spending account for an AI agent. The agent can pay only
-        invoices that approved suppliers signed, within the limits, and never
-        while the account is frozen.
-      </p>
       <ol>
         <li>
           <button
@@ -33,7 +28,7 @@ export function Guide({ go }: { go: (to: "invoice") => void }) {
           >
             Pay it as the agent
           </button>
-          , in the agent card below the signed invoice.
+          , with the buttons on that tab.
         </li>
         <li>
           <a className="link" href="#account-status">

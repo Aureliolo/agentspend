@@ -10,16 +10,13 @@ import {
   parseAda,
   shortHex,
 } from "./lib/format";
+import { FeedList } from "./Activity";
 import { useSession } from "./session";
 import { Card, Field } from "./ui";
 
-export function Overview({
-  guide,
-  onWatch,
-}: {
-  guide?: ReactNode;
-  onWatch?: (() => void) | undefined;
-}) {
+const ABOVE_ZERO = "Enter an amount above zero.";
+
+export function Overview({ guide }: { guide?: ReactNode }) {
   const {
     state,
     ref,
@@ -32,7 +29,6 @@ export function Overview({
     forget,
     backend,
     adopt,
-    attempts,
   } = useSession();
   const demo = backend.mode === "demo";
   const readOnly = backend.readOnly === true;
@@ -66,10 +62,10 @@ export function Overview({
       ? undefined
       : lovelace === undefined
         ? amount.trim().startsWith("-")
-          ? "Enter an amount above 0."
+          ? ABOVE_ZERO
           : ADA_ERROR
         : lovelace === 0n
-          ? "Enter an amount above zero"
+          ? ABOVE_ZERO
           : undefined;
   const fund = (e: SubmitEvent) => {
     e.preventDefault();
@@ -88,18 +84,6 @@ export function Overview({
         <h1 className="headline">
           Your agent pays approved suppliers. Within limits. You can freeze it.
         </h1>
-        <p className="lead">
-          A spending account for an AI agent. It can pay only invoices that
-          approved suppliers signed, and the rules sit in the contract, not in
-          the agent.
-        </p>
-        {onWatch ? (
-          <div className="row">
-            <button type="button" className="btn primary big" onClick={onWatch}>
-              Watch the agent get refused
-            </button>
-          </div>
-        ) : null}
       </section>
       <section
         className={state.frozen ? "banner frozen" : "banner live"}
@@ -129,6 +113,7 @@ export function Overview({
                   state.frozen
                     ? account.unfreeze(wallet)
                     : account.freeze(wallet),
+                state.frozen ? "Account unfrozen" : "Account frozen",
               );
             }}
           >
@@ -136,6 +121,10 @@ export function Overview({
           </button>
         )}
       </section>
+
+      <Card title="Recent activity">
+        <FeedList limit={5} />
+      </Card>
 
       <div className="grid cards">
         <Card title="Balance">
@@ -145,21 +134,24 @@ export function Overview({
             <ul className="plain">
               {state.balance.map((b) => (
                 <li key={b.unit} className="big-number">
-                  {formatAmount(b.unit, b.quantity)}
+                  {formatAmount(b.unit, b.quantity, 2)}
                 </li>
               ))}
             </ul>
           )}
           <p className="muted">
             Available to the agent this period:{" "}
-            {formatAda(cap.maxLovelace > spent ? cap.maxLovelace - spent : 0n)}{" "}
+            {formatAda(
+              cap.maxLovelace > spent ? cap.maxLovelace - spent : 0n,
+              2,
+            )}{" "}
             ADA
           </p>
         </Card>
         <Card title="Spent this period">
           <p className="big-number">
-            {formatAda(spent)}{" "}
-            <span className="muted">of {formatAda(cap.maxLovelace)} ADA</span>
+            {formatAda(spent, 2)}{" "}
+            <span className="of">of {formatAda(cap.maxLovelace, 2)} ADA</span>
           </p>
           <div
             className="meter"
@@ -188,6 +180,24 @@ export function Overview({
               )}
             </dd>
           </dl>
+          {state.suppliers.length > 0 ? (
+            <ul className="plain rules-list">
+              {state.suppliers.map((t) => {
+                const unit = invoiceUnit(t);
+                return (
+                  <li key={t.supplier}>
+                    <strong>
+                      {supplierLabel(state.suppliers, t.supplier)}
+                    </strong>{" "}
+                    <span className="muted">
+                      up to {formatAmount(unit, t.maxPerInvoice)} per invoice,
+                      owner signs above {formatAmount(unit, t.cosignAbove)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
         </Card>
       </div>
       {guide}
@@ -222,9 +232,6 @@ export function Overview({
               );
             })}
           </ul>
-          <p className="muted">
-            Refused attempts so far: {attempts.length.toString()}
-          </p>
         </Card>
       ) : null}
 
@@ -322,7 +329,7 @@ export function Overview({
       <p className="row">
         {readOnly ? null : (
           <a
-            className="btn quiet"
+            className="btn"
             href={fileHref}
             download={`${demo ? "demo" : ref.network}-${ref.walletTokenName.slice(0, 8)}.json`}
           >
@@ -330,7 +337,7 @@ export function Overview({
           </a>
         )}
         {readOnly ? null : (
-          <button type="button" className="btn quiet" onClick={forget}>
+          <button type="button" className="btn" onClick={forget}>
             Switch account
           </button>
         )}
