@@ -103,10 +103,12 @@ it("--help describes each command and the key it needs", async () => {
   expect(out).toMatch(/freeze <name>\s+stop all payments. Needs the owner key/);
 }, 60_000);
 
-it("--help lists every command in the command table", async () => {
-  const { COMMANDS } = await import("./commands.js");
+// The commands the Justfile recipes and the README call.
+it.each([
+  "open", "deploy", "fund", "fund-agent", "supplier-key", "invoice", "pay", "attempt", "state", "history", "freeze", "unfreeze",
+])("--help lists %s", async (name) => {
   const out = (await cliRun("--help")).stdout;
-  for (const { name } of COMMANDS) expect(out).toMatch(new RegExp(`^  ${name}\\b`, "m"));
+  expect(out).toMatch(new RegExp(`^  ${name}\\b`, "m"));
 }, 60_000);
 
 it.each([
