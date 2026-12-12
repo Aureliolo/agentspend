@@ -26,7 +26,7 @@ const recorded = JSON.parse(readFileSync(file, "utf-8")) as {
 
 describe("the recorded preprod attempts the snapshot carries", () => {
   it("each name a known rule, a transaction hash and a readable time", () => {
-    expect(recorded.attempts.length).toBeGreaterThanOrEqual(5);
+    expect(recorded.attempts.length).toBeGreaterThanOrEqual(6);
     for (const a of recorded.attempts) {
       expect(a.hash).toMatch(/^[0-9a-f]{64}$/);
       expect(Number.isNaN(Date.parse(a.time))).toBe(false);
@@ -42,6 +42,7 @@ describe("the recorded preprod attempts the snapshot carries", () => {
     expect(new Set(hashes).size).toBe(hashes.length);
     const rules = recorded.attempts.flatMap((a) => a.reasons);
     expect(rules).toContain("wrong-account");
+    expect(rules).toContain("unknown-supplier");
     expect(rules.filter((r) => r === "bad-signature")).toHaveLength(2);
   });
 });
