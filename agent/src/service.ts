@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { REASON_TEXT, ValidatorRefusal, type AgentSpend } from "agentspend-off-chain";
 
 import { loadInbox } from "./inbox.js";
@@ -35,6 +37,9 @@ export function createService(deps: ServiceDeps) {
   const redact = (text: string): string =>
     (deps.secrets ?? []).filter((s) => s !== "").reduce((t, s) => t.split(s).join("[redacted]"), text);
 
+  const pins = new Map<string, string>();
+  const digest = (signed: WireSigned): string => createHash("sha256").update(JSON.stringify(signed)).digest("hex");
+
   async function check(invoices: WireSigned[]) {
     const result = await deps.account.check(invoices.map(fromWire), now());
     return {
@@ -69,14 +74,21 @@ export function createService(deps: ServiceDeps) {
       };
     },
 
-    /** Inbox ids stand for the invoice in the inbox, so a model need not echo the hex. */
-    async resolve(args: InvoiceArg[]): Promise<WireSigned[]> {
+    /**
+     * Inbox ids stand for the invoice in the inbox, so a model need not echo the hex.
+     * A check pins what it read, and a later pay of the same id is refused if the file has changed since.
+     */
+    async resolve(args: InvoiceArg[], mode: "check" | "pay" = "check"): Promise<WireSigned[]> {
       if (!args.some((a) => typeof a === "string")) return args as WireSigned[];
       const { items } = await loadInbox(deps.inbox);
       return args.map((a) => {
         if (typeof a !== "string") return a;
         const item = items.find((i) => i.id === a);
         if (!item) throw new Error(`no invoice with id "${a}" in the inbox, use an id from read_inbox`);
+        const hash = digest(item.signed);
+        if (mode === "check") pins.set(a, hash);
+        else if (pins.has(a) && pins.get(a) !== hash)
+          throw new Error(`invoice "${a}" changed in the inbox after it was checked, check it again before paying`);
         return item.signed;
       });
     },
