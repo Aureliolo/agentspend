@@ -35,8 +35,10 @@ export interface PublicOptions {
   protectMs?: number;
   /** Most live sessions one client may hold. Its oldest goes first, whatever its protection. */
   maxPerClient?: number;
-  /** Key clients on the last X-Forwarded-For entry, the one a single trusted proxy appends. With no such proxy a client chooses it. */
-  trustProxy?: boolean;
+  /** Proxy hops that each append the peer to X-Forwarded-For: the client is that many entries from the end. 0 uses the socket address. Entries further left are client-chosen. */
+  trustProxy?: number;
+  /** Header the edge proxy sets to the client address, such as cf-connecting-ip. When present it wins. Safe only if the origin cannot be reached around that proxy. */
+  clientHeader?: string;
   now?: () => number;
 }
 
@@ -114,8 +116,8 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   const now = o.now ?? Date.now;
   const maxSessions = o.maxSessions ?? 20;
   const idleMs = o.idleMs ?? 15 * 60_000;
-  const minOpenGapMs = o.minOpenGapMs ?? 3000;
-  const clientGapMs = o.clientGapMs ?? 10_000;
+  const minOpenGapMs = o.minOpenGapMs ?? 1000;
+  const clientGapMs = o.clientGapMs ?? 3000;
   const protectMs = o.protectMs ?? 2 * 60_000;
   const maxPerClient = o.maxPerClient ?? 3;
   const sessions = new Map<string, Live>();
@@ -123,9 +125,14 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   const openingBy = new Map<string, number>();
   const lastOpenBy = new Map<string, number>();
   const clientOf = (req: IncomingMessage): string => {
-    const forwarded = req.headers["x-forwarded-for"];
-    const last = o.trustProxy === true ? (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").map((e) => e.trim()).filter((e) => e !== "").at(-1) : undefined;
-    return last ?? req.socket.remoteAddress ?? "unknown";
+    const entries = (name: string): string[] => {
+      const v = req.headers[name];
+      return (Array.isArray(v) ? v.join(",") : (v ?? "")).split(",").map((e) => e.trim()).filter((e) => e !== "");
+    };
+    const hops = o.trustProxy ?? 0;
+    const viaHeader = o.clientHeader ? entries(o.clientHeader.toLowerCase()).at(-1) : undefined;
+    const viaHops = hops > 0 ? entries("x-forwarded-for").at(-hops) : undefined;
+    return viaHeader ?? viaHops ?? req.socket.remoteAddress ?? "unknown";
   };
   let lastOpen = -Infinity;
   const staticRoot = o.staticDir ? resolve(o.staticDir) : undefined;

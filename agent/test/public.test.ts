@@ -248,7 +248,7 @@ it("holds one client to three sessions and drops its oldest", async () => {
 });
 
 it("keeps clients apart by the forwarded address only when the proxy is trusted", async () => {
-  const trusted = await start({ maxPerClient: 1, trustProxy: true });
+  const trusted = await start({ maxPerClient: 1, trustProxy: 1 });
   expect((await sessionOf(trusted.port, { "x-forwarded-for": "1.1.1.1, 10.0.0.1" })).status).toBe(200);
   expect((await sessionOf(trusted.port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
   expect(trusted.http.live()).toBe(2);
@@ -261,9 +261,48 @@ it("keeps clients apart by the forwarded address only when the proxy is trusted"
   expect(open.http.live()).toBe(1);
 });
 
+it("takes the client from the Nth entry from the end of X-Forwarded-For", async () => {
+  const two = await start({ maxPerClient: 1, trustProxy: 2 });
+  await sessionOf(two.port, { "x-forwarded-for": "1.1.1.1, 10.0.0.1, 172.16.0.1" });
+  await sessionOf(two.port, { "x-forwarded-for": "2.2.2.2, 10.0.0.1, 172.16.0.1" });
+  await sessionOf(two.port, { "x-forwarded-for": "3.3.3.3, 172.16.0.1" });
+  expect(two.http.live()).toBe(2);
+  const off = await start({ maxPerClient: 1, trustProxy: 0 });
+  await sessionOf(off.port, { "x-forwarded-for": "1.1.1.1" });
+  await sessionOf(off.port, { "x-forwarded-for": "2.2.2.2" });
+  expect(off.http.live()).toBe(1);
+});
+
+it("prefers the client header when it is set and present", async () => {
+  const { port, http } = await start({ maxPerClient: 1, trustProxy: 1, clientHeader: "CF-Connecting-IP" });
+  const edge = { "x-forwarded-for": "10.0.0.9" };
+  await sessionOf(port, { ...edge, "cf-connecting-ip": "1.1.1.1" });
+  await sessionOf(port, { ...edge, "cf-connecting-ip": "2.2.2.2" });
+  expect(http.live()).toBe(2);
+  await sessionOf(port, edge);
+  expect(http.live()).toBe(3);
+  await sessionOf(port, { ...edge, "cf-connecting-ip": "1.1.1.1" });
+  expect(http.live()).toBe(3);
+});
+
+it("spaces new sessions by default at 1 s server-wide and 3 s per client", async () => {
+  let t = 0;
+  const { port } = await start({ minOpenGapMs: undefined, clientGapMs: undefined, trustProxy: 1, now: () => t });
+  const a = { "x-forwarded-for": "1.1.1.1" };
+  expect((await sessionOf(port, a)).status).toBe(200);
+  t = 999;
+  expect((await sessionOf(port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(429);
+  t = 1000;
+  expect((await sessionOf(port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
+  t = 2999;
+  expect((await sessionOf(port, a)).status).toBe(429);
+  t = 3000;
+  expect((await sessionOf(port, a)).status).toBe(200);
+});
+
 it("does not let a client that only pings lock a new client out", async () => {
   let t = 0;
-  const { port, http } = await start({ maxSessions: 2, protectMs: 60_000, maxPerClient: 2, trustProxy: true, now: () => t });
+  const { port, http } = await start({ maxSessions: 2, protectMs: 60_000, maxPerClient: 2, trustProxy: 1, now: () => t });
   const squat = [];
   squat.push((await sessionOf(port, { "x-forwarded-for": "6.6.6.6" })).id ?? "");
   squat.push((await sessionOf(port, { "x-forwarded-for": "6.6.6.6" })).id ?? "");
@@ -278,7 +317,7 @@ it("does not let a client that only pings lock a new client out", async () => {
 
 it("still protects a session whose tool call is recent", async () => {
   let t = 0;
-  const { port } = await start({ maxSessions: 1, protectMs: 60_000, trustProxy: true, now: () => t });
+  const { port } = await start({ maxSessions: 1, protectMs: 60_000, trustProxy: 1, now: () => t });
   const id = (await sessionOf(port, { "x-forwarded-for": "6.6.6.6" })).id ?? "";
   t = 50_000;
   await send(port, id, "tools/call", { name: "account_state", arguments: {} });
@@ -288,7 +327,7 @@ it("still protects a session whose tool call is recent", async () => {
 
 it("spaces one client's new sessions by the client gap", async () => {
   let t = 0;
-  const { port } = await start({ clientGapMs: 10_000, trustProxy: true, now: () => t });
+  const { port } = await start({ clientGapMs: 10_000, trustProxy: 1, now: () => t });
   const a = { "x-forwarded-for": "1.1.1.1" };
   expect((await sessionOf(port, a)).status).toBe(200);
   t = 9_999;
