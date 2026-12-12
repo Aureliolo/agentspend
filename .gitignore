@@ -24,6 +24,9 @@ off-chain/.env
 *.swp
 *.swo
 
+# Model run transcripts
+*.jsonl
+
 # OS
 .DS_Store
 Thumbs.db
