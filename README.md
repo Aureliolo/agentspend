@@ -179,7 +179,7 @@ just -f off-chain/Justfile history agentspend-live
 | Settings for the wallet's members | token `73657474696e6773` under policy `306c5df33eb7bdb5fdc90d94a4e0fe11e51eb38bfd499bf55ad6ee6a`, at `addr_test1wqcxch0n86mmmd0aeyxeff8qlcg7284n3075nxl4tttwu6s3ws0gx`. Every payment reads it as a reference input |
 | Settings (freeze flag) | token `73657474696e6773` under policy `4000d6a6a93f4556709b3550f9d614deeec1ac9a8d92304dd586f55b`, at `addr_test1wpqqp44x4yl524nsnv64p7wkzn0wasdvn2xeyvzd6kr02kcwatpz5` |
 | Reference scripts | mandate, period limit and fee cap in `d7e7a44d…29da` outputs 0 to 2. Wallet and asset allow in `c2c0034f…81ab` outputs 0 and 1. All sit at `addr_test1wpv55ve0jge5nmvk3r7l7htuuz98sf39dptrczgy888s92qk22tae`, which nobody can spend |
-| Terms | two suppliers. The first: up to 50 ADA per invoice, owner co-signature above 30 ADA, 100 ADA per period. The second was registered after the demo payments, so the freeze attack below could be signed by a supplier key that still exists: up to 20 ADA per invoice, owner co-signature above 15 ADA, 40 ADA per period. Both share the 100 ADA account period |
+| Terms | two suppliers. The first: up to 50 ADA per invoice, owner co-signature above 30 ADA, 100 ADA per period. The second was added for the freeze attack, after the demo payments. The first supplier's key was not kept, so only a new supplier could sign an invoice for that attack. Its caps are up to 20 ADA per invoice, owner co-signature above 15 ADA, 40 ADA per period. Both share the 100 ADA account period. Registering it reset the account's period spending record to 0 ADA, and it cannot be put back. The first supplier's own record still shows its 55 ADA |
 
 Demo transactions, in chain order:
 
@@ -201,8 +201,10 @@ Demo transactions, in chain order:
 | Owner applies the unfreeze, so the account is not frozen | [`7c7a1b5326`](https://preprod.cardanoscan.io/transaction/7c7a1b5326d887a545228391f7ec105c598ee2bd02936e7786e0198ab1e1bdc8) |
 | Agent pays a 5 ADA invoice (nonce 3) after the unfreeze | [`681f433267`](https://preprod.cardanoscan.io/transaction/681f433267902f401bbb52bc034a4053e295d72d61ba600eb5fda7e84fb319dd) |
 | Owner registers a second supplier (20 ADA per invoice) | [`d19b615b6a`](https://preprod.cardanoscan.io/transaction/d19b615b6a0b3a82b9ed5f55032770bed7f630503710d2ea0413fa4258023c10) |
-| Owner applies a freeze, for the freeze attack below | [`8d89b3cb17`](https://preprod.cardanoscan.io/transaction/8d89b3cb177614e4919fa018f9e92fa0cad2aabaff4c21b01aef8bb4e56657fa) |
-| Owner applies the unfreeze that follows it, so the account ends not frozen | [`42346c3a85`](https://preprod.cardanoscan.io/transaction/42346c3a856df54bdff01c42e72b077883584fc0500cc1db6ff0be803d5fde9e) |
+| Owner proposes a freeze, for the freeze attack below (first of two owner transactions) | [`279ca61b47`](https://preprod.cardanoscan.io/transaction/279ca61b474bce77db6de4322d088e191ac46562845b2559e9cd1fcf6b883471) |
+| Owner applies the freeze, so the account is frozen | [`8d89b3cb17`](https://preprod.cardanoscan.io/transaction/8d89b3cb177614e4919fa018f9e92fa0cad2aabaff4c21b01aef8bb4e56657fa) |
+| Owner proposes the unfreeze that follows it (first of two owner transactions) | [`bf352efd9c`](https://preprod.cardanoscan.io/transaction/bf352efd9cafbaa93d398e5fbd7f0a90d3d05f82c330724eed4d8dd8bc5bdcb6) |
+| Owner applies the unfreeze, so the account ends not frozen | [`42346c3a85`](https://preprod.cardanoscan.io/transaction/42346c3a856df54bdff01c42e72b077883584fc0500cc1db6ff0be803d5fde9e) |
 
 #### Refused on preprod
 
@@ -218,7 +220,7 @@ Each attack below was sent to the preprod node with the script-validity flag fal
 | 5 ADA invoice (nonce 4) signed by a key that is not a registered supplier | [`c2a1e4afe6`](https://preprod.cardanoscan.io/transaction/c2a1e4afe6fc7a09fdb29ca8fda29aad743af07de0509f4e205ce8cc6cc03367) | unknown-supplier |
 | 5 ADA invoice (nonce 1) from the second supplier, within its caps, sent while the account was frozen | [`d76d68a77a`](https://preprod.cardanoscan.io/transaction/d76d68a77a235101957e460e7426972771c756f07d5f1c0485ea3e6f9a6bd067) | frozen |
 
-For each, Koios `tx_info` (asked with `_inputs` true) lists one input and one output. The input is the agent UTxO spent as collateral. The output is the collateral return. The fee field equals the collateral taken. The account UTxO is not involved. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace after all seven. Its UTxO changed once, when the owner registered the second supplier. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. The last two invoices are valid for a day and use the next unused nonce, so each breaks only its own rule: the local check of each names that one reason and no other. The dashboard's read-only view lists all seven under Agent activity, with these links, from the same attempts file.
+For each, Koios `tx_info` (asked with `_inputs` true) lists one input and one output. The input is the agent UTxO spent as collateral. The output is the collateral return. The fee field equals the collateral taken. The account UTxO is not involved. The wallet `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` still holds 147073110 lovelace after all seven. Its UTxO changed once, when the owner registered the second supplier. The node prints no reason for a failed script, so the rule column is the off-chain package's diagnosis of the same invoice, not node output. The swapped-payee and wrong-account invoices are valid for a day and use the next unused nonce, and the unknown-supplier and frozen invoices are otherwise valid, so each attack breaks only its own rule: the local check of each names that one reason and no other. The dashboard's read-only view lists all seven under Agent activity, with these links, from the same attempts file.
 
 #### Refused before submission
 
@@ -254,7 +256,7 @@ The script that failed is `invoice_mandate`. The node prints no reason, so the r
 
 #### State on chain
 
-The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 147073110 lovelace (147.07311 ADA), as `state agentspend-live` reads it from the chain. Its datum records 55 ADA spent in the 24-hour period that began on 11 December 2026 (UTC) and 3 as the supplier's last nonce. The account is not frozen: it was frozen and unfrozen once, in the runs above. Six transactions touch the wallet: its mint, its funding, the three payments and the second supplier's registration.
+The wallet at `addr_test1wzj62uvw9ghtj0azkrf5fpykmj8ednscllzkj9r2lctyjtqtm6k3p` holds 147073110 lovelace (147.07311 ADA), as `state agentspend-live` reads it from the chain. Its datum has two suppliers. The first supplier's last nonce is 3 and its own record still shows 55 ADA spent in the period that began on 11 December 2026 (UTC). The second supplier's last nonce is 0. The account's own period record reads 0 ADA spent for the period that began on 12 December 2026 (UTC), because registering the second supplier reset it. The account is not frozen: it was frozen and unfrozen twice, in the runs above. Six transactions touch the wallet: its mint, its funding, the three payments and the second supplier's registration.
 
 To check the chain directly, ask the public Koios API for the wallet address and for the first payment transaction:
 
