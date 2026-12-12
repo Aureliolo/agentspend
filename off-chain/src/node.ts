@@ -77,6 +77,25 @@ const demeterUrl = (network: Network, apiKey: string) =>
  * limit included, which reads as an empty account. This one throws instead.
  */
 export class StrictKoiosProvider extends KoiosProvider {
+  // JSON.parse rounds an integer above 2^53, which changes a redeemer's amount. These stay exact as bigint.
+  private readonly exactIntegers = (() => {
+    const axios = (this as unknown as { _axiosInstance: { defaults: { transformResponse: (raw: unknown) => unknown } } })._axiosInstance;
+    const exact = (raw: unknown): unknown => {
+      if (typeof raw !== "string") return raw;
+      try {
+        return JSON.parse(raw, (_key, value: unknown, context?: { source?: string }) =>
+          typeof value === "number" && !Number.isSafeInteger(value) && context?.source !== undefined && /^-?\d+$/.test(context.source)
+            ? BigInt(context.source)
+            : value,
+        );
+      } catch {
+        return raw;
+      }
+    };
+    axios.defaults.transformResponse = exact;
+    return exact;
+  })();
+
   override async fetchAddressUTxOs(address: string, asset?: string): Promise<UTxO[]> {
     const data = (await this.post("address_info", { _addresses: [address] })) as { utxo_set: unknown[] }[];
     // toUTxO is private in Mesh's typings, so it is reached through a cast.

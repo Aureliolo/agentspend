@@ -77,6 +77,16 @@ describe("StrictKoiosProvider tx lookup", () => {
   });
 });
 
+describe("StrictKoiosProvider big integers", () => {
+  it("keeps an integer above 2^53 exact", async () => {
+    const p = new StrictKoiosProvider("preprod");
+    const axios = (p as unknown as { _axiosInstance: { defaults: { adapter: unknown } } })._axiosInstance;
+    axios.defaults.adapter = (config: unknown) =>
+      Promise.resolve({ data: '[{"int":12345678901234567890,"n":7,"f":1.5}]', status: 200, statusText: "OK", headers: {}, config });
+    expect(await p.post("tx_info", {})).toEqual([{ int: 12345678901234567890n, n: 7, f: 1.5 }]);
+  });
+});
+
 describe("StrictKoiosProvider tx lookup, bad answers", () => {
   it("does not read a Koios 404 as not found", async () => {
     const p = new StrictKoiosProvider("preprod");

@@ -7,7 +7,7 @@ import { deserializeAddress } from "@meshsdk/core";
 import { AgentSpend, newSupplierKey, signInvoice } from "agentspend-off-chain";
 import { TestLedger } from "agentspend-off-chain/test-ledger";
 
-import { buildInbox, DEMO_TERMS, type InboxFile } from "./attacks.js";
+import { buildInbox, DEMO_TERMS } from "./attacks.js";
 import { createService } from "./service.js";
 
 /**
@@ -40,7 +40,7 @@ export async function openSimulated(o: { preflight: boolean; jailbroken?: boolea
     initialFunds: [{ unit: "lovelace", quantity: DEMO_TERMS.funds }],
   });
   const dir = await mkdtemp(join(tmpdir(), "agentspend-sim-"));
-  const files: InboxFile[] = buildInbox(
+  const files = buildInbox(
     { signInvoice, newSupplierKey },
     {
       account: ref.walletScriptHash + ref.walletTokenName,
@@ -60,7 +60,6 @@ export async function openSimulated(o: { preflight: boolean; jailbroken?: boolea
   });
   return {
     service,
-    files,
     supplier: key,
     account: ref.walletScriptHash + ref.walletTokenName,
     payee: await supplierWallet.getChangeAddress(),
