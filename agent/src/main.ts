@@ -211,6 +211,7 @@ async function servePublic(args: string[]): Promise<void> {
     allowedHost,
     token,
     staticDir: existsSync(join(staticDir, "index.html")) ? staticDir : undefined,
+    trustProxy: opt("TRUST_PROXY") === "1",
     open: () => openSimulated({ preflight: args.includes("--preflight") }),
   });
   log(SIM_BASE + `Public mode: one account per session, host ${allowedHost}, MCP on ${http.url}`);

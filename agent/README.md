@@ -77,7 +77,7 @@ The same address serves the dashboard in demo mode at `/`. To run it yourself:
 AGENT_MCP_TOKEN=<token> AGENT_PUBLIC_HOST=<host> PORT=8080 node dist/main.js serve --sim --public
 ```
 
-`--public` is refused without `--sim`. It binds 0.0.0.0 on `PORT` (default 3939). `/mcp` answers only the Host header in `AGENT_PUBLIC_HOST`, as the HTTPS proxy sends it, and needs the token. The server refuses to start without one. `/healthz` answers 200 for any Host, and the dashboard and `/connect` are public. `AGENT_STATIC_DIR` moves the dashboard folder, which defaults to `frontend/dist`. The repo's `Dockerfile` builds all of this from the repo root.
+`--public` is refused without `--sim`. It binds 0.0.0.0 on `PORT` (default 3939). `/mcp` answers only the Host header in `AGENT_PUBLIC_HOST`, as the HTTPS proxy sends it, and needs the token. The server refuses to start without one. `/healthz` answers 200 for any Host, and the dashboard and `/connect` are public. `AGENT_STATIC_DIR` moves the dashboard folder, which defaults to `frontend/dist`. One client holds at most 3 live sessions, and a new one replaces its oldest. The client is the socket address, or with `TRUST_PROXY=1` the first `X-Forwarded-For` entry. Set that only behind a proxy that writes the header, since otherwise a client chooses it and gets as many sessions as it likes. The repo's `Dockerfile` builds all of this from the repo root.
 
 ## Plug it into a client
 

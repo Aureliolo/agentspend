@@ -29,16 +29,27 @@ export interface PublicOptions {
   idleMs?: number;
   /** Fewest ms between two new sessions, for the whole server. */
   minOpenGapMs?: number;
-  /** A session used within this many ms is never evicted to make room. */
+  /** A session with a tool call within this many ms is never evicted to make room. A ping or a list does not count. */
   protectMs?: number;
+  /** Most live sessions one client may hold. Its oldest goes first, whatever its protection. */
+  maxPerClient?: number;
+  /** Key clients on the first X-Forwarded-For entry. Only behind a proxy that sets it, since otherwise a client chooses it. */
+  trustProxy?: boolean;
   now?: () => number;
 }
 
 interface Live {
   transport: StreamableHTTPServerTransport;
   sim: SimSession;
+  client: string;
+  /** Any request, for the idle sweep. */
   lastSeen: number;
+  /** The last tool call, for eviction protection. */
+  lastUsed: number;
 }
+
+const callsTool = (body: unknown): boolean =>
+  (Array.isArray(body) ? body : [body]).some((m) => typeof m === "object" && m !== null && (m as { method?: unknown }).method === "tools/call");
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -103,8 +114,15 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   const idleMs = o.idleMs ?? 15 * 60_000;
   const minOpenGapMs = o.minOpenGapMs ?? 1000;
   const protectMs = o.protectMs ?? 2 * 60_000;
+  const maxPerClient = o.maxPerClient ?? 3;
   const sessions = new Map<string, Live>();
   let opening = 0;
+  const openingBy = new Map<string, number>();
+  const clientOf = (req: IncomingMessage): string => {
+    const forwarded = req.headers["x-forwarded-for"];
+    const first = o.trustProxy === true ? (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim() : undefined;
+    return first ?? req.socket.remoteAddress ?? "unknown";
+  };
   let lastOpen = -Infinity;
   const staticRoot = o.staticDir ? resolve(o.staticDir) : undefined;
   let shellHtml: Promise<string> | undefined;
@@ -126,25 +144,35 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
     for (const [id, s] of [...sessions]) if (now() - s.lastSeen > idleMs) await drop(id);
   };
   // Synchronous from the check to the reservation, so parallel initialisations cannot pass the cap together.
-  const admit = (): void => {
+  const admit = (client: string): void => {
     const t = now();
     if (t - lastOpen < minOpenGapMs) throw new Refusal(429, Math.ceil(minOpenGapMs / 1000));
+    const own = (): [string, Live][] => [...sessions].filter(([, s]) => s.client === client).sort((x, y) => x[1].lastSeen - y[1].lastSeen);
+    while (own().length + (openingBy.get(client) ?? 0) >= maxPerClient) {
+      const mine = own()[0];
+      if (!mine) throw new Refusal(429, 1);
+      void drop(mine[0]);
+    }
     while (sessions.size + opening >= maxSessions) {
-      const victim = [...sessions].filter(([, s]) => t - s.lastSeen >= protectMs).sort((x, y) => x[1].lastSeen - y[1].lastSeen)[0];
+      const victim = [...sessions].filter(([, s]) => t - s.lastUsed >= protectMs).sort((x, y) => x[1].lastUsed - y[1].lastUsed)[0];
       if (!victim) throw new Refusal(503, 30);
       void drop(victim[0]);
     }
     lastOpen = t;
     opening += 1;
+    openingBy.set(client, (openingBy.get(client) ?? 0) + 1);
   };
 
   /** The slot stays reserved until `done`, which runs once the session is registered or the request failed. */
-  async function open(): Promise<{ transport: StreamableHTTPServerTransport; done(): void }> {
-    admit();
+  async function open(client: string): Promise<{ transport: StreamableHTTPServerTransport; done(): void }> {
+    admit(client);
     let sim: SimSession | undefined;
     let released = false;
     const release = (): void => {
-      if (!released) opening -= 1;
+      if (!released) {
+        opening -= 1;
+        openingBy.set(client, (openingBy.get(client) ?? 1) - 1);
+      }
       released = true;
     };
     try {
@@ -154,7 +182,7 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
       const transport = new StreamableHTTPServerTransport({
         enableJsonResponse: true,
         sessionIdGenerator: randomUUID,
-        onsessioninitialized: (id) => void sessions.set(id, { transport, sim: opened, lastSeen: now() }),
+        onsessioninitialized: (id) => void sessions.set(id, { transport, sim: opened, client, lastSeen: now(), lastUsed: now() }),
       });
       transport.onclose = () => {
         const id = transport.sessionId;
@@ -202,7 +230,10 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
           const live = sessions.get(id);
           if (!live) return void res.writeHead(404).end();
           live.lastSeen = now();
-          await live.transport.handleRequest(req, res, req.method === "POST" ? await readBody(req) : undefined); return;
+          const body = req.method === "POST" ? await readBody(req) : undefined;
+          if (callsTool(body)) live.lastUsed = now();
+          await live.transport.handleRequest(req, res, body);
+          return;
         }
         if (req.method !== "POST") return void res.writeHead(405, { allow: "POST" }).end();
         const body = await readBody(req);
@@ -211,7 +242,7 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
         const accept = req.headers.accept ?? "";
         if (!accept.includes("application/json") || !accept.includes("text/event-stream")) return void res.writeHead(406).end();
         if (!(req.headers["content-type"] ?? "").includes("application/json")) return void res.writeHead(415).end();
-        const opened = await open();
+        const opened = await open(clientOf(req));
         try {
           await opened.transport.handleRequest(req, res, body);
         } finally {

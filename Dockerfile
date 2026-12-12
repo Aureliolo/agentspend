@@ -29,7 +29,7 @@ COPY --from=build /app/blueprint blueprint
 COPY --from=build /app/off-chain off-chain
 COPY --from=build /app/frontend/dist frontend/dist
 COPY --from=build /app/agent agent
-ENV PORT=8080 NODE_ENV=production NODE_OPTIONS=--max-old-space-size=384
+ENV PORT=8080 NODE_ENV=production NODE_OPTIONS=--max-old-space-size=256
 EXPOSE 8080
 USER node
 CMD ["node", "agent/dist/main.js", "serve", "--sim", "--public"]

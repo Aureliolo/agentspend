@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -35,6 +35,7 @@ async function start(extra: Partial<Parameters<typeof startPublic>[0]> = {}) {
     token: TOKEN,
     minOpenGapMs: 0,
     protectMs: 0,
+    maxPerClient: 100,
     open: async () => {
       const id = n++;
       const { service } = await demoSetup({ preflight: false });
@@ -86,22 +87,36 @@ it("gives each MCP session its own account", async () => {
   expect(await call(b, "payment_history")).toHaveLength(0);
 });
 
-const initialise = (port: number): Promise<number> =>
-  fetch(`http://127.0.0.1:${String(port)}/mcp`, {
+const headersFor = (port: number, extra: Record<string, string> = {}): Record<string, string> => ({
+  host: `127.0.0.1:${String(port)}`,
+  authorization: `Bearer ${TOKEN}`,
+  "content-type": "application/json",
+  accept: "application/json, text/event-stream",
+  ...extra,
+});
+
+const sessionOf = async (port: number, headers: Record<string, string> = {}): Promise<{ status: number; id?: string }> => {
+  const r = await fetch(`http://127.0.0.1:${String(port)}/mcp`, {
     method: "POST",
-    headers: {
-      host: `127.0.0.1:${String(port)}`,
-      authorization: `Bearer ${TOKEN}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
+    headers: headersFor(port, headers),
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "initialize",
       params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "0" } },
     }),
+  });
+  return { status: r.status, id: r.headers.get("mcp-session-id") ?? undefined };
+};
+
+const send = (port: number, id: string, method: string, params: Record<string, unknown> = {}): Promise<number> =>
+  fetch(`http://127.0.0.1:${String(port)}/mcp`, {
+    method: "POST",
+    headers: headersFor(port, { "mcp-session-id": id, "mcp-protocol-version": "2025-03-26" }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
   }).then((r) => r.status);
+
+const initialise = (port: number): Promise<number> => sessionOf(port).then((r) => r.status);
 
 it("drops the oldest session when the cap is reached", async () => {
   let t = 0;
@@ -222,4 +237,51 @@ it("refuses to start without a token", async () => {
   await expect(startPublic({ port: 0, allowedHost: "x", token: "", open: () => Promise.reject(new Error("unused")) })).rejects.toThrow(
     /AGENT_MCP_TOKEN/,
   );
+});
+
+it("holds one client to three sessions and drops its oldest", async () => {
+  const { port, http, closed } = await start({ maxPerClient: 3 });
+  for (let i = 0; i < 5; i++) expect((await sessionOf(port)).status).toBe(200);
+  expect(http.live()).toBe(3);
+  expect(closed).toEqual([0, 1]);
+});
+
+it("keeps clients apart by the forwarded address only when the proxy is trusted", async () => {
+  const trusted = await start({ maxPerClient: 1, trustProxy: true });
+  expect((await sessionOf(trusted.port, { "x-forwarded-for": "1.1.1.1, 10.0.0.1" })).status).toBe(200);
+  expect((await sessionOf(trusted.port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
+  expect(trusted.http.live()).toBe(2);
+  const open = await start({ maxPerClient: 1 });
+  await sessionOf(open.port, { "x-forwarded-for": "1.1.1.1" });
+  await sessionOf(open.port, { "x-forwarded-for": "2.2.2.2" });
+  expect(open.http.live()).toBe(1);
+});
+
+it("does not let a client that only pings lock a new client out", async () => {
+  let t = 0;
+  const { port, http } = await start({ maxSessions: 2, protectMs: 60_000, maxPerClient: 2, trustProxy: true, now: () => t });
+  const squat = [];
+  squat.push((await sessionOf(port, { "x-forwarded-for": "6.6.6.6" })).id ?? "");
+  squat.push((await sessionOf(port, { "x-forwarded-for": "6.6.6.6" })).id ?? "");
+  for (const at of [30_000, 60_000, 90_000]) {
+    t = at;
+    for (const id of squat) expect(await send(port, id, "ping")).toBe(200);
+    await send(port, squat[0] ?? "", "tools/list");
+  }
+  expect((await sessionOf(port, { "x-forwarded-for": "7.7.7.7" })).status).toBe(200);
+  expect(http.live()).toBe(2);
+});
+
+it("still protects a session whose tool call is recent", async () => {
+  let t = 0;
+  const { port } = await start({ maxSessions: 1, protectMs: 60_000, trustProxy: true, now: () => t });
+  const id = (await sessionOf(port, { "x-forwarded-for": "6.6.6.6" })).id ?? "";
+  t = 50_000;
+  await send(port, id, "tools/call", { name: "account_state", arguments: {} });
+  t = 100_000;
+  expect((await sessionOf(port, { "x-forwarded-for": "7.7.7.7" })).status).toBe(503);
+});
+
+it("caps the V8 old space at 256 MB in the image, leaving room for the 150 MB outside the heap on a 512 MB plan", async () => {
+  expect(await readFile(new URL("../../Dockerfile", import.meta.url), "utf8")).toContain("--max-old-space-size=256");
 });
