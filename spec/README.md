@@ -1,7 +1,7 @@
 # Protocol specification
 
-This folder holds the **specification** of agentspend: what the protocol
-does and why it is safe, written as plain text (Markdown) for people to read.
+This folder holds the specification of AgentSpend: what the protocol does and
+why it is safe, written as plain Markdown for people to read.
 Nothing in it is executed or built.
 
 Use it to design a change before writing validators, and to review changes
