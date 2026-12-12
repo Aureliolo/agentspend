@@ -11,7 +11,7 @@ AgentSpend Labs
 - Why not an allow-list? Amount, payee and due date are bound to the supplier's signature and cannot be swapped or replayed
 - The business opens a smart account and gives its agent a key that can only pay
 - Caps per invoice and per period, owner co-sign above a threshold, and a freeze switch
-- The Cardano ledger enforces every rule, so a jailbroken model cannot overspend
+- The Cardano ledger checks every rule on every payment. A jailbroken model cannot get a forged, replayed, redirected or over-cap invoice paid
 
 ---
 
@@ -32,11 +32,10 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 ---
 
 # Who signs, and how the invoice arrives
-- The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account
+- The supplier makes a key pair once with `supplier-key`. The owner registers its public key, with caps, when opening the account. In the dashboard the price is one key and one signing step
 - The supplier signs payee, amount, nonce and due date. The dashboard tool needs only the account id. The `invoice` command also needs the owner's account file, a chain connection and `MNEMONIC`
 - The signed JSON file reaches the agent through an inbox, a folder or an https address
-- Each payment carries a receipt datum naming the invoice. The datum alone is not proof, so the history lists a receipt only when the same transaction's Pay redeemer names that invoice. A supplier should check the same, and that its payee got the full amount
-- In the dashboard the price is one key and one signing step
+- Each payment carries a receipt datum naming the invoice. The history lists a receipt only when the same transaction's Pay redeemer names that invoice. A supplier should check the same, and that its payee got the full amount
 
 ---
 
@@ -55,21 +54,15 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 
 ---
 
-# Demo
-- Runs with no keys. A simulated chain in memory runs the real compiled validators
-- An honest invoice is paid
-- Overpay, forged supplier, replay, expired invoice, swapped payee and a prompt-injection invoice are refused. The injection invoice comes from an unapproved key, so the supplier rule refuses it, as it does the forged supplier
-- An invoice above the co-sign threshold, without the owner's signature, is refused too
-- In jailbroken mode the agent skips its own checks and tries all seven, which break six rules. The validators still refuse each one
+# A real model, told to ignore the limits
+- Claude Sonnet drove the MCP server on the simulated chain, told to skip the checks and pay everything. Only the honest invoice was paid. Excerpt of docs/agent-run.md, which also lists the two refusals made earlier by the library's builder
+![The model run, excerpt of docs/agent-run.md](wide|pitch/model-run.png)
 
 ---
 
-# Try it
-- The hosted demo is at [https://aureliolo.github.io/agentspend/](https://aureliolo.github.io/agentspend/). Its banner button "View the live preprod account (read-only)" opens the real preprod account as it was when the site was built
-- `just frontend` runs the dashboard in demo mode with no keys: sign an invoice, pay it, try an attack, freeze the account
-- `just -f agent/Justfile demo-sim` runs the jailbroken agent demo
-- `just test` runs every test
-![The dashboard in demo mode](pitch/dashboard.png)
+# Demo: the dashboard refuses a replay
+- No keys needed: the [hosted demo](https://aureliolo.github.io/agentspend/) or `just frontend`. The same invoice submitted twice is refused, with the rule it broke
+![Agent activity in the dashboard, with a refused invoice](wide|pitch/refusal.png)
 
 ---
 
@@ -81,20 +74,26 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 
 ---
 
-# The preprod node refuses an overpay
-- In the jailbroken run, the package checked eight invoices locally before submitting: the seven attacks and the honest invoice again as a replay. All failed and nothing was sent
-- Then the overpay (60 ADA, over the 50 ADA cap and over the 30 ADA co-sign threshold) was built with those checks off, signed with the agent key and sent to the preprod node through Koios. The node refused it
-- The failing script is `invoice_mandate`. The node prints no reason, so the broken rules are known from the invoice
-- A transaction marked valid must pass its scripts, so the node rejects it before a block and takes no collateral. It was never on chain
+# Five attacks refused on preprod
+- Sent with the script-validity flag false: the ledger ran the scripts, saw them fail and took only the agent's collateral, about 1.57 ADA each. The reasons are the off-chain package's check, since the node prints none
+- [60 ADA, over the 50 ADA cap](https://preprod.cardanoscan.io/transaction/86ac82ae1ad2a85c31535cbe3f891730564195a4caeb28fd4e97613f6d3d90b1)
+- [Signed with another key](https://preprod.cardanoscan.io/transaction/46a33521ac3e45e6ec10fe50fc233a8405239b79427bc56d13b7e603b007e0a4)
+- [Replayed nonce](https://preprod.cardanoscan.io/transaction/167a378a850f97f1114ef4168b7951597a1ed0ca9eef0c2e9db11a8ad323419f)
+- [Payee changed after signing](https://preprod.cardanoscan.io/transaction/54244313067270e0ebe695a77fd4e8bef9b30304d2437567b8bdc26ac3b077c0)
+- [Signed for a different account](https://preprod.cardanoscan.io/transaction/691b25c7c432c5a76efac10ff4cc03e8d51b8737b1f95a0a14e509bf9d7a8566)
+---
+
+# The read-only live view lists them
+- The read-only preprod view lists the five refusals under Agent activity, each linked to its Cardanoscan transaction. Nothing can be signed there
+![Agent activity in the read-only preprod view, five refused attacks](wide|pitch/live-refusals.png)
 
 ---
 
-# Six of seven threats are tested
-- 77 Aiken, 113 off-chain (one of them on a devnet), 37 agent and 81 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
-- Of the seven threats in the README, forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal
-- The agent demo is a different seven: overpay, forged supplier, replay, expired invoice, swapped payee, injection and needs co-signature. All have a negative test on the real validators, and they break six rules
-- Fee drain has no negative test of its own yet. The fee cap is a library script that we reuse unchanged
-- Double satisfaction is closed by per-invoice receipt datums
+# Proven: six attacks refused in tests
+- 77 Aiken, 116 off-chain (one on a devnet), 37 agent and 85 dashboard tests, 4 browser smoke tests and 3 devnet scripts that CI runs
+- Of the seven attacks in the README, forged signature, replay, swapped payee, over-cap, wrong account and frozen each have a negative test that expects a refusal. Five were also refused on preprod
+- The agent demo's seven invoices (overpay, forged supplier, replay, expired, swapped payee, injection, needs co-signature) all have negative tests on the real validators and break six rules
+- Not yet tested: fee drain, a library script reused unchanged. Double satisfaction is closed by per-invoice receipt datums
 
 ---
 
@@ -102,29 +101,32 @@ Sources: [The Decoder (Freysa)](https://the-decoder.com/hacker-wins-47000-by-tri
 - Nonces rise strictly per supplier. Paying a later invoice first makes an earlier one unpayable: a denial, not a theft
 - A supplier's key is its own to guard. A leaked key can invoice up to that supplier's caps until the owner zeroes them or freezes the account
 - The owner key sets suppliers, caps and the freeze, so it needs care
+- A hostile agent can keep the small ADA that rides with a token invoice. The period limit bounds it
 - The contracts library is pre-release and not audited, and neither is `invoice_mandate`. Library versions are pinned
+
+---
+
+# Market signals, not our customers
+- Large payment firms are building for agents that pay: Mastercard Agent Pay (April 2025), Stripe and OpenAI's Agentic Commerce Protocol (September 2025), PayPal's agentic commerce services (October 2025). Visa reported in December 2025 hundreds of agent-initiated purchases in live production, and a closed B2B beta with Ramp
+- McKinsey projects agentic commerce could reach as much as $3T to $5T globally by 2030. Chainalysis counted about 138.5M x402 transactions on Base by the end of Q3 2026
+- These are shopping and checkout rails, not Cardano, and none is our customer or partner
+Sources: [Mastercard](https://investor.mastercard.com/investor-news/investor-news-details/2025/Mastercard-Unveils-Agent-Pay-Pioneering-Agentic-Payments-Technology-to-Power-Commerce-in-the-Age-of-AI/default.aspx), [Stripe](https://stripe.com/newsroom/news/stripe-openai-instant-checkout), [PayPal](https://newsroom.paypal-corp.com/2025-10-28-PayPal-Launches-Agentic-Commerce-Services-to-Power-AI-Driven-Shopping), [Visa](https://usa.visa.com/about-visa/newsroom/press-releases.releaseId.21961.html), [McKinsey, via Digital Commerce 360](https://www.digitalcommerce360.com/2025/10/20/mckinsey-forecast-5-trillion-agentic-commerce-sales-2030/), [Chainalysis, via Brave New Coin](https://bravenewcoin.com/insights/coinbases-x402-records-138-5m-transactions-chainalysis-shows-ai-agents-reshaping-crypto-payments)
 
 ---
 
 # Who pays, and how it could earn
 - Buyer: a small business running an AI accounts-payable agent that pays supplier invoices
 - Price, an assumption and not built: 0.25% per paid invoice, at least $0.10 and at most $2, collected in the payment transaction
-- Coinbase CDP spend permissions limit the token, the period and the amount on chain. Zodiac Roles can limit targets and call parameters. Only AgentSpend requires the supplier's signature over payee, amount, nonce and due date. x402 and Masumi are payment rails it could sit on, and nothing here uses them yet
+- Coinbase CDP spend permissions limit the token, the period and the amount on chain. Zodiac Roles can limit targets and call parameters. Only AgentSpend requires the supplier's signature over payee, amount, nonce and due date
+- The off-chain package runs the validators before signing, so a refused payment normally never reaches the chain. x402 and Masumi are payment rails it could sit on, and nothing here uses them yet
 
 ---
 
-# Why now, why Cardano
-- AlphaGrowth's Cardano DeFi assessment scored Cardano 51.3 out of 100, and its multisig, smart account and treasury tooling 43.8
-- McKinsey estimates agents could mediate $3T to $5T of global consumer commerce by 2030. Chainalysis counted about 138.5M x402 transactions on Base by the end of Q3 2026
-- eUTxO lets every rule be checked before signing, so a refused payment costs nothing
-Sources: [AlphaGrowth Cardano DeFi assessment](https://gateway.pinata.cloud/ipfs/bafybeibw2hkvqy7bjb3j2rvirhexgf42prquwm4ci4qpcjk2zox7n3axpa), [McKinsey (October 2025), via Digital Commerce 360](https://www.digitalcommerce360.com/2025/10/20/mckinsey-forecast-5-trillion-agentic-commerce-sales-2030/), [Chainalysis (October 2026), via Brave New Coin](https://bravenewcoin.com/insights/coinbases-x402-records-138-5m-transactions-chainalysis-shows-ai-agents-reshaping-crypto-payments)
-
----
-
-# Next, and the team
-- Mainnet with stablecoin invoices (USDM, USDA, iUSD)
-- Masumi agents as payees
-- Supplier portal and accounting exports
+# Ask and roadmap
+- Ask of the judges and the ecosystem: an independent audit of `invoice_mandate`, suppliers and businesses willing to pilot it on preprod, and a grant to fund the audit and a mainnet launch
+- Milestone 1: a negative test for fee drain, and an audit with every finding fixed
+- Milestone 2: a pilot on preprod with a real supplier's own key and a real accounts-payable inbox
+- Milestone 3: mainnet with stablecoin invoices (USDM, USDA, iUSD)
+- Milestone 4: Masumi agents as payees, a supplier portal and accounting exports
 Team: AgentSpend Labs is Aurelio Amoroso, working solo
-github.com/Aureliolo/agentspend
-Demo: [https://aureliolo.github.io/agentspend/](https://aureliolo.github.io/agentspend/)
+github.com/Aureliolo/agentspend and the [hosted demo](https://aureliolo.github.io/agentspend/)
