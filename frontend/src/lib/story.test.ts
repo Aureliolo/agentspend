@@ -119,6 +119,22 @@ describe("the try-it story", () => {
     expect(again.at(-1)?.verdict).not.toMatch(/Payments pass again\.$/);
   });
 
+  it("runs once when two callers start it together", async () => {
+    const backend = createFakeBackend();
+    const [a, b] = await Promise.all([playStory(backend), playStory(backend)]);
+    expect(b).toBe(a);
+  });
+
+  it("says no payment passes when the visitor's own freeze is back on", async () => {
+    const backend = createFakeBackend();
+    const ref = backend.seed;
+    if (!ref) throw new Error("no seed");
+    await (backend.load(ref) as FakeAccount).freeze();
+    const cards = await playStory(backend);
+    expect(cards.at(-1)?.verdict).toMatch(/no payment passes/);
+    expect(cards.at(-1)?.verdict).not.toMatch(/pass again/);
+  });
+
   it("plays once per backend", async () => {
     const backend = createFakeBackend();
     const first = await playStory(backend);

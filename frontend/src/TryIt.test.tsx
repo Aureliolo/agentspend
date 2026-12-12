@@ -104,6 +104,16 @@ describe("the first screen of demo mode", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  it("shows a loading label on Play while the story loads", async () => {
+    const user = userEvent.setup();
+    const play = vi.fn(() => new Promise<never>(() => undefined));
+    render(<TryIt play={play} onOpenDashboard={() => undefined} />);
+    await user.click(screen.getByRole("button", { name: "Play the story" }));
+    expect(
+      screen.getByRole("button", { name: "Loading the story…" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("moves focus to the newest card only on Skip ahead", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

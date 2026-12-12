@@ -35,7 +35,7 @@ const plain = (r: CheckReason): string => `Refused. ${REASON_TEXT[r]}`;
 
 const played = new WeakMap<
   Backend,
-  { cards: StoryCard[]; wasFrozen: boolean }
+  Promise<{ cards: StoryCard[]; wasFrozen: boolean }>
 >();
 
 /** The last card says where the account stands, so it is worded from the freeze as it is now. */
@@ -46,7 +46,7 @@ function ending(
   if (wasFrozen && frozenNow)
     return {
       verdict:
-        "The story's freeze is lifted and payments pass again. Your own freeze is back on, as you left it.",
+        "The story's freeze is lifted. Your own freeze is back on, as you left it, so no payment passes.",
       chain:
         "The story ran with the freeze off, then put it back. The dashboard opens on this same account, frozen, with all of these payments and refusals in its history.",
     };
@@ -57,7 +57,7 @@ function ending(
         "The dashboard opens on this same account, unfrozen, with all of these payments and refusals in its history.",
     };
   return {
-    verdict: `The story's freeze was lifted. The account is ${frozenNow ? "frozen" : "unfrozen"} now, as you left it since.`,
+    verdict: `The story's freeze was lifted. The account is ${frozenNow ? "frozen" : "unfrozen"} now, as you have left it.`,
     chain:
       "The dashboard opens on this same account, with all of these payments and refusals in its history.",
   };
@@ -65,12 +65,17 @@ function ending(
 
 /** Plays the story once on the backend's own account, so the dashboard opens on the same history. */
 export async function playStory(backend: Backend): Promise<StoryCard[]> {
-  const done = played.get(backend);
-  if (!done) {
-    const fresh = await run(backend);
+  const pending = played.get(backend);
+  if (!pending) {
+    // The promise is cached before it settles, so two callers share one run.
+    const fresh = run(backend);
     played.set(backend, fresh);
-    return fresh.cards;
+    fresh.catch(() => {
+      played.delete(backend);
+    });
+    return (await fresh).cards;
   }
+  const done = await pending;
   // A visitor may have frozen or unfrozen the account since, and the cards are kept.
   const ref = backend.seed;
   const last = done.cards.at(-1);

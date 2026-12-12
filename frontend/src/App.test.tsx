@@ -259,7 +259,7 @@ describe("supplier tool and the activity feed", () => {
     });
   });
 
-  it("turns the submit button off after a refusal until the owner's signature changes it", async () => {
+  it("keeps the submit button off after a refusal the owner's signature cannot change", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
     await user.click(
@@ -275,7 +275,37 @@ describe("supplier tool and the activity feed", () => {
     expect(submit).not.toHaveClass("primary");
 
     await user.click(screen.getByLabelText(/Also sign as the owner/));
-    expect(submit).toBeEnabled();
+    expect(submit).toBeDisabled();
+  });
+
+  it("keeps a cap refusal when the owner ticks the co-sign box", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await signDemoInvoice(user, "700");
+    const submit = screen.getByRole("button", { name: "Submit as the agent" });
+    await user.click(submit);
+    await screen.findAllByText(/Refused/);
+    await user.click(screen.getByLabelText(/Also sign as the owner/));
+    expect(screen.getAllByText(/Refused/).length).toBeGreaterThan(0);
+    expect(submit).toBeDisabled();
+  });
+
+  it("keeps the submit button off when a check follows a refused submission", async () => {
+    const user = userEvent.setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(
+      await screen.findByRole("button", { name: "Freeze account" }),
+    );
+    await screen.findByText("Frozen");
+    await signDemoInvoice(user, "50");
+    const submit = screen.getByRole("button", { name: "Submit as the agent" });
+    await user.click(submit);
+    await screen.findAllByText(/owner has frozen the account/);
+    await user.click(
+      screen.getByRole("button", { name: "Check against the account" }),
+    );
+    expect(submit).toBeDisabled();
+    expect(submit).not.toHaveClass("primary");
   });
 
   it("explains and lists a refusal when the owner also signs", async () => {

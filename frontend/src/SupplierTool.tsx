@@ -235,7 +235,8 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
       };
       result.ok = result.perInvoice.every((p) => p.ok);
       setVerdict(result);
-      setSubmitted(submitting);
+      // A check after a refused submission is still that refusal, so Submit stays off.
+      setSubmitted(submitting || (submitted && !result.ok));
       const refused = result.perInvoice[0];
       if (submitting && refused && !refused.ok) {
         recordRefusal({
@@ -680,8 +681,16 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                   checked={cosign}
                   onChange={(e) => {
                     setCosign(e.target.checked);
-                    // The owner's signature can change the verdict, so a refusal no longer stands.
-                    setVerdict(undefined);
+                    // Only a verdict the owner's signature can change is dropped, not a freeze or cap refusal.
+                    setVerdict((v) =>
+                      v &&
+                      !v.ok &&
+                      !v.perInvoice.some((p) =>
+                        p.reasons.includes("needs-owner-cosign"),
+                      )
+                        ? v
+                        : undefined,
+                    );
                   }}
                 />{" "}
                 Also sign as the owner (needed above the co-sign limit)

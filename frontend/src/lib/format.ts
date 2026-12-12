@@ -19,13 +19,13 @@ export function formatAda(lovelace: bigint, places = 6): string {
   return frac === "" ? whole : `${whole}.${frac}`;
 }
 
-/** Whole or decimal ADA (up to six places) to lovelace, or undefined. */
-/** The one wording for an amount that is zero or negative. */
+/** The one wording for an amount that is empty, zero or negative. */
 export const ABOVE_ZERO = "Enter an amount above zero.";
 
 /** The one wording for an ADA amount that does not parse. */
 export const ADA_ERROR = "Enter a number in ADA, such as 2.5";
 
+/** Whole or decimal ADA (up to six places) to lovelace, or undefined. */
 export function parseAda(text: string): bigint | undefined {
   const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text.trim());
   if (!m) return undefined;

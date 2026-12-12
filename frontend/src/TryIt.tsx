@@ -9,10 +9,13 @@ export function TryIt({
   play,
   onOpenDashboard,
   onViewLive,
+  onBusy,
 }: {
   play: () => Promise<StoryCard[]>;
   onOpenDashboard: () => void;
   onViewLive?: (() => void) | undefined;
+  /** Told whether a story is loading or playing, so background work can wait. */
+  onBusy?: ((busy: boolean) => void) | undefined;
 }) {
   const [cards, setCards] = useState<StoryCard[]>();
   const [shown, setShown] = useState(0);
@@ -21,6 +24,10 @@ export function TryIt({
   const [theme, toggleTheme] = useTheme();
   const list = useRef<HTMLOListElement>(null);
   const playing = cards !== undefined && shown < cards.length;
+
+  useEffect(() => {
+    onBusy?.(loading || playing);
+  }, [loading, playing, onBusy]);
 
   useEffect(() => {
     if (!playing) return;
@@ -101,7 +108,11 @@ export function TryIt({
               aria-disabled={loading}
               onClick={start}
             >
-              {cards ? "Play the story again" : "Play the story"}
+              {loading
+                ? "Loading the story…"
+                : cards
+                  ? "Play the story again"
+                  : "Play the story"}
             </button>
             <button type="button" className="btn" onClick={onOpenDashboard}>
               Open the full dashboard
