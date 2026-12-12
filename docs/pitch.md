@@ -60,17 +60,21 @@ The payment tool, which the model cannot change, refused 05 and 08 before sendin
 - Check it with no keys: `just -f off-chain/Justfile state agentspend-live`
 
 ---
+
 # Can it make a profit?
-- Revenue: our price is a 0.25% service charge, so $1 on an assumed $400 invoice. A business pays about 200 supplier invoices a month (AMI-Partners measured 217), so $200 a month
-- Costs: the network fee is about 0.73 ADA (measured on preprod), $0.09 at $0.124 per ADA. For 200 invoices that is $18 a business a month, paid by AgentSpend. Hosting is $50 a month in total, and a $40,000 audit spread over 24 months is $1,667 a month
-- Contribution margin, before founder pay and sales: $182 a business. Break-even is 10 businesses. At 20 businesses the profit is about $1,900 a month
-Sources: [Invoiceless (AMI-Partners 2019)](https://invoiceless.io/en/blog/supplier-invoice-management/invoice-processing-statistics), [Bleap ADA price, 11 Dec 2026](https://www.bleap.finance/trading/currencies/ada), [Sherlock audit pricing](https://sherlock.xyz/post/smart-contract-audit-pricing-a-market-reference-for-2026), mid-complexity band $40,000 to $100,000. Assumed: invoice size, hosting, the audit scope (invoice_mandate and its use of ContractsLibrary) and its 24 months, the network fee on mainnet
+- Price: the contract, SDK and MCP server stay free and open source. A business pays $49 a month per account for the hosted part, not built yet: a supplier signing portal, the invoice inbox, monitoring and freeze alerts
+- Compared: Bill.com charges $49 per user a month and Tipalti from $99. Melio and Ramp start free for bank payments, with no supplier signature checked on chain
+- Costs: the network fee, about 0.73 ADA ($0.09) per invoice measured on preprod, is paid by the customer's agent wallet. Hosting is $50 a month in total. An audit of invoice_mandate, about $25,000 spread over 24 months, is $1,042 a month
+- Break-even: 23 accounts, (1,042 + 50) / 49. At 50 accounts, about $1,360 a month before founder pay, sales and support
+Sources: [Bill.com](https://www.bill.com/pricing), [Tipalti](https://tipalti.com/pricing/), [Melio](https://melio.com/pricing/), [Ramp](https://ramp.com/accounts-payable), [Koios preprod transactions](https://preprod.koios.rest/api/v1/tx_info), [Lenfi V2 audit budget, EUR 250 an hour](https://projectcatalyst.io/funds/10/products-and-integrations/lenfi-v2-aiken-audit-bug-bounty). Assumed: the price, an audit of 60 to 100 hours ($16,000 to $35,000), the 24 months
 
 ---
+
 # How big is it, and what could kill it
-- Market: 6.4M US employer firms (SBA) times 6% with agent-run payables (Tipalti) is about 380,000 businesses. At $2,400 a year each that is about $0.9B a year. This is a rough ceiling. The 6% comes from firms of 20 or more staff in five countries, and most US firms are smaller and pay fewer invoices
-- Main assumption: suppliers will sign invoices with their own key and take a Cardano stablecoin. The demo pays in ADA. The pilot tests it: if most suppliers sign and accept the stablecoin, the assumption holds. If few do, the idea is dead
-Sources: [SBA Advocacy, Frequently Asked Questions About Small Business, 2026](https://advocacy.sba.gov/wp-content/uploads/2026/02/FINAL_FAQsAboutSmallBusiness_2026_012826.pdf) and [Tipalti Global Finance Outlook 2026](https://tipalti.com/blog/global-finance-outlook-index-2026/)
+- Market: 675,542 US firms have 20 or more staff (Census, 2022). 6% of finance teams at such firms say AI agents run their payables fully (Tipalti, 2026). That is about 40,500 firms, about $24M a year at $588 each. 46% already use AI tools or agents, the pool as they move to agents
+- Reachable first: firms whose suppliers already sign and take ADA or a Cardano stablecoin. Nobody has measured that share
+- Main assumption: suppliers will sign invoices with their own key. The pilot tests it with 5 businesses. If most of their suppliers sign, it holds. If few do, we stop
+Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables/2022/us_state_naics_detailedsizes_2022.txt) and [Tipalti Global Finance Outlook 2026](https://tipalti.com/blog/global-finance-outlook-index-2026/)
 
 ---
 
@@ -81,14 +85,15 @@ Sources: [SBA Advocacy, Frequently Asked Questions About Small Business, 2026](h
 
 ---
 # Known limits
-- Not audited: ContractsLibrary and `invoice_mandate`. Draining the account through network fees is untested. The 0.25% service charge is designed but not yet a required output of the validator
+- Not audited: ContractsLibrary and `invoice_mandate`. Draining the account through network fees is untested. The hosted portal that carries the price is not built
 - The node does not say why a script failed. The rule names on the proof slide and in the dashboard are the off-chain package's diagnosis of the same invoice
 - A leaked supplier key can invoice up to that supplier's caps until the owner zeroes them or freezes the account. Nonces rise per supplier, so if a later invoice is paid first, the earlier ones become unpayable and must be signed again
 
 ---
+
 # Ask and roadmap
-- Ask: the Cardano Foundation's $5,000 to ship award, with Always True's technical support to mainnet. The $5,000 runs the five-business pilot (hosting and network fees) and a scoped review of `invoice_mandate`
-- Next funding: the full audit, about $40,000, through a Project Catalyst proposal
-- Pilot: 5 businesses, to test the main assumption. Then a supplier portal and accounting exports, to reach break-even at 10 businesses and then 20
+- Ask: choose us for the Cardano Foundation's $5,000 to ship, with Always True's mainnet support. It would take invoice_mandate to mainnet for a 5-business pilot with small balances, after a scoped review
+- The full audit, about $25,000, comes before any account holds more than pilot balances. No Catalyst round is open, so we will apply when one opens. The smart wallet itself waits on ContractsLibrary's own audit
+- Milestones: a fee-drain test and the review's fixes, the pilot with real suppliers' keys, stablecoin invoices and the hosted portal, then 23 paying accounts
 Team: AgentSpend Labs is Aurelio Amoroso, working solo
 [github.com/Aureliolo/agentspend](https://github.com/Aureliolo/agentspend) and the hosted demo, [aureliolo.github.io/agentspend](https://aureliolo.github.io/agentspend/)
