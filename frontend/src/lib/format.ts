@@ -1,5 +1,4 @@
 import type {
-  CheckReason,
   Invoice,
   SignedInvoice,
   SupplierTerms,
@@ -83,25 +82,7 @@ export function signedInvoiceJson(s: SignedInvoice): string {
   );
 }
 
-export const REASON_TEXT: Record<CheckReason, string> = {
-  "unknown-supplier": "Supplier is not on the approved list",
-  "bad-signature": "Signature does not match the invoice",
-  "wrong-account": "Invoice is for another account",
-  "replayed-nonce": "Invoice number was already used",
-  expired: "Invoice is past its due time",
-  "over-invoice-cap": "Above the supplier cap per invoice",
-  "needs-owner-cosign": "Above the co-sign threshold, the owner must sign",
-  "invalid-amount": "The amount must be above zero",
-  "wrong-asset": "Not the asset this supplier is approved for",
-  "over-supplier-period-cap": "Would exceed this supplier's cap for the period",
-  "below-min-utxo":
-    "Too little ADA travels with this payment to be a valid output",
-  "wallet-below-min-utxo": "The account would be left with too little ADA",
-  "over-period-cap": "Would exceed the spending cap for this period",
-  "asset-not-allowed": "Asset is not on the allowed list",
-  frozen: "Account is frozen",
-  "insufficient-funds": "Not enough funds in the account",
-};
+export { REASON_TEXT } from "agentspend-off-chain";
 
 export function supplierLabel(
   suppliers: SupplierTerms[] | undefined,

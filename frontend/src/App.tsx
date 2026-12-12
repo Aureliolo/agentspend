@@ -1,5 +1,5 @@
 import { CardanoWallet } from "@meshsdk/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Activity } from "./Activity";
 import { Guide } from "./Guide";
 import type { Backend } from "./lib/backend";
@@ -9,9 +9,9 @@ import { Overview } from "./Overview";
 import { Payments } from "./Payments";
 import { SessionProvider, useSession } from "./session";
 import { Suppliers } from "./Suppliers";
-import { SupplierTool, type KeyPair } from "./SupplierTool";
+import { SupplierTool, type KeyPair, type Scenario } from "./SupplierTool";
+import { Brand, ThemeButton, useTheme } from "./theme";
 
-type Theme = "light" | "dark";
 const VIEWS = [
   ["overview", "Account"],
   ["suppliers", "Suppliers"],
@@ -21,30 +21,23 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number][0];
 
-function systemTheme(): Theme {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
-
 interface Switch {
   onViewLive?: (() => void) | undefined;
   onViewDemo?: (() => void) | undefined;
+  onStory?: (() => void) | undefined;
 }
 
-function Shell({ onViewLive, onViewDemo }: Switch) {
+function Shell({ onViewLive, onViewDemo, onStory }: Switch) {
   const { backend, ref, notice, clearNotice } = useSession();
   const [view, setView] = useState<View>("overview");
-  const [theme, setTheme] = useState<Theme>(systemTheme);
+  const [theme, toggleTheme] = useTheme();
   const [key, setKey] = useState<{ pair?: KeyPair; saved: boolean }>({
     saved: true,
   });
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
-
-  const go = (next: View) => {
+  const [autorun, setAutorun] = useState<Scenario>();
+  const go = (next: View, run?: Scenario) => {
     clearNotice();
+    setAutorun(run);
     setView(next);
   };
 
@@ -58,9 +51,7 @@ function Shell({ onViewLive, onViewDemo }: Switch) {
         Skip to content
       </a>
       <header className="top">
-        <div className="brand">
-          <span className="logo" aria-hidden="true" />
-          <span>AgentSpend</span>
+        <Brand>
           {backend.mode === "demo" ? (
             <span className="pill demo">Demo mode</span>
           ) : (
@@ -68,17 +59,14 @@ function Shell({ onViewLive, onViewDemo }: Switch) {
               {backend.readOnly ? "Preprod, read-only" : "Preprod"}
             </span>
           )}
-        </div>
+        </Brand>
         <div className="top-actions">
-          <button
-            type="button"
-            className="btn quiet"
-            onClick={() => {
-              setTheme(theme === "dark" ? "light" : "dark");
-            }}
-          >
-            {theme === "dark" ? "Light theme" : "Dark theme"}
-          </button>
+          {onStory ? (
+            <button type="button" className="btn quiet" onClick={onStory}>
+              Watch the story
+            </button>
+          ) : null}
+          <ThemeButton theme={theme} toggle={toggleTheme} />
           {backend.mode === "live" && !backend.readOnly ? (
             <CardanoWallet isDark={theme === "dark"} />
           ) : null}
@@ -86,25 +74,24 @@ function Shell({ onViewLive, onViewDemo }: Switch) {
       </header>
       {backend.mode === "demo" ? (
         <p role="note" className="demo-banner">
-          Demo mode. Only the blockchain is simulated, in your browser. Invoices
-          are signed and checked with the real library, but no account, payment
-          or receipt exists on any chain.{" "}
+          Demo: the blockchain is simulated in your browser, so no account,
+          payment or receipt exists on any chain.{" "}
           {onViewLive ? (
-            <button type="button" className="btn" onClick={onViewLive}>
-              View the live preprod account (read-only)
+            <button type="button" className="link" onClick={onViewLive}>
+              View the real preprod account (read-only snapshot)
             </button>
           ) : null}
         </p>
       ) : null}
       {backend.readOnly ? (
         <p role="note" className="demo-banner">
-          Read-only view of the real preprod account, as read from preprod at{" "}
+          Snapshot of the real preprod account, read at{" "}
           <strong>
             {backend.readAt ? utcTime(backend.readAt) : "an earlier time"}
           </strong>{" "}
           when this site was built. Nothing can be signed or submitted here.{" "}
           {onViewDemo ? (
-            <button type="button" className="btn" onClick={onViewDemo}>
+            <button type="button" className="link block" onClick={onViewDemo}>
               Back to the demo
             </button>
           ) : null}
@@ -134,15 +121,24 @@ function Shell({ onViewLive, onViewDemo }: Switch) {
             <p className={`notice ${notice.kind}`}>{notice.text}</p>
           ) : null}
         </div>
-        {shown === "overview" && owned && backend.mode === "demo" ? (
-          <Guide go={go} />
+        {shown === "overview" ? (
+          owned ? (
+            <Overview
+              guide={backend.mode === "demo" ? <Guide go={go} /> : undefined}
+            />
+          ) : (
+            <Onboarding />
+          )
         ) : null}
-        {shown === "overview" ? owned ? <Overview /> : <Onboarding /> : null}
         {shown === "suppliers" ? <Suppliers /> : null}
         {shown === "payments" ? <Payments /> : null}
         {shown === "activity" ? <Activity /> : null}
         {shown === "invoice" ? (
           <SupplierTool
+            autorun={autorun}
+            onAutorun={() => {
+              setAutorun(undefined);
+            }}
             keys={{
               pair: key.pair,
               saved: key.saved,
@@ -162,6 +158,7 @@ export function App({
   attemptsUrl,
   onViewLive,
   onViewDemo,
+  onStory,
 }: {
   backend: Backend;
   attemptsUrl?: string | undefined;
@@ -172,7 +169,11 @@ export function App({
       backend={backend}
       attemptsUrl={attemptsUrl}
     >
-      <Shell onViewLive={onViewLive} onViewDemo={onViewDemo} />
+      <Shell
+        onViewLive={onViewLive}
+        onViewDemo={onViewDemo}
+        onStory={onStory}
+      />
     </SessionProvider>
   );
 }

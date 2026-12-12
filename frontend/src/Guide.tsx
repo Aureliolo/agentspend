@@ -36,8 +36,10 @@ export function Guide({ go }: { go: (to: "invoice") => void }) {
           , in the agent card below the signed invoice.
         </li>
         <li>
-          <a href="#account-status">Freeze the account</a> and pay again, or try
-          an attack:{" "}
+          <a className="link" href="#account-status">
+            Freeze the account
+          </a>{" "}
+          and pay again, or try an attack:{" "}
           {first
             ? `with ${first.name ?? "the first supplier"}, sign more than ${formatAmount(invoiceUnit(first), first.maxPerInvoice)}, its cap per invoice`
             : "sign an amount above the supplier's cap per invoice"}
