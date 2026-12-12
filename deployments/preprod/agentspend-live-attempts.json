@@ -70,6 +70,19 @@
       "unit": "",
       "time": "2026-12-12T01:31:54Z",
       "collateralTaken": "1565771"
+    },
+    {
+      "hash": "c2a1e4afe6fc7a09fdb29ca8fda29aad743af07de0509f4e205ce8cc6cc03367",
+      "attack": "5 ADA invoice (nonce 4) signed by a key that is not a registered supplier",
+      "reasons": [
+        "unknown-supplier"
+      ],
+      "supplier": "a7ac2a2939eb814878b2ab2d9e8e804eca6375d8d368c5bcb35cb10b75b0f1bc",
+      "nonce": "4",
+      "amount": "5000000",
+      "unit": "",
+      "time": "2026-12-12T13:56:44Z",
+      "collateralTaken": "1566431"
     }
   ]
 }
