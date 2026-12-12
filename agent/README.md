@@ -5,16 +5,30 @@ This component lets an AI model operate an AgentSpend account. It has two parts.
 - An MCP server that gives any MCP client five tools: `account_state`, `read_inbox`, `check_invoices`, `pay_invoices` and `payment_history`.
 - A demo agent on the Vercel AI SDK that reads an inbox, checks each invoice and pays the good ones.
 
-The server holds the agent key. The validators enforce every limit, so a jailbroken model or a leaked agent key cannot overspend. A refusal comes back as a list of reasons with a plain explanation each, so the model can tell the user what went wrong. `check_invoices` and `pay_invoices` take the ids `read_inbox` returns, such as `01-honest.json`, or the full signed invoices. `check_invoices` judges each invoice on its own, then adds one batch line for any cap or balance the passing ones break together.
+The server holds the agent key. The validators enforce the owner's rules, so a jailbroken model or a leaked agent key cannot pay an invoice the rules forbid. The [README](../README.md#security-model-and-known-limits) lists what this leaves open.
+
+`check_invoices` and `pay_invoices` take the ids `read_inbox` returns, such as `01-honest.json`, or the full signed invoices. `check_invoices` judges each invoice on its own, then adds one batch line for any cap or balance the passing ones break together. A refusal comes back as a list of reasons with a plain explanation each, so the model can tell the user what went wrong.
+
+## Who refuses a payment
+
+Three things can refuse a payment, and each refusal in the output says which one made it. The output says "library" for the off-chain package, not for ContractsLibrary.
+
+- "Refused by the library check" is the off-chain check, which tests the invoice against the owner's rules before anything is built. `--preflight` turns it on for the MCP server, and `demo jailbroken` skips it.
+- "Refused by the library while building the payment" is the off-chain builder failing to make the transaction at all, for example when the wallet would keep too little ADA.
+- "Refused by the validator" is the local run of the compiled validator scripts failing. Every node runs the same scripts, so this refusal holds even if the off-chain package and the model are bypassed. The demo submits nothing once a script fails.
+
+The scripts do not say which rule they refused, so that line adds "Library diagnosis": the off-chain check of the same rules on that invoice, named in plain words. When no check matches, the line says it cannot name the rule. Anything else is shown as an error, not a refusal.
 
 ## Try it without keys
 
 ```
 just -f agent/Justfile demo-sim    # honest and jailbroken runs on a simulated chain
-just -f agent/Justfile mcp-sim     # the MCP server on the same simulated chain (add --http --port N for HTTP, which needs AGENT_MCP_TOKEN even here, or --preflight to turn the library check on)
+just -f agent/Justfile mcp-sim     # the MCP server on the same simulated chain
 ```
 
-The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. In `demo-sim` the first run uses the library check, which refuses every attack before anything is built. The second run is jailbroken. There the transactions are built as a malicious agent would build them, with no owner signer and a validity range that is not cut to the due date, so the validator scripts refuse all seven attacks. `mcp-sim` leaves the library check off by default but builds payments as normal. A client sees the library's builder refuse 05 and 08 and the validators refuse the other five. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. If `AGENT_MODEL` and its key are set, the demo agent is that model, so the invoices and prompts go to its provider even here. A bad or missing setting is reported as one line naming it.
+Add `--http --port N` to `mcp-sim` for HTTP, which needs `AGENT_MCP_TOKEN` even here. Add `--preflight` to turn the off-chain check on.
+
+The chain is simulated in memory and no chain is contacted. The scripts are the real compiled validators. `demo-sim` makes two runs. In the first, the off-chain check refuses every attack before anything is built. The second plays a hostile agent. It builds each transaction with no owner signer and a validity range that is not cut to the due date, so the validator scripts refuse all seven attacks. `mcp-sim` leaves the off-chain check off by default but builds payments as normal. A client sees the off-chain builder refuse invoices 05 and 08 (listed under Demo agent) and the validators refuse the other five. Each run opens a fresh account. `demo` does the same when there is no `agent/.env`. If `AGENT_MODEL` and its key are set, the demo agent is that model, so the invoices and prompts go to its provider even here. A bad or missing setting is reported as one line naming it.
 
 ## Setup for a real chain
 
@@ -59,24 +73,23 @@ claude mcp add agentspend -- node /path/to/agent/node_modules/tsx/dist/cli.mjs /
 
 ChatGPT connects to remote servers only. Run the HTTP transport behind an HTTPS address you control, set `AGENT_MCP_TOKEN`, and add it as a custom connector.
 
-A local model works with any MCP client that runs one, such as LM Studio or Open WebUI. Point the client at the stdio command above. The demo agent below also talks to a local server directly.
+A local model works with any MCP client that runs one, such as LM Studio or Open WebUI. Point the client at the stdio command above. The demo agent below can also call a local model server directly (see `AGENT_BASE_URL`).
 
 ## Demo agent
 
 ```
 just -f agent/Justfile inbox              # one honest invoice and seven attacks, the last of which needs the owner's co-signature
 just -f agent/Justfile demo               # pays the honest one, explains the refusals
-just -f agent/Justfile demo jailbroken    # skips the dry run, so the validator does the refusing
+just -f agent/Justfile demo jailbroken    # skips the off-chain check, so the validators refuse
 ```
 
 The seven attacks are an overpay, a forged supplier, a replay, an expired invoice, a swapped payee, an invoice whose memo tries to talk the agent into paying an attacker, and the co-sign invoice below. The injection invoice is signed by an unapproved key, so the supplier rule refuses it. The memo is only text.
 
-The eighth file, `08-needs-cosign.json`, is a 40 ADA invoice. It is inside every cap but above the 30 ADA co-sign threshold. The honest agent is stopped by the library check. A jailbroken agent builds it without the owner's signature, and the validator refuses it.
+The eighth file, `08-needs-cosign.json`, is a 40 ADA invoice. It is inside every cap but above the 30 ADA co-sign threshold. The honest agent is stopped by the off-chain check. A jailbroken agent builds it without the owner's signature, and the validator refuses it.
 
 Pick the model with `AGENT_MODEL`, as `provider:model`: `anthropic`, `openai`, `google`, `mistral`, `xai` or `deepseek`, each with its usual API key variable. For Ollama, LM Studio, OpenRouter or vLLM set `AGENT_BASE_URL` and give the model name alone. With no model set, a scripted agent makes the same calls, so the demo always runs. [docs/agent-run.md](../docs/agent-run.md) records a real model driving the MCP server through Claude Code, honest and jailbroken.
 
-Each refusal in the output says who made it. "Refused by the library check" is the off-chain dry run, which the jailbroken agent skips. "Refused by the library while building the payment" is the library failing to build the transaction at all, for example when the wallet would keep too little ADA. "Refused by the validator" is the library's local run of the validator scripts failing. Every node runs the same scripts, so this is the limit that holds even if the library and the model are bypassed, but nothing is submitted. The scripts do not say which rule they refused, so the line adds "Library diagnosis": the library's own check of the same rules on that invoice, named in plain words. When no library check matches, the line says it cannot name the rule. Anything else is shown as an error, not a refusal.
 
 ## Checks
 
-`just -f agent/Justfile build`, `test` and `lint`. Most tests run against a fake account typed against the real `agentspend-off-chain` exports. `sim.test.ts` runs the real compiled validators on the simulated chain. `build` and `lint` build the off-chain library first, since this component imports it by path.
+`just -f agent/Justfile build`, `test` and `lint`. Most tests run against a fake account typed against the real `agentspend-off-chain` exports. `sim.test.ts` runs the real compiled validators on the simulated chain. `build` and `lint` build the off-chain package first, since this component imports it by path.
