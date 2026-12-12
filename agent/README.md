@@ -58,7 +58,7 @@ HTTP needs `AGENT_MCP_TOKEN` and refuses to start without it. Every request must
 
 A public copy runs the MCP server on the simulated chain, so anyone can try to make it break the owner's rules. The scripts are the real compiled validators and the chain is in memory. The server holds no key and cannot reach a real chain.
 
-Add it to any MCP client that takes a remote Streamable HTTP server, with the bearer token as a header. Both values below are filled in at launch.
+Add it to any MCP client that takes a remote Streamable HTTP server, with the bearer token as a header. The hosted page at `HOSTED_AGENT_URL/connect` shows the exact URL, header and command with the token filled in, and the dashboard footer links to it. The server reads the token from `AGENT_MCP_TOKEN` at run time, so it is never in the repo.
 
 ```
 URL:    HOSTED_AGENT_URL/mcp
@@ -69,7 +69,7 @@ Header: Authorization: Bearer <TOKEN>
 claude mcp add --transport http agentspend HOSTED_AGENT_URL/mcp --header "Authorization: Bearer <TOKEN>"
 ```
 
-Each MCP session gets its own fresh account and demo inbox. At most 20 sessions are live, a new one drops the oldest when the cap is reached, and a session idle for 30 minutes is dropped. A dropped session answers 404, so the client has to initialise again. The compiled server measures about 215 MB idle, 270 MB after the first session and 335 MB with 20 live sessions, so about 6 MB per session.
+Each MCP session gets its own fresh account and demo inbox. At most 20 sessions are live. A new session evicts the least recently used one, but never one used in the last 2 minutes: when all are that recent, the server answers 503. The server also starts at most one new session per second and answers 429 beyond that. A session idle for 15 minutes is dropped, which is shorter than the 20 minutes after which the free plan sleeps. A dropped session answers 404, so the client has to initialise again. The compiled server measures about 215 MB idle, 270 MB after the first session and 335 MB with 20 live sessions, so about 6 MB per session.
 
 The same address serves the dashboard in demo mode at `/`. To run it yourself:
 
@@ -77,7 +77,7 @@ The same address serves the dashboard in demo mode at `/`. To run it yourself:
 AGENT_MCP_TOKEN=<token> AGENT_PUBLIC_HOST=<host> PORT=8080 node dist/main.js serve --sim --public
 ```
 
-`--public` is refused without `--sim`. It binds 0.0.0.0 on `PORT` (default 3939) and answers only the Host header in `AGENT_PUBLIC_HOST`, as the HTTPS proxy sends it. `/mcp` needs the token and the server refuses to start without one. `AGENT_STATIC_DIR` moves the dashboard folder, which defaults to `frontend/dist`. The repo's `Dockerfile` builds all of this from the repo root.
+`--public` is refused without `--sim`. It binds 0.0.0.0 on `PORT` (default 3939). `/mcp` answers only the Host header in `AGENT_PUBLIC_HOST`, as the HTTPS proxy sends it, and needs the token. The server refuses to start without one. `/healthz` answers 200 for any Host, and the dashboard and `/connect` are public. `AGENT_STATIC_DIR` moves the dashboard folder, which defaults to `frontend/dist`. The repo's `Dockerfile` builds all of this from the repo root.
 
 ## Plug it into a client
 

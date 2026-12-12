@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { pipeline } from "node:stream";
 
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -16,7 +18,7 @@ interface SimSession {
 
 export interface PublicOptions {
   port: number;
-  /** The one Host header value accepted, as the proxy sends it. */
+  /** The one Host header value accepted on /mcp, as the proxy sends it. */
   allowedHost: string;
   token: string;
   /** Opens one fresh simulated account. */
@@ -25,6 +27,10 @@ export interface PublicOptions {
   staticDir?: string;
   maxSessions?: number;
   idleMs?: number;
+  /** Fewest ms between two new sessions, for the whole server. */
+  minOpenGapMs?: number;
+  /** A session used within this many ms is never evicted to make room. */
+  protectMs?: number;
   now?: () => number;
 }
 
@@ -46,33 +52,68 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-async function serveStatic(root: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+const FOOTER = '<footer style="padding:1rem;text-align:center;font:14px system-ui,sans-serif"><a href="/connect">Connect an agent to this demo</a></footer>';
+
+const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
+
+function connectPage(token: string, host: string): string {
+  const local = /^(127\.0\.0\.1|localhost)(:|$)/.test(host);
+  const url = `${local ? "http" : "https"}://${host}/mcp`;
+  const header = `Authorization: Bearer ${token}`;
+  const cmd = `claude mcp add --transport http agentspend ${url} --header "${header}"`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect an agent</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem"><h1>Connect an agent</h1><p>Any MCP client that takes a remote Streamable HTTP server can use this demo. Each session gets its own simulated account.</p><pre>URL:    ${escapeHtml(url)}
+Header: ${escapeHtml(header)}</pre><p>Claude Code:</p><pre style="white-space:pre-wrap">${escapeHtml(cmd)}</pre><p><a href="/">Back to the dashboard</a></p></body></html>`;
+}
+
+async function sendStatic(root: string, shell: () => Promise<string>, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const path = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
-  const shell = join(root, "index.html");
+  const index = join(root, "index.html");
   const file = normalize(join(root, path === "/" ? "index.html" : path));
   // A path outside the root, or a missing file, gets the app shell.
-  let served = file.startsWith(root + sep) ? file : shell;
-  let data = await readFile(served).catch(() => undefined);
-  if (!data) {
-    served = shell;
-    data = await readFile(shell);
+  const info = file.startsWith(root + sep) && file !== index ? await stat(file).catch(() => undefined) : undefined;
+  if (!info?.isFile()) {
+    const html = await shell();
+    res.writeHead(200, { "content-type": TYPES[".html"], "content-length": Buffer.byteLength(html) });
+    res.end(req.method === "HEAD" ? undefined : html);
+    return;
   }
-  res.writeHead(200, { "content-type": TYPES[extname(served)] ?? "application/octet-stream" });
-  res.end(req.method === "HEAD" ? undefined : data);
+  res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "content-length": info.size });
+  // Streamed, so a client that stops reading holds one chunk, not the whole file.
+  if (req.method === "HEAD") res.end();
+  else pipeline(createReadStream(file), res, () => undefined);
+}
+
+class Refusal extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfter: number,
+  ) {
+    super(`refused with ${String(status)}`);
+  }
 }
 
 /**
  * Streamable HTTP for the public simulation: one simulated account per MCP session, a cap on live
- * sessions, idle sessions dropped. Only the configured Host is served, and /mcp needs the bearer token.
+ * sessions, idle sessions dropped. /mcp needs the configured Host and the bearer token. /healthz, /connect and the site are open.
  */
 export async function startPublic(o: PublicOptions): Promise<{ url: string; close(): Promise<void>; sweep(): Promise<void>; live(): number }> {
   if (o.token === "") throw new Error("the HTTP transport needs AGENT_MCP_TOKEN, refusing to start without one");
   const now = o.now ?? Date.now;
   const maxSessions = o.maxSessions ?? 20;
-  const idleMs = o.idleMs ?? 30 * 60_000;
+  const idleMs = o.idleMs ?? 15 * 60_000;
+  const minOpenGapMs = o.minOpenGapMs ?? 1000;
+  const protectMs = o.protectMs ?? 2 * 60_000;
   const sessions = new Map<string, Live>();
   let opening = 0;
+  let lastOpen = -Infinity;
   const staticRoot = o.staticDir ? resolve(o.staticDir) : undefined;
+  let shellHtml: Promise<string> | undefined;
+  const shell = (): Promise<string> => {
+    shellHtml ??= readFile(join(staticRoot ?? "", "index.html"), "utf8").then((h) =>
+      h.includes("</body>") ? h.replace("</body>", () => FOOTER + "</body>") : h + FOOTER,
+    );
+    return shellHtml;
+  };
 
   const drop = async (id: string): Promise<void> => {
     const s = sessions.get(id);
@@ -84,45 +125,77 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   const sweep = async (): Promise<void> => {
     for (const [id, s] of [...sessions]) if (now() - s.lastSeen > idleMs) await drop(id);
   };
-  const makeRoom = async (): Promise<void> => {
-    while (sessions.size + opening > maxSessions) {
-      const oldest = [...sessions].sort((a, b) => a[1].lastSeen - b[1].lastSeen)[0];
-      if (!oldest) return;
-      await drop(oldest[0]);
+  // Synchronous from the check to the reservation, so parallel initialisations cannot pass the cap together.
+  const admit = (): void => {
+    const t = now();
+    if (t - lastOpen < minOpenGapMs) throw new Refusal(429, Math.ceil(minOpenGapMs / 1000));
+    while (sessions.size + opening >= maxSessions) {
+      const victim = [...sessions].filter(([, s]) => t - s.lastSeen >= protectMs).sort((x, y) => x[1].lastSeen - y[1].lastSeen)[0];
+      if (!victim) throw new Refusal(503, 30);
+      void drop(victim[0]);
     }
+    lastOpen = t;
+    opening += 1;
   };
 
-  async function open(): Promise<StreamableHTTPServerTransport> {
-    opening += 1;
+  /** The slot stays reserved until `done`, which runs once the session is registered or the request failed. */
+  async function open(): Promise<{ transport: StreamableHTTPServerTransport; done(): void }> {
+    admit();
+    let sim: SimSession | undefined;
+    let released = false;
+    const release = (): void => {
+      if (!released) opening -= 1;
+      released = true;
+    };
     try {
-      await makeRoom();
-      const sim = await o.open();
-      const server = createMcpServer(sim.service);
+      sim = await o.open();
+      const opened = sim;
+      const server = createMcpServer(opened.service);
       const transport = new StreamableHTTPServerTransport({
         enableJsonResponse: true,
         sessionIdGenerator: randomUUID,
-        onsessioninitialized: (id) => void sessions.set(id, { transport, sim, lastSeen: now() }),
+        onsessioninitialized: (id) => void sessions.set(id, { transport, sim: opened, lastSeen: now() }),
       });
       transport.onclose = () => {
         const id = transport.sessionId;
-        if (id && sessions.delete(id)) sim.close();
+        if (id && sessions.delete(id)) opened.close();
         void server.close();
       };
       await server.connect(transport);
-      return transport;
-    } finally {
-      opening -= 1;
+      return {
+        transport,
+        done: () => {
+          release();
+          if (!transport.sessionId || !sessions.has(transport.sessionId)) {
+            opened.close();
+            void transport.close();
+          }
+        },
+      };
+    } catch (e) {
+      release();
+      sim?.close();
+      throw e;
     }
   }
 
   const http = createServer((req, res) => {
     void (async () => {
       try {
-        if (req.headers.host?.toLowerCase() !== o.allowedHost.toLowerCase()) return void res.writeHead(403).end();
-        if (req.url?.split("?")[0] !== "/mcp") {
-          if (!staticRoot || (req.method !== "GET" && req.method !== "HEAD")) return void res.writeHead(404).end();
-          await serveStatic(staticRoot, req, res); return;
+        const path = req.url?.split("?")[0];
+        if (path !== "/mcp") {
+          if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(404).end();
+          if (path === "/healthz") return void res.writeHead(200, { "content-type": "text/plain" }).end(req.method === "HEAD" ? undefined : "ok");
+          if (path === "/connect") {
+            const html = connectPage(o.token, o.allowedHost);
+            res.writeHead(200, { "content-type": TYPES[".html"], "cache-control": "no-store" }).end(req.method === "HEAD" ? undefined : html);
+            return;
+          }
+          if (!staticRoot) return void res.writeHead(404).end();
+          await sendStatic(staticRoot, shell, req, res);
+          return;
         }
+        if (req.headers.host?.toLowerCase() !== o.allowedHost.toLowerCase()) return void res.writeHead(403).end();
         if (req.headers.authorization !== `Bearer ${o.token}`) return void res.writeHead(401).end();
         const id = req.headers["mcp-session-id"];
         if (typeof id === "string") {
@@ -134,9 +207,20 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
         if (req.method !== "POST") return void res.writeHead(405, { allow: "POST" }).end();
         const body = await readBody(req);
         if (!isInitializeRequest(body)) return void res.writeHead(400).end();
-        await (await open()).handleRequest(req, res, body);
-      } catch {
-        if (!res.headersSent) res.writeHead(400).end();
+        // The SDK checks these too, but only after a simulated account has been built.
+        const accept = req.headers.accept ?? "";
+        if (!accept.includes("application/json") || !accept.includes("text/event-stream")) return void res.writeHead(406).end();
+        if (!(req.headers["content-type"] ?? "").includes("application/json")) return void res.writeHead(415).end();
+        const opened = await open();
+        try {
+          await opened.transport.handleRequest(req, res, body);
+        } finally {
+          opened.done();
+        }
+      } catch (e) {
+        if (res.headersSent) return;
+        if (e instanceof Refusal) res.writeHead(e.status, { "retry-after": String(e.retryAfter) }).end();
+        else res.writeHead(400).end();
       }
     })();
   });

@@ -1,14 +1,9 @@
-import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
+import { readdir } from "node:fs/promises";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-const execFileAsync = promisify(execFile);
-const main = resolve(import.meta.dirname, "../src/main.ts");
-const tsx = resolve(import.meta.dirname, "../node_modules/tsx/dist/cli.mjs");
+import { cliEnv, expectOneLineError, main, runFailing, tsx, useTmp } from "./cli-helpers.js";
 
 // Every setting the CLI reads is pinned, so an agent/.env on this machine cannot change the outcome.
 const BASE_ENV = {
@@ -20,20 +15,9 @@ const BASE_ENV = {
   INDEXER_URL: "http://127.0.0.1:9",
 };
 
-let tmp = "";
-beforeAll(async () => {
-  tmp = await mkdtemp(join(tmpdir(), "agentspend-cli-test-"));
-});
-afterAll(() => rm(tmp, { recursive: true, force: true }));
+const tmp = useTmp("agentspend-cli-test-");
 
-const env = (extra: Record<string, string>) => ({
-  ...process.env,
-  ...BASE_ENV,
-  TEMP: tmp,
-  TMP: tmp,
-  TMPDIR: tmp,
-  ...extra,
-});
+const env = (extra: Record<string, string>) => cliEnv(BASE_ENV, tmp(), extra);
 
 describe("a config error is one plain line, chosen by its type and true for the mode", () => {
   const cases: { name: string; args: string[]; env: Record<string, string>; says: string; simAdvice: boolean }[] = [
@@ -50,22 +34,14 @@ describe("a config error is one plain line, chosen by its type and true for the 
     { name: "HTTP token in the simulation", args: ["serve", "--sim", "--http"], env: {}, says: "AGENT_MCP_TOKEN", simAdvice: false },
   ];
   it.each(cases)("$name", async (c) => {
-    const failed = await execFileAsync(process.execPath, [tsx, main, ...c.args], { env: env(c.env) }).then(
-      () => undefined,
-      (e: unknown) => e as { stderr: string; code: number },
-    );
-    expect(failed?.code).toBe(1);
-    expect(failed?.stderr.trim().split("\n")).toHaveLength(1);
-    expect(failed?.stderr).toContain(c.says);
+    const failed = await runFailing(c.args, env(c.env));
+    expectOneLineError(failed, c.says);
     expect(failed?.stderr.includes("--sim")).toBe(c.simAdvice);
   }, 60_000);
 });
 
 it("an unknown command prints the usage and exits 1", async () => {
-  const failed = await execFileAsync(process.execPath, [tsx, main, "bogus"], { env: env({}) }).then(
-    () => undefined,
-    (e: unknown) => e as { stdout: string; stderr: string; code: number },
-  );
+  const failed = await runFailing(["bogus"], env({}));
   expect(failed?.code).toBe(1);
   expect((failed?.stdout ?? "") + (failed?.stderr ?? "")).toContain("usage:");
 }, 60_000);
@@ -86,5 +62,5 @@ it("the stdio server writes only JSON-RPC to stdout, ignores a bad network in th
   const lines = stdout.split("\n").filter((l) => l !== "");
   expect(lines.length).toBeGreaterThanOrEqual(2);
   for (const line of lines) expect((JSON.parse(line) as { jsonrpc: string }).jsonrpc, line).toBe("2.0");
-  expect((await readdir(tmp)).filter((n) => n.startsWith("agentspend-sim-"))).toEqual([]);
+  expect((await readdir(tmp())).filter((n) => n.startsWith("agentspend-sim-"))).toEqual([]);
 }, 180_000);

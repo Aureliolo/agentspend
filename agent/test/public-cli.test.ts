@@ -1,40 +1,25 @@
-import { execFile, spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-const execFileAsync = promisify(execFile);
-const main = resolve(import.meta.dirname, "../src/main.ts");
-const tsx = resolve(import.meta.dirname, "../node_modules/tsx/dist/cli.mjs");
+import { cliEnv, expectOneLineError, main, runFailing, tsx, useTmp } from "./cli-helpers.js";
+
 const BASE_ENV = { AGENT_MCP_TOKEN: "", AGENT_PUBLIC_HOST: "", AGENT_STATIC_DIR: "", AGENT_MNEMONIC: "", PORT: "" };
 
-let tmp = "";
-beforeAll(async () => {
-  tmp = await mkdtemp(join(tmpdir(), "agentspend-public-test-"));
-  await writeFile(join(tmp, "index.html"), "<title>demo</title>");
-});
-afterAll(() => rm(tmp, { recursive: true, force: true }));
+const tmp = useTmp("agentspend-public-test-", { "index.html": "<title>demo</title>" });
 
-const env = (extra: Record<string, string>) => ({ ...process.env, ...BASE_ENV, TEMP: tmp, TMP: tmp, TMPDIR: tmp, ...extra });
+const env = (extra: Record<string, string>) => cliEnv(BASE_ENV, tmp(), extra);
 
 it.each<{ name: string; args: string[]; env: Record<string, string>; says: string }>([
   { name: "without --sim", args: ["serve", "--public"], env: { AGENT_MCP_TOKEN: "t", AGENT_PUBLIC_HOST: "h" }, says: "--sim" },
   { name: "without a host", args: ["serve", "--sim", "--public"], env: { AGENT_MCP_TOKEN: "t" }, says: "AGENT_PUBLIC_HOST" },
   { name: "without a token", args: ["serve", "--sim", "--public"], env: { AGENT_PUBLIC_HOST: "h" }, says: "AGENT_MCP_TOKEN" },
 ])("public mode $name exits with one error line", async (c) => {
-  const failed = await execFileAsync(process.execPath, [tsx, main, ...c.args], { env: env(c.env) }).then(
-    () => undefined,
-    (e: unknown) => e as { stderr: string; code: number },
-  );
-  expect(failed?.code).toBe(1);
-  expect(failed?.stderr.trim().split("\n")).toHaveLength(1);
-  expect(failed?.stderr).toContain(c.says);
+  const failed = await runFailing(c.args, env(c.env));
+  expectOneLineError(failed, c.says);
 }, 60_000);
 
 it("public mode serves the real validators and the site on PORT, for the configured Host only", async () => {
@@ -44,7 +29,7 @@ it("public mode serves the real validators and the site on PORT, for the configu
   await new Promise<void>((r) => probe.close(() => { r(); }));
   const host = `127.0.0.1:${String(port)}`;
   const child = spawn(process.execPath, [tsx, main, "serve", "--sim", "--public"], {
-    env: env({ PORT: String(port), AGENT_PUBLIC_HOST: host, AGENT_MCP_TOKEN: "tok", AGENT_STATIC_DIR: tmp }),
+    env: env({ PORT: String(port), AGENT_PUBLIC_HOST: host, AGENT_MCP_TOKEN: "tok", AGENT_STATIC_DIR: tmp() }),
   });
   let stderr = "";
   child.stderr.on("data", (c: Buffer) => void (stderr += c.toString()));

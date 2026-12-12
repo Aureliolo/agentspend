@@ -1,9 +1,12 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { afterEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { startPublic } from "../src/public.js";
 import { demoSetup } from "./helpers.js";
@@ -30,6 +33,8 @@ async function start(extra: Partial<Parameters<typeof startPublic>[0]> = {}) {
     port,
     allowedHost: `127.0.0.1:${String(port)}`,
     token: TOKEN,
+    minOpenGapMs: 0,
+    protectMs: 0,
     open: async () => {
       const id = n++;
       const { service } = await demoSetup({ preflight: false });
@@ -81,9 +86,26 @@ it("gives each MCP session its own account", async () => {
   expect(await call(b, "payment_history")).toHaveLength(0);
 });
 
-it("drops the oldest session at the cap and idle sessions after the idle time", async () => {
+const initialise = (port: number): Promise<number> =>
+  fetch(`http://127.0.0.1:${String(port)}/mcp`, {
+    method: "POST",
+    headers: {
+      host: `127.0.0.1:${String(port)}`,
+      authorization: `Bearer ${TOKEN}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "0" } },
+    }),
+  }).then((r) => r.status);
+
+it("drops the oldest session when the cap is reached", async () => {
   let t = 0;
-  const { port, http, closed } = await start({ maxSessions: 2, idleMs: 1000, now: () => t });
+  const { port, http, closed } = await start({ maxSessions: 2, now: () => t });
   const first = await connect(port);
   t = 10;
   await connect(port);
@@ -92,18 +114,108 @@ it("drops the oldest session at the cap and idle sessions after the idle time", 
   expect(http.live()).toBe(2);
   expect(closed).toEqual([0]);
   await expect(first.callTool({ name: "payment_history", arguments: {} })).rejects.toThrow();
-  t = 5000;
-  await http.sweep();
-  expect(http.live()).toBe(0);
-  expect(closed.sort()).toEqual([0, 1, 2]);
 });
 
-it("refuses every Host header but the configured one, for the site as well", async () => {
+it("drops only the idle sessions on a sweep", async () => {
+  let t = 0;
+  const { port, http, closed } = await start({ idleMs: 1000, now: () => t });
+  await initialise(port);
+  t = 4500;
+  await initialise(port);
+  t = 5000;
+  await http.sweep();
+  expect(http.live()).toBe(1);
+  expect(closed).toEqual([0]);
+});
+
+it("holds the cap when initialisations arrive in parallel", async () => {
+  const { port, http } = await start({ maxSessions: 3, protectMs: 60_000 });
+  const codes = await Promise.all(Array.from({ length: 12 }, () => initialise(port)));
+  expect(codes.filter((c) => c === 200)).toHaveLength(3);
+  expect(codes.filter((c) => c === 503)).toHaveLength(9);
+  expect(http.live()).toBe(3);
+});
+
+it("answers 429 to a second new session inside the gap", async () => {
+  let t = 0;
+  const { port, http } = await start({ minOpenGapMs: 1000, now: () => t });
+  expect(await initialise(port)).toBe(200);
+  t = 999;
+  expect(await initialise(port)).toBe(429);
+  t = 1000;
+  expect(await initialise(port)).toBe(200);
+  expect(http.live()).toBe(2);
+});
+
+it("never evicts a recently used session, and refuses with 503 when all are recent", async () => {
+  let t = 0;
+  const { port, http, closed } = await start({ maxSessions: 1, protectMs: 120_000, now: () => t });
+  expect(await initialise(port)).toBe(200);
+  t = 119_999;
+  expect(await initialise(port)).toBe(503);
+  expect(closed).toEqual([]);
+  t = 120_000;
+  expect(await initialise(port)).toBe(200);
+  expect(closed).toEqual([0]);
+  expect(http.live()).toBe(1);
+});
+
+it("builds no account for an initialise the SDK would refuse", async () => {
+  const { port, closed } = await start();
+  const res = await fetch(`http://127.0.0.1:${String(port)}/mcp`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "0" } } }),
+  });
+  expect(res.status).toBe(406);
+  expect(closed).toEqual([]);
+});
+
+it("guards /mcp by Host, while /healthz and the site answer any Host", async () => {
   const { port } = await start();
   const auth = { authorization: `Bearer ${TOKEN}` };
   expect(await status(port, { ...auth, host: "evil.example" })).toBe(403);
-  expect(await status(port, { ...auth, host: "evil.example" }, "/")).toBe(403);
   expect(await status(port, { ...auth, host: `127.0.0.1:${String(port)}` })).toBe(400);
+  expect((await fetch(`http://127.0.0.1:${String(port)}/healthz`, { headers: { host: "probe.internal" } })).status).toBe(200);
+});
+
+describe("static site", () => {
+  let dir = "";
+  beforeAll(async () => {
+    const parent = await mkdtemp(join(tmpdir(), "agentspend-site-"));
+    dir = join(parent, "dist");
+    await mkdir(join(dir, "assets"), { recursive: true });
+    await writeFile(join(dir, "index.html"), "<html><body>shell</body></html>");
+    await writeFile(join(dir, "assets", "app.js"), "console.log(1)");
+    await writeFile(join(parent, "secret.txt"), "SECRET");
+  });
+  afterAll(() => rm(join(dir, ".."), { recursive: true, force: true }));
+  const get = async (path: string, host = "elsewhere.example") => {
+    const { port } = await start({ staticDir: dir });
+    return fetch(`http://127.0.0.1:${String(port)}${path}`, { headers: { host } });
+  };
+
+  it("serves a file with its type, any Host", async () => {
+    const res = await get("/assets/app.js");
+    expect(res.headers.get("content-type")).toContain("text/javascript");
+    expect(await res.text()).toBe("console.log(1)");
+  });
+  it("gives the shell, with the connect link, for / and unknown paths", async () => {
+    for (const path of ["/", "/nothing/here"]) {
+      const body = await (await get(path)).text();
+      expect(body).toContain("shell");
+      expect(body).toContain('href="/connect"');
+    }
+  });
+  it.each(["/..%2Fsecret.txt", "/%2e%2e/secret.txt", "/..%5Csecret.txt", "/assets/..%2F..%2Fsecret.txt"])("does not climb out of the site folder with %s", async (path) => {
+    expect(await (await get(path)).text()).not.toContain("SECRET");
+  });
+  it("shows the token and the URL on /connect, escaped", async () => {
+    const { port } = await start({ staticDir: dir, token: "t<k>&" });
+    const body = await (await fetch(`http://127.0.0.1:${String(port)}/connect`)).text();
+    expect(body).toContain(`http://127.0.0.1:${String(port)}/mcp`);
+    expect(body).toContain("Bearer t&#60;k&#62;&#38;");
+  });
 });
 
 it("refuses to start without a token", async () => {
