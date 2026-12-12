@@ -84,12 +84,12 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 
 # Try it, and what is tested
 - No keys needed: the [hosted demo](https://aureliolo.github.io/agentspend/) or `just frontend`. A replayed invoice is refused with the rule it broke
-- 77 Aiken, 121 off-chain, 37 agent and 86 dashboard tests, plus 4 browser smoke tests and 3 devnet scripts in CI
+- 77 Aiken, 122 off-chain, 37 agent and 86 dashboard tests, plus 4 browser smoke tests and 3 devnet scripts in CI
 ![Read-only preprod view of the agent's activity](pitch/live-refusals.png)
 
 ---
 # Known limits
-- Not audited: ContractsLibrary and `invoice_mandate`. Draining the account through network fees is untested. The hosted portal that carries the price is not built
+- Not audited: ContractsLibrary and `invoice_mandate`. The hosted portal that carries the price is not built
 - The node does not say why a script failed. The rule names on the proof slide and in the dashboard are the off-chain package's diagnosis of the same invoice
 - A leaked supplier key can invoice up to that supplier's caps until the owner zeroes them or freezes the account. Nonces rise per supplier, so if a later invoice is paid first, the earlier ones become unpayable and must be signed again
 - Business limits: the customer must hold ADA or a Cardano token and keep the agent wallet topped up for network fees. Suppliers must take Cardano payment and keep a signing key. No customer has been asked yet
@@ -100,6 +100,6 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 - Ask: choose us for the Cardano Foundation's $5,000 to ship, with Always True's mainnet support. We use it to ship on mainnet: a scoped review of invoice_mandate's 477 lines (about $4,300, 16 hours at EUR 250), the deployment (about 87 ADA in deposits, refundable) and pilot hosting
 - Pilot balances stay at most 1,000 ADA (assumed) per business until two audits are done: ours of invoice_mandate, about $25,000, and ContractsLibrary's own. No grant round is open today, and we have not found the money for ours yet
 - How we reach businesses: agent builders get the contract, SDK and MCP server free and bring their clients. First candidates come from the Cardano agent builders and ContractsLibrary users we approach before the pilot
-- Milestones: a fee-drain test and the review's fixes, the pilot with real suppliers' keys and the hosted portal, a stablecoin invoice paid on preprod, the full audit once funded, then 23 paying accounts
+- Milestones: the review's fixes, the pilot with real suppliers' keys and the hosted portal, a stablecoin invoice paid on preprod, the full audit once funded, then 23 paying accounts
 Team: AgentSpend Labs is Aurelio Amoroso, working solo
 [github.com/Aureliolo/agentspend](https://github.com/Aureliolo/agentspend) and the hosted demo, [aureliolo.github.io/agentspend](https://aureliolo.github.io/agentspend/)

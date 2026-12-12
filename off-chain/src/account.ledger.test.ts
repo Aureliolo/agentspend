@@ -1,8 +1,8 @@
-import { CachedFetcher, deserializeAddress, MeshWallet, resolveScriptHash } from "@meshsdk/core";
+import { CachedFetcher, deserializeAddress, MeshWallet, resolveScriptHash, TxBuilder } from "@meshsdk/core";
 import { deserializeTx, resolveTxHash } from "@meshsdk/core-cst";
 import { describe, expect, it, vi } from "vitest";
 
-import { AgentSpend } from "./account.js";
+import { AgentSpend, ValidatorRefusal } from "./account.js";
 import { hasBundledBlueprint } from "./blueprint.js";
 import { newSupplierKey, signInvoice } from "./invoice.js";
 import { TestLedger } from "./test-ledger.js";
@@ -198,5 +198,66 @@ async function makeWallet(ledger: TestLedger) {
     expect(sent).toHaveLength(1);
     expect(resolveTxHash(sent[0] ?? "")).toBe(txHash);
     expect((deserializeTx(sent[0] ?? "") as unknown as { isValid: () => boolean }).isValid()).toBe(false);
+  }, 120_000);
+  it("refuses a payment whose network fee is above the fee cap", async () => {
+    const ledger = new TestLedger();
+    const [owner, agent, payee] = [await makeWallet(ledger), await makeWallet(ledger), await makeWallet(ledger)];
+    const [ownerAddress, agentAddress, payeeAddress] = [
+      await owner.getChangeAddress(),
+      await agent.getChangeAddress(),
+      await payee.getChangeAddress(),
+    ];
+    for (const address of [ownerAddress, agentAddress]) {
+      ledger.add(address, [{ unit: "lovelace", quantity: "10000000" }]);
+      ledger.add(address, [{ unit: "lovelace", quantity: "10000000000" }]);
+    }
+    const supplier = newSupplierKey();
+    const { ref } = await AgentSpend.open({
+      provider: ledger.asProvider(),
+      ownerWallet: owner,
+      network: "devnet",
+      agentKeyHash: deserializeAddress(agentAddress).pubKeyHash,
+      suppliers: [
+        { supplier: supplier.publicKey, maxPerInvoice: 20n * ADA, cosignAbove: 50n * ADA, maxPerPeriod: 60n * ADA },
+      ],
+      adaPerOutput: 2n * ADA,
+      periodMs: 3_153_600_000_000,
+      periodMaxLovelace: 100n * ADA,
+      feeCap: 5n * ADA,
+      allowedAssets: [],
+      initialFunds: [{ unit: "lovelace", quantity: 30n * ADA }],
+    });
+    const account = AgentSpend.load(ref, ledger.asProvider());
+    const signed = signInvoice(
+      {
+        account: ref.walletScriptHash + ref.walletTokenName,
+        supplier: supplier.publicKey,
+        nonce: 1n,
+        payee: payeeAddress,
+        policy: "",
+        asset: "",
+        amount: 5n * ADA,
+        due: Date.now() + 3_600_000,
+        reference: "",
+      },
+      supplier.secretKey,
+    );
+    expect((await account.check([signed])).ok).toBe(true);
+
+    // The invoice is valid, so only the fee differs between the two builds.
+    const original: unknown = Reflect.get(TxBuilder.prototype, "build");
+    const build = original as TxBuilder["build"];
+    const withFee = (fee: bigint) =>
+      vi.spyOn(TxBuilder.prototype, "build").mockImplementation(function (this: TxBuilder, parts, options) {
+        return build.call(this, parts, { ...options, fee });
+      });
+    const spy = withFee(6n * ADA);
+    const refused = await account.buildPay([signed], agent, { unguarded: true }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ValidatorRefusal);
+    spy.mockRestore();
+
+    withFee(4n * ADA);
+    const { unsignedTx } = await account.buildPay([signed], agent, { unguarded: true });
+    expect(deserializeTx(unsignedTx).body().fee()).toBe(4n * ADA);
   }, 120_000);
 });

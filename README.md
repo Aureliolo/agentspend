@@ -1,6 +1,6 @@
 # AgentSpend
 
-AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain checks each of those rules on every payment, so a jailbroken model or a stolen agent key cannot get a forged, replayed, redirected or over-cap invoice paid. Three gaps matter most. A jailbroken agent or a stolen agent key can keep the small ADA that rides with a token invoice. The fee cap comes from ContractsLibrary and has no test here. Nothing is audited. [Security model and known limits](#security-model-and-known-limits) lists the rest.
+AgentSpend gives an AI agent a spending account on Cardano. The agent can pay only an invoice that a known supplier signed, once, to the payee named in it, within per-supplier caps, and only while the owner has not frozen the account. The chain checks each of those rules on every payment, so a jailbroken model or a stolen agent key cannot get a forged, replayed, redirected or over-cap invoice paid. Two gaps matter most. A jailbroken agent or a stolen agent key can keep the small ADA that rides with a token invoice. Nothing is audited. [Security model and known limits](#security-model-and-known-limits) lists the rest.
 
 An allow-list only says who may be paid. Here the supplier's signature also fixes the amount, payee and due date, so none can be changed. A nonce stops the same invoice being paid twice.
 
@@ -273,18 +273,18 @@ The first shows `"balance":"147073110"`. The second shows the 10 ADA output to t
 
 ## Tests
 
-Counted from a run of each suite on Windows, one row per component. 120 of the 121 off-chain tests ran there, since the devnet test skips.
+Counted from a run of each suite on Windows, one row per component. 121 of the 122 off-chain tests ran there, since the devnet test skips.
 
 | Component | Tests |
 |---|---|
 | Aiken (`on-chain/`) | 77, of which 10 are property tests |
-| Off-chain (`off-chain/`) | 121, one of which is the devnet end-to-end test and runs only against a devnet |
+| Off-chain (`off-chain/`) | 122, one of which is the devnet end-to-end test and runs only against a devnet |
 | Agent (`agent/`) | 37 |
 | Dashboard unit tests (`frontend/`) | 86 |
 | Dashboard browser smoke (`frontend/smoke/`) | 4 |
 | Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
 
-Each attack below except the last has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name tests with real Ed25519 signatures.
+Each attack below has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name tests with real Ed25519 signatures.
 
 | Attack | Negative test |
 |---|---|
@@ -294,7 +294,7 @@ Each attack below except the last has a test that expects a refusal. The Aiken t
 | Over the cap | `fail_over_the_per_invoice_cap` |
 | Wrong account | `fail_wrong_account` |
 | Frozen account | `fail_frozen` |
-| Fee drain | None. The fee cap is a ContractsLibrary script that we reuse unchanged, and no test here pushes a fee over it. `fail_extra_lovelace_leaves_the_wallet` shows that value beyond the invoices and the fee cannot leave |
+| Fee drain | "refuses a payment whose network fee is above the fee cap" in `off-chain/src/account.ledger.test.ts`: a valid invoice built with a 6 ADA fee against a 5 ADA cap is refused by the real validators, and the same invoice at 4 ADA is built. The cap is the ContractsLibrary script, reused unchanged. `fail_extra_lovelace_leaves_the_wallet` shows that value beyond the invoices and the fee cannot leave |
 
 The agent tests in `agent/test/sim.test.ts` also send the overpay, forged supplier, replay, expired invoice, swapped payee, prompt-injection and needs-co-signature invoices through the real validators and expect each refusal. The injection invoice is signed by an unapproved key and carries a memo that asks the agent to pay a new address, so it is refused by the same supplier rule as the forged supplier. Those seven invoices break six rules.
 
