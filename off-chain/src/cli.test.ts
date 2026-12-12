@@ -108,3 +108,35 @@ it.each([
   expect(out.code).toBe(1);
   expect(out.stderr).toMatch(message);
 }, 60_000);
+
+it("invoice signs with only the supplier key, no owner key and no chain connection", async () => {
+  const { newSupplierKey, publicKeyOf, verifyInvoice } = await import("./invoice.js");
+  const { secretKey } = newSupplierKey();
+  const account = "ab".repeat(28) + "cd";
+  const env = { PATH: process.env.PATH, SUPPLIER_SECRET_KEY: secretKey };
+  const out = await run(
+    process.execPath,
+    [tsx, cli, "invoice", account, "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp", "10", "1"],
+    { env },
+  );
+  const signed = JSON.parse(out.stdout) as { invoice: Record<string, string>; signature: string };
+  expect(signed.invoice.account).toBe(account);
+  expect(signed.invoice.supplier).toBe(publicKeyOf(secretKey));
+  const i = signed.invoice;
+  expect(
+    verifyInvoice({
+      signature: signed.signature,
+      invoice: {
+        account: i.account ?? "",
+        supplier: i.supplier ?? "",
+        nonce: BigInt(i.nonce ?? 0),
+        payee: i.payee ?? "",
+        policy: i.policy ?? "",
+        asset: i.asset ?? "",
+        amount: BigInt(i.amount ?? 0),
+        due: Number(i.due),
+        reference: i.reference ?? "",
+      },
+    }),
+  ).toBe(true);
+}, 60_000);
