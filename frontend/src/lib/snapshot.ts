@@ -1,10 +1,13 @@
 import type { AccountState, Payment } from "agentspend-off-chain";
+import { type Attempt, toAttempt, type WireAttempt } from "./attempts";
 import type { Backend } from "./backend";
 
 export interface Snapshot {
   readAt: string;
   state: AccountState;
   payments: Payment[];
+  /** Absent in a snapshot written before attempts were carried. */
+  attempts?: Attempt[];
 }
 
 const isTag = (v: unknown): v is { $bigint: string } =>
@@ -14,9 +17,13 @@ const isTag = (v: unknown): v is { $bigint: string } =>
   typeof (v as { $bigint?: unknown }).$bigint === "string";
 
 export function parseSnapshot(text: string): Snapshot {
-  return JSON.parse(text, (_key, v: unknown) =>
+  const snapshot = JSON.parse(text, (_key, v: unknown) =>
     isTag(v) ? BigInt(v.$bigint) : v,
-  ) as Snapshot;
+  ) as Omit<Snapshot, "attempts"> & { attempts?: WireAttempt[] };
+  const { attempts, ...rest } = snapshot;
+  return attempts === undefined
+    ? rest
+    : { ...rest, attempts: attempts.map(toAttempt) };
 }
 
 /** The snapshot the site was built with, or undefined when the build made none. */
@@ -53,6 +60,7 @@ export function createSnapshotBackend(snapshot: Snapshot): Backend {
       return {
         state: () => Promise.resolve(snapshot.state),
         history: () => Promise.resolve(snapshot.payments),
+        attempts: () => Promise.resolve(snapshot.attempts ?? []),
         check: refuse,
         fund: refuse,
         setSuppliers: refuse,

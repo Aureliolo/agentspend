@@ -51,6 +51,16 @@ export function formatHistory(payments: Payment[]): string {
     .join("\n");
 }
 
+/** What the attempt command prints right after the node accepts the transaction. */
+export const attemptSubmitted = (txHash: string) => `Submitted ${txHash} with the validity flag false. Waiting for the chain to show it.`;
+
+/** What it prints once the transaction has been seen on chain. */
+export const attemptConfirmed = (txHash: string) =>
+  `Confirmed on chain: ${txHash} is recorded as a failed-script transaction and took only the collateral.`;
+
+/** What it prints when the chain has not shown the transaction in time. The node did accept it. */
+export const attemptUnseen = (txHash: string) => `Not seen on chain yet. Look up ${txHash} before sending another attempt.`;
+
 export const showState = (state: AccountState, json: boolean, now = Date.now()) =>
   json ? stringify(withoutScripts(state)) : formatState(state, now);
 

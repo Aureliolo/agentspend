@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 
-import { ada, formatHistory, formatState, showHistory, showState } from "./format.js";
+import { ada, attemptConfirmed, attemptSubmitted, attemptUnseen, formatHistory, formatState, showHistory, showState } from "./format.js";
 import type { AccountState } from "./types.js";
+
+it("says an attempt was submitted before it says the chain recorded it", () => {
+  const hash = "ab".repeat(32);
+  expect(attemptSubmitted(hash)).not.toMatch(/recorded|confirmed/i);
+  expect(attemptConfirmed(hash)).toMatch(/^Confirmed on chain/);
+  expect(attemptUnseen(hash)).toMatch(/^Not seen on chain yet/);
+});
 
 it("shows lovelace as ADA", () => {
   expect(ada(147_073_110n)).toBe("147.07311 ADA");

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { YaciProvider } from "@meshsdk/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createProvider, loadRef, selectProvider, StrictKoiosProvider, topupOnDevnet } from "./node.js";
+import { createProvider, loadRef, selectProvider, sendLovelace, StrictKoiosProvider, topupOnDevnet } from "./node.js";
+import { TestLedger } from "./test-ledger.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -113,4 +114,15 @@ it("a missing account names the accounts that exist, sorted", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("sends lovelace from one wallet to another and returns the hash once the output shows", async () => {
+  const ledger = new TestLedger();
+  const [from, to] = [await ledger.newWallet(), await ledger.newWallet()];
+  ledger.add(await from.getChangeAddress(), [{ unit: "lovelace", quantity: "50000000" }]);
+  const toAddress = await to.getChangeAddress();
+  const hash = await sendLovelace(ledger.asProvider(), from, toAddress, 10_000_000n);
+  expect(hash).toMatch(/^[0-9a-f]{64}$/);
+  const received = (await ledger.fetchAddressUTxOs(toAddress)).flatMap((u) => u.output.amount);
+  expect(received).toEqual([{ unit: "lovelace", quantity: "10000000" }]);
 });

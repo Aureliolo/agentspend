@@ -1,8 +1,10 @@
 import { buildFeed } from "./lib/feed";
 import {
+  explorerTx,
   formatAmount,
   formatTime,
   REASON_TEXT,
+  shortHex,
   supplierLabel,
 } from "./lib/format";
 import { useSession } from "./session";
@@ -18,7 +20,7 @@ export function Activity() {
         {backend.mode === "demo"
           ? "No agent runs in demo mode. This lists the invoices you submitted as the agent in the Supplier tool tab, paid or refused, and why. Payments marked Seeded came with the demo account."
           : backend.readOnly
-            ? "A snapshot of the chain taken when this site was built. Paid invoices come from the chain."
+            ? "A snapshot of the chain taken when this site was built. Paid invoices come from the chain. Each refused attempt is a failed transaction on chain that took only its collateral."
             : "Updates every few seconds. Paid invoices come from the chain. Refusals show why the rules said no."}
       </p>
       {feed.length === 0 ? (
@@ -57,6 +59,19 @@ export function Activity() {
                     {name(item.attempt.supplier)}, invoice #
                     {item.attempt.nonce.toString()}:{" "}
                     {item.attempt.reasons.map((r) => REASON_TEXT[r]).join(". ")}
+                    {item.attempt.txHash !== undefined && (
+                      <>
+                        {". "}
+                        <a
+                          href={explorerTx(item.attempt.txHash)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {shortHex(item.attempt.txHash, 6)}
+                          <span className="sr-only"> (opens the explorer)</span>
+                        </a>
+                      </>
+                    )}
                   </span>
                 )}
                 <time dateTime={new Date(item.time).toISOString()}>
