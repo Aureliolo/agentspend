@@ -1,5 +1,5 @@
 # Frontend (Vite + React + MeshJS): the AgentSpend dashboard.
-# Reads the off-chain package only through its package. Without a
+# Reads the off-chain package only through its build output. Without a
 # VITE_BLOCKFROST_KEY or VITE_DEMETER_API_KEY in .env it runs in demo mode, with no chain,
 # and "serve" adds a read-only view of the real preprod account, read keyless.
 
