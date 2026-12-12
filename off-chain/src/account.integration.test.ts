@@ -142,7 +142,8 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
       });
       expect(refusal.reasons).toContain(rule);
       // The collateral return is indexed with the spent collateral gone, so the next attempt picks a live UTxO.
-      await poll(agentUtxos, (u) => u.some((x) => x.input.txHash === txHash));      expect(await agentLovelace()).toBeLessThan(before.agent);
+      await poll(agentUtxos, (u) => u.some((x) => x.input.txHash === txHash));
+      expect(await agentLovelace()).toBeLessThan(before.agent);
       expect(before.agent - (await agentLovelace())).toBeLessThan(5n * ADA);
       const after = await account.state();
       expect(after.balance).toEqual(before.account.balance);

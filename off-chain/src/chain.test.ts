@@ -62,6 +62,19 @@ describe("waitForTx", () => {
     await waitForTx(f as never, "tx", "addr", 10_000);
     expect(f.fetchAddressUTxOs).toHaveBeenCalledTimes(2);
   });
+
+  it("ignores collateral and reference inputs, which stay unspent", async () => {
+    const f = fetcher([[utxo("tx", 0), utxo("coll", 0), utxo("ref", 0)]]);
+    f.get.mockResolvedValue({
+      inputs: [
+        { tx_hash: "old", output_index: 1, collateral: false },
+        { tx_hash: "coll", output_index: 0, collateral: true },
+        { tx_hash: "ref", output_index: 0, reference: true },
+      ],
+    });
+    await waitForTx(f as never, "tx", "addr", 10_000);
+    expect(f.fetchAddressUTxOs).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("withScriptsFailed", () => {

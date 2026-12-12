@@ -103,7 +103,14 @@ async function addressSettled(fetcher: IFetcher, txHash: string, address: string
   const listed = await fetcher.fetchAddressUTxOs(address);
   if (!listed.some((u) => u.input.txHash === txHash)) return false;
   if (fetcher instanceof KoiosProvider) return true;
-  const spent = ((await getJson(fetcher, `txs/${txHash}/utxos`)).inputs ?? []) as { tx_hash: string; output_index: number }[];
+  const listedInputs = ((await getJson(fetcher, `txs/${txHash}/utxos`)).inputs ?? []) as {
+    tx_hash: string;
+    output_index: number;
+    collateral?: boolean;
+    reference?: boolean;
+  }[];
+  // Blockfrost also lists collateral and reference inputs, which a valid tx leaves unspent.
+  const spent = listedInputs.filter((s) => !s.collateral && !s.reference);
   return !spent.some((s) => listed.some((u) => u.input.txHash === s.tx_hash && u.input.outputIndex === s.output_index));
 }
 
