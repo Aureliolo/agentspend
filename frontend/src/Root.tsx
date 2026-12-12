@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { App } from "./App";
+import { TryIt } from "./TryIt";
 import type { Backend } from "./lib/backend";
 import {
   createSnapshotBackend,
@@ -20,10 +21,20 @@ export function Root({
 }) {
   const [backend, setBackend] = useState(first);
   const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [intro, setIntro] = useState(first.mode === "demo");
   useEffect(() => {
     // Keys take priority, so the snapshot view is offered only from the demo.
     if (!keyed) void fetchSnapshot(snapshotUrl).then(setSnapshot);
   }, [keyed, snapshotUrl]);
+  if (intro) {
+    return (
+      <TryIt
+        onOpenDashboard={() => {
+          setIntro(false);
+        }}
+      />
+    );
+  }
   return (
     <App
       backend={backend}

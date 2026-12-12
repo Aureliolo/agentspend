@@ -33,6 +33,9 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
   await page.goto(url, { waitUntil: "load" });
+  await page
+    .getByRole("button", { name: "Open the full dashboard" })
+    .click({ timeout: 30_000 });
   await page.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
   await page.getByRole("region", { name: "How to try AgentSpend" }).waitFor();
   await page
@@ -128,6 +131,9 @@ const freshDemo = async (): Promise<Page> => {
   if (url === undefined) throw new Error("preview server has no URL");
   const fresh = await browser.newPage();
   await fresh.goto(url, { waitUntil: "load" });
+  await fresh
+    .getByRole("button", { name: "Open the full dashboard" })
+    .click({ timeout: 30_000 });
   await fresh.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
   await fresh.getByRole("button", { name: "Supplier tool" }).click();
   await fresh
@@ -142,6 +148,31 @@ const signAndSubmit = async (p: Page, amount: string) => {
   await p.getByLabel("Signed invoice JSON").waitFor();
   await p.getByRole("button", { name: "Submit as the agent" }).click();
 };
+
+it("plays the try-it story from the first screen and shows the refusals", async () => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  const p = await browser.newPage();
+  await p.goto(url, { waitUntil: "load" });
+  await p
+    .getByText("See what was refused and why.")
+    .waitFor({ timeout: 30_000 });
+  await p.getByRole("button", { name: "Play the story" }).click();
+  await p.getByRole("button", { name: "Skip ahead" }).click();
+  await p.locator(".story-card.paid").waitFor();
+  expect(
+    await p.locator(".story-card.refused h2").allInnerTexts(),
+  ).toHaveLength(4);
+  expect(
+    await p.locator(".story-card.refused .verdict-line").allInnerTexts(),
+  ).toEqual([
+    "Refused: this bill was already paid.",
+    "Refused: this supplier is not on your list.",
+    "Refused: this bill is bigger than the most you allow for this supplier.",
+    "Refused: you froze the account, so nothing can be paid.",
+  ]);
+  await p.close();
+});
 
 it("shows one refusal, in the verdict and once in the feed", async () => {
   const p = await freshDemo();

@@ -11,6 +11,9 @@ vi.mock("@meshsdk/react", () => ({
 
 const offer = "View the live preprod account (read-only)";
 
+const openDashboard = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: "Open the full dashboard" }));
+
 async function stubSnapshot() {
   const body = await snapshotFixture();
   const fetchMock = vi.fn(() =>
@@ -38,6 +41,7 @@ describe("the entry point's choice", () => {
         snapshotUrl="/live-snapshot.json"
       />,
     );
+    await openDashboard(user);
     await user.click(await screen.findByRole("button", { name: offer }));
     expect(await screen.findByText("Preprod, read-only")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/live-snapshot.json");
@@ -56,6 +60,7 @@ describe("the entry point's choice", () => {
         snapshotUrl="/live-snapshot.json"
       />,
     );
+    await openDashboard(userEvent.setup());
     await screen.findAllByText("Demo mode");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: offer })).toBeNull();

@@ -546,3 +546,42 @@ th {
     transition: all 0.15s;
   }
 }
+
+.story .lead {
+  font-size: 1.05rem;
+}
+.story-cards {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+.story-card {
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  background: var(--surface);
+  border-left: 6px solid var(--muted);
+}
+.story-card.paid {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+.story-card.refused {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+.story-card h2 {
+  font-size: 0.95rem;
+  margin: 0 0 0.3rem;
+}
+.story-card .verdict-line {
+  margin: 0;
+  font-weight: 700;
+}
+.story-card details {
+  margin-top: 0.5rem;
+}
+.story-card dl.facts div {
+  display: contents;
+}
