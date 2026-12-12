@@ -152,11 +152,11 @@ it.each([["demo"], ["AB".repeat(28)], ["ab".repeat(27)], ["ab".repeat(61)]])(
     const failed = await run(process.execPath, [tsx, cli, "invoice", account, "addr_test1x", "10", "1"], {
       env: { PATH: process.env.PATH, SUPPLIER_SECRET_KEY: newSupplierKey().secretKey },
     }).then(
-      () => ({ stderr: "", code: 0 }),
-      (e: { stderr: string; code: number }) => e,
+      () => undefined,
+      (e: unknown) => e as { stderr: string; code: number },
     );
-    expect(failed.code).toBe(1);
-    expect(failed.stderr).toMatch(/accountId must be the wallet policy id/);
+    expect(failed?.code).toBe(1);
+    expect(failed?.stderr).toMatch(/accountId must be the wallet policy id/);
   },
   60_000,
 );
