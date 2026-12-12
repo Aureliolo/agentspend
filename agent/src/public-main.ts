@@ -27,7 +27,11 @@ async function servePublic(preflight: boolean): Promise<void> {
   const token = opt("AGENT_MCP_TOKEN");
   if (!token) throw new ConfigError("The HTTP transport needs AGENT_MCP_TOKEN", { env: true, sim: false });
   const staticDir = opt("AGENT_STATIC_DIR") ?? join(root, "frontend", "dist");
-  const sim = startSimHost();
+  let stop: (code: number) => void = () => undefined;
+  const sim = startSimHost((e) => {
+    log(`The simulated chain worker stopped: ${e.message}`);
+    stop(1);
+  });
   const http = await startPublic({
     port: Number(opt("PORT") ?? 3939),
     allowedHost,
@@ -39,7 +43,7 @@ async function servePublic(preflight: boolean): Promise<void> {
     open: () => sim.open({ preflight }),
   });
   log(`Public mode: one account per session, host ${allowedHost}, MCP on ${http.url}`);
-  const stop = (code: number): void => void http.close().finally(() => void sim.stop().finally(() => process.exit(code)));
+  stop = (code: number): void => void http.close().finally(() => void sim.stop().finally(() => process.exit(code)));
   process.once("SIGINT", () => { stop(130); });
   process.once("SIGTERM", () => { stop(143); });
   try {

@@ -16,7 +16,14 @@ type Distribute<T> = T extends unknown ? Omit<T, "id"> : never;
  * Runs the simulated chain in one worker thread, which owns the base chain and every session's copy.
  * The thread that calls this keeps HTTP and never waits on a payment: a session's service forwards each call.
  */
-export function startSimHost(): { ready: Promise<void>; isReady(): boolean; open(o: { preflight: boolean; jailbroken?: boolean }): Promise<SimSession>; stop(): Promise<void> } {
+export function startSimHost(onLost: (e: Error) => void = () => undefined): {
+  ready: Promise<void>;
+  isReady(): boolean;
+  open(o: { preflight: boolean; jailbroken?: boolean }): Promise<SimSession>;
+  stop(): Promise<void>;
+  /** Ends the worker as a crash would, so onLost runs. For tests. */
+  crash(): Promise<void>;
+} {
   const ts = import.meta.url.endsWith(".ts");
   const worker = new Worker(new URL(`./sim-worker.${ts ? "ts" : "js"}`, import.meta.url), {
     // Source runs through tsx. A compiled build needs nothing.
@@ -27,6 +34,7 @@ export function startSimHost(): { ready: Promise<void>; isReady(): boolean; open
   let id = 0;
   let isReady = false;
   let failure: Error | undefined;
+  let stopping = false;
   let onReady: () => void = () => undefined;
   let onFail: (e: Error) => void = () => undefined;
   const ready = new Promise<void>((res, rej) => {
@@ -36,8 +44,11 @@ export function startSimHost(): { ready: Promise<void>; isReady(): boolean; open
   ready.catch(() => undefined);
 
   const fail = (e: Error): void => {
+    const first = failure === undefined;
     failure ??= e;
     onFail(failure);
+    // A worker that dies after boot leaves a server that answers but cannot open a session: the caller restarts the process.
+    if (first && isReady && !stopping) onLost(failure);
     for (const p of pending.values()) p.reject(failure);
     pending.clear();
   };
@@ -79,6 +90,10 @@ export function startSimHost(): { ready: Promise<void>; isReady(): boolean; open
       };
     },
     async stop() {
+      stopping = true;
+      await worker.terminate();
+    },
+    async crash() {
       await worker.terminate();
     },
   };

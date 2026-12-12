@@ -29,8 +29,10 @@ export interface PublicOptions {
   staticDir?: string;
   maxSessions?: number;
   idleMs?: number;
-  /** Fewest ms between two new sessions, for the whole server. */
+  /** Fewest ms between two new sessions, for the whole server. An open that arrives sooner waits its turn. */
   minOpenGapMs?: number;
+  /** Longest an open may wait for its turn before it gets 429. */
+  maxOpenWaitMs?: number;
   /** Fewest ms between two new sessions of one client. */
   clientGapMs?: number;
   /** A session with a tool call within this many ms is never evicted to make room. A ping or a list does not count. */
@@ -120,6 +122,7 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   const idleMs = o.idleMs ?? 15 * 60_000;
   const minOpenGapMs = o.minOpenGapMs ?? 300;
   const isReady = o.ready ?? (() => true);
+  const maxOpenWaitMs = o.maxOpenWaitMs ?? 5000;
   const clientGapMs = o.clientGapMs ?? 3000;
   const protectMs = o.protectMs ?? 2 * 60_000;
   const maxPerClient = o.maxPerClient ?? 3;
@@ -159,9 +162,11 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
     for (const [c, at] of [...lastOpenBy]) if (now() - at >= clientGapMs) lastOpenBy.delete(c);
   };
   // Synchronous from the check to the reservation, so parallel initialisations cannot pass the cap together.
-  const admit = (client: string): void => {
+  // Returns how long this open waits for its turn in the server-wide spacing.
+  const admit = (client: string): number => {
     const t = now();
-    if (t - lastOpen < minOpenGapMs) throw new Refusal(429, Math.ceil(minOpenGapMs / 1000));
+    const turn = Math.max(t, lastOpen + minOpenGapMs);
+    if (turn - t > maxOpenWaitMs) throw new Refusal(429, Math.ceil(minOpenGapMs / 1000));
     const sinceClient = t - (lastOpenBy.get(client) ?? -Infinity);
     if (sinceClient < clientGapMs) throw new Refusal(429, Math.ceil((clientGapMs - sinceClient) / 1000));
     // Every refusal comes before any drop, so a refused open costs nobody a session.
@@ -175,16 +180,17 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
       : [];
     if (victims.length < needed) throw new Refusal(503, 30);
     for (const [id] of [...ownDrops, ...victims]) void drop(id);
-    lastOpen = t;
+    lastOpen = turn;
     lastOpenBy.set(client, t);
     opening += 1;
     openingBy.set(client, (openingBy.get(client) ?? 0) + 1);
+    return turn - t;
   };
 
   /** The slot stays reserved until `done`, which runs once the session is registered or the request failed. */
   async function open(client: string): Promise<{ transport: StreamableHTTPServerTransport; done(): void }> {
     if (!isReady()) throw new Refusal(503, 5);
-    admit(client);
+    const wait = admit(client);
     let sim: SimSession | undefined;
     let released = false;
     const release = (): void => {
@@ -195,6 +201,7 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
       released = true;
     };
     try {
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       sim = await o.open();
       const opened = sim;
       const server = createMcpServer(opened.service);

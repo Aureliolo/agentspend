@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startPublic } from "../src/public.js";
 import { startSimHost } from "../src/sim-host.js";
@@ -196,16 +196,39 @@ it("holds the cap when initialisations arrive in parallel", async () => {
   expect(http.live()).toBe(3);
 });
 
-it("answers 429 to a second new session inside the gap", async () => {
-  let t = 0;
-  const { port, http } = await start({ minOpenGapMs: 1000, now: () => t });
+it("makes a new session inside the gap wait its turn, and refuses one that would wait too long", async () => {
+  const { port, http } = await start({ minOpenGapMs: 60, maxOpenWaitMs: 100, now: () => 0 });
   expect(await initialise(port)).toBe(200);
-  t = 999;
+  expect(await initialise(port)).toBe(200);
   expect(await initialise(port)).toBe(429);
-  t = 1000;
-  expect(await initialise(port)).toBe(200);
   expect(http.live()).toBe(2);
 });
+
+it("lets three judges from three addresses open at the same moment", async () => {
+  const { port, http } = await start({ minOpenGapMs: 300, trustProxy: 1 });
+  const codes = await Promise.all(["1.1.1.1", "2.2.2.2", "3.3.3.3"].map(async (ip) => (await sessionOf(port, { "x-forwarded-for": ip })).status));
+  expect(codes).toEqual([200, 200, 200]);
+  expect(http.live()).toBe(3);
+});
+
+it("tells the host when the worker dies after it was ready", async () => {
+  const lost: Error[] = [];
+  const sim = startSimHost((e) => { lost.push(e); });
+  await sim.ready;
+  await sim.crash();
+  await vi.waitFor(() => { expect(lost).toHaveLength(1); });
+  await sim.stop();
+  expect(lost).toHaveLength(1);
+}, 120_000);
+
+it("does not report an orderly stop as a lost worker", async () => {
+  const lost: Error[] = [];
+  const sim = startSimHost((e) => { lost.push(e); });
+  await sim.ready;
+  await sim.stop();
+  await new Promise((r) => setTimeout(r, 100));
+  expect(lost).toHaveLength(0);
+}, 120_000);
 
 it("never evicts a recently used session, and refuses with 503 when all are recent", async () => {
   let t = 0;
@@ -329,15 +352,11 @@ it("prefers the client header when it is set and present", async () => {
   expect(http.live()).toBe(3);
 });
 
-it("spaces new sessions by default at 0.3 s server-wide and 3 s per client", async () => {
+it("spaces new sessions of one client by default at 3 s", async () => {
   let t = 0;
   const { port } = await start({ minOpenGapMs: undefined, clientGapMs: undefined, trustProxy: 1, now: () => t });
   const a = { "x-forwarded-for": "1.1.1.1" };
   expect((await sessionOf(port, a)).status).toBe(200);
-  t = 299;
-  expect((await sessionOf(port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(429);
-  t = 300;
-  expect((await sessionOf(port, { "x-forwarded-for": "2.2.2.2" })).status).toBe(200);
   t = 2999;
   expect((await sessionOf(port, a)).status).toBe(429);
   t = 3000;
