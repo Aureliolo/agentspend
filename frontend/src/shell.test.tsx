@@ -166,7 +166,7 @@ describe("the bills register", () => {
     const link = screen.getByRole("link", { name: "Export CSV" });
     const csv = decodeURIComponent(link.getAttribute("href") ?? "");
     expect(csv).toContain(
-      '"When (UTC)","Supplier","Invoice","Amount","Status"\n',
+      '"When (UTC)","Supplier","Invoice","Amount","Status","Reason"\n',
     );
     expect(csv.split("\n").length).toBeGreaterThan(1);
   });

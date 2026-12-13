@@ -193,6 +193,7 @@ export function Bills({
       "Invoice",
       "Amount",
       "Status",
+      "Reason",
       ...(hasReceipts ? ["Receipt"] : []),
     ],
     ...rows.map((i) => {
@@ -203,6 +204,9 @@ export function Bills({
         f.nonce.toString(),
         formatAmount(f.unit, f.amount),
         STATUS_LABEL[billStatus(i)],
+        (i.kind === "refused" ? i.attempt.reasons : [])
+          .map((r) => REASON_TEXT[r])
+          .join("; "),
         ...(hasReceipts ? [f.txHash ?? ""] : []),
       ];
     }),

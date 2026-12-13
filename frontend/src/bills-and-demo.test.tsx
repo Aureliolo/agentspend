@@ -168,6 +168,26 @@ describe("the bills tabs", () => {
     );
   });
 
+  it("exports the reason of each refused bill", async () => {
+    const user = setup();
+    render(<App backend={createFakeBackend()} />);
+    await user.click(await screen.findByRole("button", { name: "Bills" }));
+    await waitFor(() => {
+      const href =
+        screen.getByRole("link", { name: "Export CSV" }).getAttribute("href") ??
+        "";
+      const [header, ...rows] = decodeURIComponent(href)
+        .replace("data:text/csv;charset=utf-8,", "")
+        .split("\n");
+      expect(header).toBe(
+        '"When (UTC)","Supplier","Invoice","Amount","Status","Reason"',
+      );
+      expect(rows.some((r) => r.includes(REASON_TEXT["replayed-nonce"]))).toBe(
+        true,
+      );
+    });
+  });
+
   it("protects a CSV cell that starts like a formula", async () => {
     const user = setup();
     render(<App backend={createFakeBackend()} />);

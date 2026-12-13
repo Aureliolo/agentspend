@@ -86,7 +86,7 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 
 # Try it, and what is tested
 - No keys needed: the [hosted demo](https://aureliolo.github.io/agentspend/) or `just frontend`. The off-chain rules refuse a replayed invoice there, and the Real validators tab of the Agent demo runs the compiled scripts
-- 77 Aiken, 140 off-chain, 78 agent and 168 dashboard tests, plus 10 browser smoke tests and 3 devnet scripts. The devnet end-to-end test runs only in CI on Linux
+- 77 Aiken, 140 off-chain, 78 agent and 173 dashboard tests, plus 10 browser smoke tests and 3 devnet scripts. The devnet end-to-end test runs only in CI on Linux
 
 ---
 # Known limits

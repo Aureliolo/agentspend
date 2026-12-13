@@ -39,7 +39,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 export function SupplierLimits({ terms }: { terms: SupplierTerms }) {
   const unit = invoiceUnit(terms);
   return (
-    <dl className="facts">
+    <dl className="facts limits">
       <dt>Max per invoice</dt>
       <dd>{formatAmount(unit, terms.maxPerInvoice)}</dd>
       <dt>Owner co-signs above</dt>

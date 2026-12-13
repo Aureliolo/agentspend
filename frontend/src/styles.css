@@ -1257,3 +1257,73 @@ details.more ul {
   margin: 0;
   padding-left: 1.2rem;
 }
+
+/* Wide screens: the intro sits above a three-column step list, so the played story fits one screen. */
+@media (min-width: 57rem) {
+  .demo-panel.story {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .demo-panel.story > .inbox {
+    align-self: stretch;
+  }
+  .story > .intro .card-body {
+    padding: 0.5rem 1rem;
+  }
+  #root .story > .intro p {
+    margin: 0 0 0.4rem;
+  }
+  .story > .intro .card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    column-gap: 1.5rem;
+    align-items: center;
+  }
+  .story > .intro .card-body > * {
+    grid-column: 1;
+  }
+  .story > .intro .card-body > .fine {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .story-card {
+    padding-block: 0.25rem;
+  }
+  .story-card .verdict-line {
+    font-size: 0.8125rem;
+    margin-top: 0.1rem;
+  }
+  .story-card details {
+    margin-top: 0.1rem;
+  }
+  .story-card .ask,
+  .story-card .call {
+    margin: 0;
+  }
+  .story-card .call {
+    font-size: 0.72rem;
+  }
+  .story-card .eyebrow,
+  #root .story-card h3 {
+    display: inline;
+  }
+  .story-card .eyebrow {
+    margin-right: 0.5rem;
+  }
+  .inbox-head {
+    min-height: 2rem;
+  }
+  .facts.limits {
+    grid-template-columns: repeat(2, auto 1fr) auto 1fr;
+    column-gap: 0.75rem;
+  }
+  .story > .intro .card-head {
+    min-height: 0;
+    padding-block: 0.4rem;
+  }
+  #root .story-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+  }
+}
