@@ -35,7 +35,7 @@ describe("the validator panel", () => {
     expect(
       await screen.findByText(/not built.*just build/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("shows progress and each verdict with the failing script and the time", async () => {

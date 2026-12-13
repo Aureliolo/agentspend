@@ -1,28 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import { STEPS } from "./lib/steps";
-import { ValidatorCheck } from "./ValidatorCheck";
 import type { StoryCard } from "./lib/story";
-import { Brand, ThemeButton, useTheme } from "./theme";
+import { Tabs, tabPanel } from "./Tabs";
+import { ValidatorCheck } from "./ValidatorCheck";
 
 const PACE_MS = 3_500;
 
+type DemoTab = "story" | "attack" | "validators";
+
+const TABS: [DemoTab, string][] = [
+  ["story", "Story"],
+  ["attack", "Try an attack"],
+  ["validators", "Real validators"],
+];
+
 export function TryIt({
   play,
-  onOpenDashboard,
-  onViewLive,
   onBusy,
+  slotRef,
 }: {
   play: () => Promise<StoryCard[]>;
-  onOpenDashboard: () => void;
-  onViewLive?: (() => void) | undefined;
   /** Told whether a story is loading or playing, so background work can wait. */
   onBusy?: ((busy: boolean) => void) | undefined;
+  /** Where the dashboard puts its attack card once it has loaded. */
+  slotRef?: ((el: HTMLElement | null) => void) | undefined;
 }) {
+  const [tab, setTab] = useState<DemoTab>("story");
   const [cards, setCards] = useState<StoryCard[]>();
   const [shown, setShown] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [theme, toggleTheme] = useTheme();
   const list = useRef<HTMLOListElement>(null);
   const playing = cards !== undefined && shown < cards.length;
 
@@ -78,76 +85,65 @@ export function TryIt({
   };
 
   return (
-    <>
-      <a className="skip" href="#main">
-        Skip to content
-      </a>
-      <header className="top">
-        <Brand>
-          <span className="pill demo">Demo mode</span>
-        </Brand>
-        <div className="top-actions">
-          <ThemeButton theme={theme} toggle={toggleTheme} />
-        </div>
-      </header>
-      <main id="main" className="story">
-        <section className="card intro" aria-label="Try AgentSpend">
-          <h1 className="headline">
-            Watch an AI agent try to spend your money
-          </h1>
-          <p className="lead">
-            AgentSpend is a spending account for an AI agent. You set the rules,
-            and the agent cannot break them.
-          </p>
-          <ol className="steps">
-            <li>Press play.</li>
-            <li>Watch the agent try to pay.</li>
-            <li>See what was refused and why.</li>
-          </ol>
-          <div className="row actions">
-            <button
-              type="button"
-              className="btn primary"
-              aria-disabled={loading}
-              onClick={start}
-            >
-              {loading
-                ? "Loading the story…"
-                : cards
-                  ? "Play the story again"
-                  : "Play the story"}
-            </button>
-            <button type="button" className="btn" onClick={onOpenDashboard}>
-              Open the full dashboard
-            </button>
-            {onViewLive ? (
-              <button type="button" className="btn" onClick={onViewLive}>
-                View the real preprod account (read-only snapshot)
-              </button>
-            ) : null}
-          </div>
-          {failed ? (
-            <p role="alert" className="error">
-              The story could not run. Open the full dashboard instead.
+    <div className="demo">
+      <Tabs
+        label="Agent demo"
+        base="demo"
+        tabs={TABS}
+        value={tab}
+        onChange={setTab}
+      />
+      <div
+        className="demo-panel story"
+        {...tabPanel("demo", "story")}
+        hidden={tab !== "story"}
+      >
+        <section className="card intro" aria-labelledby="intro-title">
+          <header className="card-head">
+            <h2 id="intro-title">Watch an AI agent try to spend your money</h2>
+          </header>
+          <div className="card-body">
+            <p className="lead">
+              AgentSpend is a spending account for an AI agent. You set the
+              rules, and the agent cannot break them.
             </p>
-          ) : null}
-          <p className="muted fine">
-            It needs no wallet and no keys. The agent in this story is scripted,
-            the blockchain is simulated in your browser and the rules are
-            checked by AgentSpend's own off-chain code, not by the compiled
-            validators. To see the compiled validators decide, use the check
-            below the story. For refusals on a real chain, see the preprod
-            account.
-          </p>
+            <div className="row actions">
+              <button
+                type="button"
+                className="btn primary"
+                aria-disabled={loading}
+                onClick={start}
+              >
+                {loading
+                  ? "Loading the story…"
+                  : cards
+                    ? "Play the story again"
+                    : "Play the story"}
+              </button>
+              {playing ? (
+                <button type="button" className="btn quiet" onClick={skip}>
+                  Skip ahead
+                </button>
+              ) : null}
+            </div>
+            {failed ? (
+              <p role="alert" className="error">
+                The story could not run. Open the dashboard from the sidebar
+                instead.
+              </p>
+            ) : null}
+            <p className="muted fine">
+              No wallet or keys needed. The agent is scripted and the chain is
+              simulated in your browser, so AgentSpend's own off-chain code
+              checks the rules here, not the compiled validators. The Real
+              validators tab runs those. The preprod account shows refusals on a
+              real chain.
+            </p>
+          </div>
         </section>
         <section className="inbox">
           <div className="inbox-head">
-            <h2 id="inbox-title">The agent's inbox</h2>
-            {playing ? (
-              <button type="button" className="btn quiet" onClick={skip}>
-                Skip ahead
-              </button>
-            ) : null}
+            <h2 id="inbox-title">The story, step by step</h2>
           </div>
           <ol
             ref={list}
@@ -161,7 +157,6 @@ export function TryIt({
                 return (
                   <li key={step.title} className="story-card pending">
                     <h3>{step.title}</h3>
-                    <p className="muted">Waiting for play</p>
                   </li>
                 );
               return (
@@ -198,8 +193,21 @@ export function TryIt({
             })}
           </ol>
         </section>
+      </div>
+      <div
+        className="demo-panel"
+        {...tabPanel("demo", "attack")}
+        hidden={tab !== "attack"}
+      >
+        <div ref={slotRef} className="attack-slot" />
+      </div>
+      <div
+        className="demo-panel"
+        {...tabPanel("demo", "validators")}
+        hidden={tab !== "validators"}
+      >
         <ValidatorCheck />
-      </main>
-    </>
+      </div>
+    </div>
   );
 }

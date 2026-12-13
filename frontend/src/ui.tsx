@@ -1,6 +1,39 @@
 import type { SupplierTerms } from "agentspend-off-chain";
 import { cloneElement, isValidElement, useId, type ReactNode } from "react";
-import { formatAmount, invoiceUnit } from "./lib/format";
+import { formatAmount, formatTime, invoiceUnit, utcStamp } from "./lib/format";
+
+/** A moment in the viewer's time zone, with the UTC time on hover. */
+export function Time({ ms }: { ms: number }) {
+  return (
+    <time dateTime={new Date(ms).toISOString()} title={utcStamp(ms)}>
+      {formatTime(ms)}
+    </time>
+  );
+}
+
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  return (
+    <button
+      type="button"
+      className="btn quiet copy"
+      onClick={() => void navigator.clipboard.writeText(text)}
+    >
+      <svg
+        viewBox="0 0 16 16"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
+      </svg>
+      <span className="sr-only">{label}</span>
+    </button>
+  );
+}
 
 /** The three limits the chain holds a supplier to, in the supplier's own asset. */
 export function SupplierLimits({ terms }: { terms: SupplierTerms }) {
@@ -66,15 +99,22 @@ export function Field({
 
 export function Card({
   title,
+  action,
+  className,
   children,
 }: {
   title: string;
+  action?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="card">
-      <h2>{title}</h2>
-      {children}
+    <section className={className ? `card ${className}` : "card"}>
+      <header className="card-head">
+        <h2>{title}</h2>
+        {action}
+      </header>
+      <div className="card-body">{children}</div>
     </section>
   );
 }

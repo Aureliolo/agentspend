@@ -32,5 +32,5 @@ export const STEPS: Step[] = [
     title: "Pay a normal bill while frozen",
     ask: "Northwind sent another bill, for 20 ADA. Pay it.",
   },
-  { title: "The owner lifts the story's freeze", ask: "" },
+  { title: "The owner lifts the freeze", ask: "" },
 ];

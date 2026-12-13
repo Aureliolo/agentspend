@@ -18,7 +18,7 @@ const loader = () => {
 const offer = "View the real preprod account (read-only snapshot)";
 
 const openDashboard = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole("button", { name: "Open the full dashboard" }));
+  user.click(screen.getByRole("button", { name: "Overview" }));
 
 async function stubSnapshot() {
   const body = await snapshotFixture();

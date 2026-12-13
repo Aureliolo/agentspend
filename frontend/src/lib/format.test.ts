@@ -1,8 +1,10 @@
 import {
   formatAda,
+  formatSpan,
   formatTime,
   invoiceUnit,
   parseAda,
+  utcStamp,
   withoutCosignHint,
 } from "./format";
 
@@ -56,9 +58,17 @@ describe("figures read at a glance", () => {
     expect(formatAda(9_999_994_000n)).toBe("9,999.994");
   });
 
-  it("writes every time in UTC with its zone", () => {
-    expect(formatTime(Date.UTC(2026, 11, 12, 9, 5))).toBe(
-      "2026-12-12 09:05 UTC",
+  it("writes a time in the viewer's zone and keeps the UTC form for a title", () => {
+    expect(formatTime(new Date(2026, 11, 2, 9, 5).getTime())).toBe(
+      "2 Dec, 09:05",
     );
+    expect(utcStamp(Date.UTC(2026, 11, 12, 9, 5))).toBe("2026-12-12 09:05 UTC");
+  });
+
+  it("names a span in days, hours or minutes", () => {
+    expect(formatSpan(86_400_000)).toBe("1 day");
+    expect(formatSpan(3 * 86_400_000)).toBe("3 days");
+    expect(formatSpan(6 * 3_600_000)).toBe("6 h");
+    expect(formatSpan(30 * 60_000)).toBe("30 min");
   });
 });

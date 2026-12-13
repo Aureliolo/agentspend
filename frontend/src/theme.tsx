@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-type Theme = "light" | "dark";
+export type Theme = "light" | "dark";
 
 const current = (): Theme =>
   document.documentElement.dataset.theme === "dark" ||
@@ -44,12 +44,11 @@ export function ThemeButton({
   );
 }
 
-export function Brand({ children }: { children?: React.ReactNode }) {
+export function Brand() {
   return (
     <div className="brand">
       <span className="logo" aria-hidden="true" />
       <span>AgentSpend</span>
-      {children}
     </div>
   );
 }

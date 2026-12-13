@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "./App";
+import { App } from "./test-app";
 import type { Backend } from "./lib/backend";
 import { createFakeBackend } from "./lib/fake";
 
@@ -24,7 +24,7 @@ function stored(): string {
 }
 
 async function generate(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Try the agent" }));
+  await user.click(screen.getByRole("button", { name: "Bills" }));
   await user.click(screen.getByRole("button", { name: "Generate a key" }));
   return screen.getByText(/^Public key$/).nextElementSibling?.textContent ?? "";
 }
@@ -33,7 +33,7 @@ describe("the supplier secret key", () => {
   it("is never written to browser storage", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
     await generate(user);
     expect(stored()).not.toMatch(/[0-9a-f]{64}/);
   });
@@ -42,10 +42,10 @@ describe("the supplier secret key", () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<App backend={createFakeBackend()} />);
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
     const pub = await generate(user);
-    await user.click(screen.getByRole("button", { name: "Account" }));
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Overview" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     expect(screen.getByText(pub)).toBeInTheDocument();
 
     const link = screen.getByRole("link", { name: "Download key file" });
@@ -71,7 +71,7 @@ describe("the supplier secret key", () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App backend={createFakeBackend()} />);
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
     const pub = await generate(user);
     await user.click(
       screen.getByRole("button", { name: "Generate a new key" }),
@@ -92,16 +92,15 @@ describe("the supplier secret key", () => {
   });
 });
 
-describe("the demo's attack hint and the supplier's limits", () => {
-  it("names the cap and shows the selected supplier's three limits", async () => {
+describe("the supplier's limits", () => {
+  it("shows the selected supplier's three limits", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    expect(
-      await screen.findByText(/sign more than 600 ADA, its cap per invoice/),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     await user.click(
-      screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
+      await screen.findByRole("button", {
+        name: "Use demo supplier Northwind Cloud",
+      }),
     );
     for (const [label, value] of [
       ["Max per invoice", "600 ADA"],
@@ -118,8 +117,8 @@ describe("demo mode is unmistakable", () => {
   it("shows a banner that stays on every tab", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    await screen.findByText("Active");
-    for (const tab of ["Payments", "Agent activity", "Try the agent"]) {
+    await screen.findAllByText("Active");
+    for (const tab of ["Bills", "Settings"]) {
       await user.click(screen.getByRole("button", { name: tab }));
       expect(screen.getByRole("note")).toHaveTextContent(/demo/i);
     }
@@ -128,27 +127,31 @@ describe("demo mode is unmistakable", () => {
   it("does not link demo receipts to an explorer", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    await screen.findByText("Active");
-    await user.click(screen.getByRole("button", { name: "Payments" }));
+    await screen.findAllByText("Active");
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     const rows = await screen.findAllByRole("row");
     expect(rows.length).toBeGreaterThan(1);
     expect(
-      within(screen.getByRole("main")).queryAllByRole("link"),
+      within(screen.getByRole("main"))
+        .queryAllByRole("link")
+        .filter((a) => a.getAttribute("href")?.includes("cardanoscan")),
     ).toHaveLength(0);
-    expect(screen.getAllByText(/demo, no receipt/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/starting history/)).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Receipt" })).toBeNull();
   });
 
   it("names downloads demo and never says the chain did something", async () => {
     const user = userEvent.setup();
     render(<App backend={createFakeBackend()} />);
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     expect(
       screen.getByRole("link", { name: "Download account file" }),
     ).toHaveAttribute("download", expect.stringMatching(/^demo-/));
     expect(document.body.textContent).not.toMatch(/the chain/i);
-    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     expect(document.body.textContent).not.toMatch(/the chain/i);
-    await user.click(screen.getByRole("button", { name: "Try the agent" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     await user.click(
       screen.getByRole("button", { name: "Use demo supplier Northwind Cloud" }),
     );
@@ -173,7 +176,7 @@ describe("a demo account file", () => {
       seed: undefined,
     } as unknown as Backend;
     render(<App backend={live} />);
-    fireEvent.change(screen.getByLabelText(/Account file/), {
+    fireEvent.change(await screen.findByLabelText(/Account file/), {
       target: { value: JSON.stringify(seed) },
     });
     await user.click(screen.getByRole("button", { name: "Load account" }));
@@ -189,7 +192,7 @@ describe("a demo account file", () => {
     const seed = demo.seed;
     if (!seed) throw new Error("no seed");
     render(<App backend={createFakeBackend({ seed: false })} />);
-    fireEvent.change(screen.getByLabelText(/Account file/), {
+    fireEvent.change(await screen.findByLabelText(/Account file/), {
       target: { value: JSON.stringify({ ...seed, owner: "nope" }) },
     });
     await user.click(screen.getByRole("button", { name: "Load account" }));

@@ -29,39 +29,43 @@ afterAll(async () => {
   await server.close();
 });
 
-it("keeps the landing headline large once the lazy chunks have loaded", async () => {
+const openView = async (p: Page, view: string) => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
-  await page.goto(url, { waitUntil: "networkidle" });
-  const h1 = page.getByRole("heading", { level: 1 });
-  const size = () =>
-    h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  const weight = () =>
-    h1.evaluate((el) => parseInt(getComputedStyle(el).fontWeight, 10));
-  expect(await size()).toBeGreaterThan(22);
-  expect(await weight()).toBeGreaterThan(600);
-  await page.waitForTimeout(2000);
-  expect(await size()).toBeGreaterThan(22);
-  expect(await weight()).toBeGreaterThan(600);
-});
+  if (!p.url().startsWith(url)) await p.goto(url, { waitUntil: "load" });
+  await p
+    .getByRole("button", { name: view, exact: true })
+    .click({ timeout: 30_000 });
+  await p.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
+};
+
+/** Opens the attack tab of the Agent demo and the sign-by-hand disclosure, once. */
+const openTool = async (p: Page) => {
+  await p
+    .getByRole("navigation", { name: "Sections" })
+    .getByRole("button", { name: "Agent demo", exact: true })
+    .click({ timeout: 30_000 });
+  await p.getByRole("tab", { name: "Try an attack" }).click();
+  const hand = p.locator("details", { hasText: "Advanced: sign by hand" });
+  if (!(await hand.evaluate((el: HTMLDetailsElement) => el.open)))
+    await p.getByText("Advanced: sign by hand").click();
+};
+
+const documentHeight = (p: Page) =>
+  p.evaluate(() => document.documentElement.scrollHeight);
 
 it("walks the journey: sign, pay twice, freeze, and a payment is refused for the freeze only", async () => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
   await page.goto(url, { waitUntil: "load" });
-  await page
-    .getByRole("button", { name: "Open the full dashboard" })
-    .click({ timeout: 30_000 });
-  await page.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
-  await page.getByRole("region", { name: "How to try AgentSpend" }).waitFor();
+  await openView(page, "Overview");
   await page
     .getByRole("button", {
       name: "View the real preprod account (read-only snapshot)",
     })
     .waitFor();
 
-  await page.getByRole("button", { name: "Try the agent" }).click();
-  await page.getByText("Advanced: sign by hand").click();
+  await openTool(page);
   await page
     .getByRole("button", { name: /Use demo supplier Northwind/ })
     .click();
@@ -117,10 +121,12 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
   await page.getByText(/Paid 20 ADA to Northwind Cloud, invoice #4/).waitFor();
   expect(await number.inputValue()).toBe("5");
 
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
   const slot = page.locator(".notice-slot");
   await page.getByRole("button", { name: "Freeze account" }).click();
-  await page.getByText("Frozen", { exact: true }).waitFor();
+  await page
+    .locator(".sidebar .account-status", { hasText: "Frozen" })
+    .waitFor();
   await page.getByText("Account frozen").waitFor();
   // The notice sits in the page's flow, above the content, so it never covers a figure.
   expect(await slot.evaluate((el) => getComputedStyle(el).position)).toBe(
@@ -134,8 +140,7 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
     .getByText("Account frozen")
     .waitFor({ state: "detached", timeout: 10_000 });
 
-  await page.getByRole("button", { name: "Try the agent" }).click();
-  await page.getByText("Advanced: sign by hand").click();
+  await openTool(page);
   expect(await number.inputValue()).toBe("5");
   await signAndPay("20");
   const refusal = page.locator(".verdict.no li");
@@ -144,10 +149,12 @@ it("walks the journey: sign, pay twice, freeze, and a payment is refused for the
     "The owner has frozen the account.",
   ]);
 
-  await page.getByRole("button", { name: "Agent activity" }).click();
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
   await page
     .locator(".feed-item.paid")
-    .filter({ hasText: /20 ADA to Northwind Cloud, invoice #4/ })
+    .filter({ hasText: /Northwind Cloud/ })
+    .filter({ hasText: /#4/ })
+    .filter({ hasText: /20 ADA/ })
     .waitFor({ timeout: 10_000 });
   expect(await page.locator(".feed-item.refused").count()).toBe(5);
   expect(await page.locator(".feed-item.seeded").count()).toBe(6);
@@ -160,12 +167,8 @@ const freshDemo = async (): Promise<Page> => {
   if (url === undefined) throw new Error("preview server has no URL");
   const fresh = await browser.newPage();
   await fresh.goto(url, { waitUntil: "load" });
-  await fresh
-    .getByRole("button", { name: "Open the full dashboard" })
-    .click({ timeout: 30_000 });
-  await fresh.getByText("Demo mode").first().waitFor({ timeout: 30_000 });
-  await fresh.getByRole("button", { name: "Try the agent" }).click();
-  await fresh.getByText("Advanced: sign by hand").click();
+  await openView(fresh, "Agent demo");
+  await openTool(fresh);
   await fresh
     .getByRole("button", { name: /Use demo supplier Northwind/ })
     .click();
@@ -185,9 +188,8 @@ it("plays the try-it story from the first screen and shows the refusals", async 
   const p = await browser.newPage();
   await p.goto(url, { waitUntil: "load" });
   await p
-    .getByText("See what was refused and why.")
-    .waitFor({ timeout: 30_000 });
-  await p.getByRole("button", { name: "Play the story" }).click();
+    .getByRole("button", { name: "Play the story" })
+    .click({ timeout: 30_000 });
   await p.getByRole("button", { name: "Skip ahead" }).click();
   await p.locator(".story-card.paid").first().waitFor();
   expect(await p.locator(".story-card").count()).toBe(9);
@@ -208,8 +210,12 @@ it("plays the try-it story from the first screen and shows the refusals", async 
 it("runs the story's bills on the compiled validators and sees them refuse", async () => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
-  const p = await browser.newPage();
+  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await p.goto(url, { waitUntil: "load" });
+  await p
+    .getByRole("button", { name: "Agent demo", exact: true })
+    .click({ timeout: 30_000 });
+  await p.getByRole("tab", { name: "Real validators" }).click();
   await p.getByRole("button", { name: "Run the validators" }).click();
   await p
     .getByText(/Built and accepted, in/)
@@ -222,6 +228,15 @@ it("runs the story's bills on the compiled validators and sees them refuse", asy
   await p
     .getByText("Pay a bill that takes the day past its cap: 600 ADA")
     .waitFor();
+  expect(await documentHeight(p)).toBeLessThanOrEqual(800);
+
+  // The results stay while the visitor looks at another view.
+  await p.getByRole("button", { name: "Overview", exact: true }).click();
+  await p.getByRole("button", { name: "Agent demo", exact: true }).click();
+  await p
+    .getByText(/Refused by the \w+ validator, in/)
+    .first()
+    .waitFor({ timeout: 5_000 });
   await p.close();
 });
 
@@ -248,7 +263,7 @@ it("shows one refusal, in the verdict and once in the feed", async () => {
   expect(await reasons.allInnerTexts()).toEqual([
     "The amount is above what the owner allows this supplier per invoice.",
   ]);
-  await p.getByRole("button", { name: "Agent activity" }).click();
+  await p.getByRole("button", { name: "Bills", exact: true }).click();
   expect(await p.locator(".feed-item.refused").count()).toBe(4);
   await p.close();
 });
@@ -269,11 +284,11 @@ it("asks for the owner's co-signature above the co-sign limit", async () => {
 it("fits a 390 px screen on every tab", async () => {
   await page.setViewportSize({ width: 390, height: 800 });
   for (const tab of [
-    "Account",
+    "Overview",
     "Suppliers",
-    "Payments",
-    "Agent activity",
-    "Try the agent",
+    "Bills",
+    "Settings",
+    "Agent demo",
   ]) {
     await page.getByRole("button", { name: tab, exact: true }).click();
     const wide = await page.evaluate(() => {
@@ -284,7 +299,7 @@ it("fits a 390 px screen on every tab", async () => {
         }
         return false;
       };
-      return [...document.querySelectorAll("main *, header *")]
+      return [...document.querySelectorAll("main *, header *, aside *")]
         .filter(
           (el) =>
             el.getBoundingClientRect().right > window.innerWidth + 1 &&
@@ -293,8 +308,8 @@ it("fits a 390 px screen on every tab", async () => {
         .map((el) => `${el.tagName}.${el.className}`);
     });
     expect(wide, tab).toEqual([]);
-    // The tabs wrap onto more rows, so every one is on screen without scrolling.
-    const edges = await page.locator(".tabs button").evaluateAll((els) =>
+    // The sidebar wraps onto more rows, so every item is on screen without scrolling.
+    const edges = await page.locator(".sidebar nav button").evaluateAll((els) =>
       els.map((el) => {
         const b = el.getBoundingClientRect();
         return [b.left, b.right];
@@ -305,12 +320,109 @@ it("fits a 390 px screen on every tab", async () => {
       expect(right).toBeLessThanOrEqual(390);
     }
   }
+});
 
-  await page.getByRole("button", { name: "Payments", exact: true }).click();
-  const receipt = await page
-    .getByText(/demo, no receipt/)
-    .first()
-    .boundingBox();
-  expect(receipt?.x).toBeGreaterThanOrEqual(0);
-  expect((receipt?.x ?? 0) + (receipt?.width ?? 0)).toBeLessThanOrEqual(390);
+it.each([
+  [1440, 900],
+  [1280, 800],
+])("fits every view in one screen at %i x %i", async (width, height) => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  const p = await browser.newPage({ viewport: { width, height } });
+  const nav = p.getByRole("navigation", { name: "Sections" });
+  const tall: string[] = [];
+  const measure = async (mode: string, view: string) => {
+    await nav.getByRole("button", { name: view, exact: true }).click();
+    await p.locator(".sidebar .account-status").waitFor({ timeout: 30_000 });
+    if (view === "Agent demo")
+      for (const tab of ["Story", "Try an attack", "Real validators"]) {
+        await p.getByRole("tab", { name: tab }).click();
+        if ((await documentHeight(p)) > height)
+          tall.push(`${mode} ${view} ${tab}`);
+      }
+    else if ((await documentHeight(p)) > height) tall.push(`${mode} ${view}`);
+  };
+  await p.goto(url, { waitUntil: "load" });
+  await p
+    .getByRole("button", { name: "Play the story" })
+    .click({ timeout: 30_000 });
+  await p.getByRole("button", { name: "Skip ahead" }).click();
+  for (const view of [
+    "Agent demo",
+    "Overview",
+    "Bills",
+    "Suppliers",
+    "Settings",
+  ])
+    await measure("demo", view);
+  // The tallest states: the sign panel open, a supplier open in its drawer, a frozen account.
+  await openTool(p);
+  await p.getByRole("button", { name: /Use demo supplier Northwind/ }).click();
+  await p.getByLabel("Amount").first().fill("50");
+  await p.getByRole("button", { name: "Sign invoice" }).click();
+  await p.getByLabel("Signed invoice JSON").waitFor({ state: "attached" });
+  if ((await documentHeight(p)) > height) tall.push("demo sign panel");
+  await nav.getByRole("button", { name: "Suppliers", exact: true }).click();
+  await p.getByRole("button", { name: "Northwind Cloud" }).click();
+  await p.getByRole("dialog", { name: "Edit supplier" }).waitFor();
+  await measure("demo", "Suppliers");
+  await p.getByRole("button", { name: "Cancel" }).click();
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
+  await p.getByRole("button", { name: "Freeze account" }).click();
+  await p.locator(".sidebar .account-status", { hasText: "Frozen" }).waitFor();
+  for (const view of ["Overview", "Bills", "Settings"])
+    await measure("frozen", view);
+  await p
+    .getByRole("button", {
+      name: "View the real preprod account (read-only snapshot)",
+    })
+    .click();
+  for (const view of ["Overview", "Bills", "Suppliers", "Settings"])
+    await measure("preprod", view);
+  expect(tall).toEqual([]);
+
+  // The snapshot's single-table pages use the full width of the page.
+  for (const view of ["Bills", "Suppliers"]) {
+    await nav.getByRole("button", { name: view, exact: true }).click();
+    const [card, page] = await Promise.all([
+      p.locator(".view:not([hidden]) .card").first().boundingBox(),
+      p.locator("main").boundingBox(),
+    ]);
+    expect(card?.width, view).toBeGreaterThan((page?.width ?? 0) - 80);
+  }
+  await p.close();
+});
+
+it("keeps its heading sizes and reason bullets after the dashboard chunk and the Mesh styles load", async () => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await p.goto(url, { waitUntil: "load" });
+  await p.getByRole("button", { name: "Overview", exact: true }).click();
+  await p.locator(".sidebar .account-status").waitFor({ timeout: 30_000 });
+  const style = (selector: string, prop: string) =>
+    p
+      .locator(selector)
+      .first()
+      .evaluate(
+        (el, name) => getComputedStyle(el).getPropertyValue(name),
+        prop,
+      );
+  expect(
+    parseFloat(await style(".view:not([hidden]) .page-head h1", "font-size")),
+  ).toBeGreaterThanOrEqual(24);
+  expect(
+    parseFloat(await style(".view:not([hidden]) .card-head h2", "font-size")),
+  ).toBeGreaterThanOrEqual(15);
+
+  await p.getByRole("button", { name: "Agent demo", exact: true }).click();
+  expect(parseFloat(await style(".intro .card-head h2", "font-size"))).toBe(15);
+  expect(await style(".story-card h3", "font-weight")).toBe("600");
+  expect(await style(".story-cards", "list-style-type")).toBe("none");
+
+  await openTool(p);
+  await p.getByRole("button", { name: "Over the cap, 700 ADA" }).click();
+  await p.locator(".verdict.no li").first().waitFor();
+  expect(await style(".verdict.no ul", "list-style-type")).toBe("disc");
+  await p.close();
 });
