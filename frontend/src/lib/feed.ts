@@ -5,6 +5,17 @@ export type FeedItem =
   | { kind: "paid"; time: number; key: string; payment: Payment }
   | { kind: "refused"; time: number; key: string; attempt: Attempt };
 
+/** The status a bill shows: a refusal for the co-sign rule alone is a wait, not a failure. */
+export type BillStatus = "paid" | "cosign" | "refused";
+
+export function billStatus(item: FeedItem): BillStatus {
+  if (item.kind === "paid") return "paid";
+  const { reasons } = item.attempt;
+  return reasons.length === 1 && reasons[0] === "needs-owner-cosign"
+    ? "cosign"
+    : "refused";
+}
+
 export function buildFeed(
   payments: Payment[],
   attempts: Attempt[],

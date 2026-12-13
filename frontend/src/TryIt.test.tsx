@@ -45,7 +45,7 @@ afterEach(() => {
 describe("the landing note", () => {
   it("names AgentSpend's own check, not a bare library", async () => {
     render(root());
-    const note = await screen.findByText(/not by the compiled validators/);
+    const note = await screen.findByText(/not the compiled validators/);
     expect(note).toHaveTextContent("AgentSpend's own off-chain code");
     expect(note).not.toHaveTextContent(/library/i);
   });

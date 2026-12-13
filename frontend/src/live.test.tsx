@@ -1,8 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { AgentSpend } from "agentspend-off-chain";
-import { App } from "./App";
+import { App } from "./test-app";
 import { createFakeBackend } from "./lib/fake";
 import type { Account, Backend } from "./lib/backend";
 import { createLiveBackend, keyRefused, providerEndpoint } from "./lib/live";
@@ -186,12 +185,52 @@ describe("the snapshot read-only view", () => {
     const links = await screen.findAllByRole("link", {
       name: /opens the explorer/,
     });
-    expect(links).toHaveLength(snapshot.payments.length);
+    const hashes = [
+      ...snapshot.payments.map((p) => p.txHash),
+      ...(snapshot.attempts ?? []).flatMap((a) => (a.txHash ? [a.txHash] : [])),
+    ];
+    expect(links).toHaveLength(hashes.length);
     expect(links.map((l) => l.getAttribute("href")).sort()).toEqual(
-      snapshot.payments
-        .map((p) => `https://preprod.cardanoscan.io/transaction/${p.txHash}`)
+      hashes
+        .map((h) => `https://preprod.cardanoscan.io/transaction/${h}`)
         .sort(),
     );
+  });
+
+  it("offers no write control on any view of the snapshot", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        backend={createSnapshotBackend(parseSnapshot(await snapshotFixture()))}
+      />,
+    );
+    await screen.findByText("Active");
+    const writes = [
+      /^(Freeze|Unfreeze) account$/,
+      /^Fund account$/,
+      /^Deploy the/,
+      /^Switch account$/,
+      /^Add supplier$/,
+      /^Save$/,
+      /^Sign invoice$/,
+      /^Submit as the agent$/,
+      /^Download account file$/,
+    ];
+    for (const view of [
+      "Overview",
+      "Bills",
+      "Suppliers",
+      "Agent activity",
+      "Settings",
+    ]) {
+      await user.click(screen.getByRole("button", { name: view }));
+      for (const name of writes)
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: /^Download account file$/ }),
+      ).toBeNull();
+      expect(screen.queryByRole("textbox")).toBeNull();
+    }
   });
 
   it("lists each recorded refusal with its rule and a link to the failed transaction", async () => {
@@ -266,22 +305,16 @@ describe("the snapshot read-only view", () => {
   it("is offered from the demo and leads back to it", async () => {
     const user = userEvent.setup();
     const demo = createFakeBackend();
-    const live = createSnapshotBackend(parseSnapshot(await snapshotFixture()));
-    function Host() {
-      const [b, setB] = useState<Backend>(demo);
-      return (
-        <App
-          backend={b}
-          onViewLive={() => {
-            setB(live);
-          }}
-          onViewDemo={() => {
-            setB(demo);
-          }}
-        />
-      );
-    }
-    render(<Host />);
+    const fixtureText = await snapshotFixture();
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response(fixtureText)));
+    render(
+      <App
+        backend={demo}
+        keyed={false}
+        initial="overview"
+        snapshotUrl="/snap.json"
+      />,
+    );
     await user.click(
       await screen.findByRole("button", {
         name: "View the real preprod account (read-only snapshot)",
@@ -297,23 +330,28 @@ describe("the snapshot read-only view", () => {
   it("shows the account when switched to from the demo", async () => {
     const user = userEvent.setup();
     const demo = createFakeBackend();
-    const snapshot = parseSnapshot(await snapshotFixture());
+    const wire = JSON.parse(await snapshotFixture()) as {
+      state: {
+        ref: { walletTokenName: string };
+        balance: { unit: string; quantity: { $bigint: string } }[];
+      };
+    };
     // Only the snapshot holds this token and balance, so the demo's session cannot fake them.
-    snapshot.state.ref.walletTokenName = "cd".repeat(16);
-    snapshot.state.balance = [{ unit: "lovelace", quantity: 12_345_000_000n }];
-    const live = createSnapshotBackend(snapshot);
-    function Host() {
-      const [b, setB] = useState<Backend>(demo);
-      return (
-        <App
-          backend={b}
-          onViewLive={() => {
-            setB(live);
-          }}
-        />
-      );
-    }
-    render(<Host />);
+    wire.state.ref.walletTokenName = "cd".repeat(16);
+    wire.state.balance = [
+      { unit: "lovelace", quantity: { $bigint: "12345000000" } },
+    ];
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response(JSON.stringify(wire))),
+    );
+    render(
+      <App
+        backend={demo}
+        keyed={false}
+        initial="overview"
+        snapshotUrl="/snap.json"
+      />,
+    );
     await screen.findByText("5,000 ADA");
     await user.click(
       await screen.findByRole("button", {

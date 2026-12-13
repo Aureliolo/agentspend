@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "./App";
+import { App } from "./test-app";
 import type { Backend } from "./lib/backend";
 import { createFakeBackend } from "./lib/fake";
 
@@ -133,9 +133,11 @@ describe("demo mode is unmistakable", () => {
     const rows = await screen.findAllByRole("row");
     expect(rows.length).toBeGreaterThan(1);
     expect(
-      within(screen.getByRole("main")).queryAllByRole("link"),
+      within(screen.getByRole("main"))
+        .queryAllByRole("link")
+        .filter((a) => a.getAttribute("href")?.includes("cardanoscan")),
     ).toHaveLength(0);
-    expect(screen.getAllByText(/demo, no receipt/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/so they carry no receipt/)).toBeInTheDocument();
   });
 
   it("names downloads demo and never says the chain did something", async () => {
@@ -174,7 +176,7 @@ describe("a demo account file", () => {
       seed: undefined,
     } as unknown as Backend;
     render(<App backend={live} />);
-    fireEvent.change(screen.getByLabelText(/Account file/), {
+    fireEvent.change(await screen.findByLabelText(/Account file/), {
       target: { value: JSON.stringify(seed) },
     });
     await user.click(screen.getByRole("button", { name: "Load account" }));
@@ -190,7 +192,7 @@ describe("a demo account file", () => {
     const seed = demo.seed;
     if (!seed) throw new Error("no seed");
     render(<App backend={createFakeBackend({ seed: false })} />);
-    fireEvent.change(screen.getByLabelText(/Account file/), {
+    fireEvent.change(await screen.findByLabelText(/Account file/), {
       target: { value: JSON.stringify({ ...seed, owner: "nope" }) },
     });
     await user.click(screen.getByRole("button", { name: "Load account" }));

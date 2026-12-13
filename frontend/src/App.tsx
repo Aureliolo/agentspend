@@ -1,9 +1,11 @@
 import { CardanoWallet, MeshProvider } from "@meshsdk/react";
 import "@meshsdk/react/styles.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Activity } from "./Activity";
+import { AttackCard } from "./AttackCard";
 import { Bills } from "./Bills";
-import { Frame, Page, VIEW_LABELS, type View } from "./Frame";
+import { Page, VIEW_LABELS, type View } from "./Frame";
 import type { Backend } from "./lib/backend";
 import { Onboarding } from "./Onboarding";
 import { FreezeButton, Overview } from "./Overview";
@@ -11,16 +13,7 @@ import { SessionProvider, useSession } from "./session";
 import { Settings } from "./Settings";
 import { Suppliers } from "./Suppliers";
 import { SupplierTool, type KeyPair } from "./SupplierTool";
-import { useTheme } from "./theme";
-
-/** The views that run before any account is loaded. */
-export type IntroView = Extract<View, "demo" | "validators">;
-
-interface Switch {
-  onViewLive?: (() => void) | undefined;
-  onViewDemo?: (() => void) | undefined;
-  onIntro?: ((view: IntroView) => void) | undefined;
-}
+import type { Theme } from "./theme";
 
 function AccountStatus() {
   const { state } = useSession();
@@ -32,67 +25,58 @@ function AccountStatus() {
   );
 }
 
+interface ShellProps {
+  view: View;
+  hidden: boolean;
+  theme: Theme;
+  onOwned: (owned: boolean) => void;
+  attackSlot: HTMLElement | null;
+  onSelect: (view: View) => void;
+}
+
 function Shell({
-  initial,
-  onViewLive,
-  onViewDemo,
-  onIntro,
-}: Switch & { initial: View }) {
+  view,
+  hidden,
+  theme,
+  onOwned,
+  attackSlot,
+  onSelect,
+}: ShellProps) {
   const { backend, ref, notice, clearNotice } = useSession();
-  const [view, setView] = useState<View>(initial);
-  const [theme, toggleTheme] = useTheme();
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [key, setKey] = useState<{ pair?: KeyPair; saved: boolean }>({
     saved: true,
   });
-
   const owned = ref !== undefined;
-  const ownerViews: View[] = ["suppliers", "activity", "settings"];
-  const views = (Object.keys(VIEW_LABELS) as View[]).filter(
-    (id) =>
-      (owned || !ownerViews.includes(id)) &&
-      (onIntro !== undefined || (id !== "demo" && id !== "validators")),
-  );
-  const shown = views.includes(view) ? view : "overview";
-  const go = (next: View) => {
+  useEffect(() => {
+    onOwned(owned);
+  }, [owned, onOwned]);
+  useEffect(() => {
     clearNotice();
-    if (next === "demo" || next === "validators") onIntro?.(next);
-    else setView(next);
-  };
+  }, [view, clearNotice]);
 
-  const tool = (
-    <SupplierTool
-      keys={{
-        pair: key.pair,
-        saved: key.saved,
-        set: (pair, saved) => {
-          setKey({ ...(pair ? { pair } : {}), saved });
-        },
-      }}
-    />
-  );
+  const keys = {
+    pair: key.pair,
+    saved: key.saved,
+    set: (pair: KeyPair | undefined, saved: boolean) => {
+      setKey({ ...(pair ? { pair } : {}), saved });
+    },
+  };
+  const tool = <SupplierTool keys={keys} />;
 
   return (
-    <Frame
-      view={shown}
-      views={views}
-      onSelect={go}
-      mode={
-        backend.mode === "demo"
-          ? { kind: "demo" }
-          : backend.readOnly
-            ? { kind: "snapshot", readAt: backend.readAt }
-            : { kind: "live" }
-      }
-      onSwitch={backend.mode === "demo" ? onViewLive : onViewDemo}
-      theme={theme}
-      toggleTheme={toggleTheme}
-    >
+    <>
+      {attackSlot && backend.mode === "demo"
+        ? createPortal(<AttackCard keys={keys} />, attackSlot)
+        : null}
       <Page
-        title={VIEW_LABELS[shown]}
+        title={VIEW_LABELS[view]}
+        hidden={hidden}
         status={<AccountStatus />}
         action={
           <>
-            {shown === "overview" ? <FreezeButton /> : null}
+            <span ref={setBarSlot} className="bar-slot" />
+            {view === "overview" ? <FreezeButton /> : null}
             {backend.mode === "live" && !backend.readOnly ? (
               <CardanoWallet isDark={theme === "dark"} />
             ) : null}
@@ -100,48 +84,44 @@ function Shell({
         }
       >
         <div role="status" className="notice-slot">
-          {notice && shown !== "bills" ? (
+          {notice && view !== "bills" ? (
             <p className={`notice ${notice.kind}`}>{notice.text}</p>
           ) : null}
         </div>
-        {shown === "overview" ? (
+        {view === "overview" ? (
           owned ? (
             <Overview
               onViewAll={() => {
-                go("activity");
+                onSelect("bills");
               }}
             />
           ) : (
             <Onboarding />
           )
         ) : null}
-        {shown === "suppliers" ? <Suppliers /> : null}
-        {shown === "bills" ? (
+        {view === "suppliers" ? <Suppliers barSlot={barSlot} /> : null}
+        {view === "bills" ? (
           owned ? (
             <Bills tool={backend.readOnly ? undefined : tool} />
           ) : (
             tool
           )
         ) : null}
-        {shown === "activity" ? <Activity /> : null}
-        {shown === "settings" ? <Settings /> : null}
+        {view === "activity" ? <Activity /> : null}
+        {view === "settings" ? <Settings /> : null}
       </Page>
-    </Frame>
+    </>
   );
 }
 
 export function App({
   backend,
   attemptsUrl,
-  initial = "overview",
-  onViewLive,
-  onViewDemo,
-  onIntro,
+  ...shell
 }: {
   backend: Backend;
   attemptsUrl?: string | undefined;
-  initial?: View;
-} & Switch) {
+} & ShellProps) {
   return (
     <MeshProvider>
       <SessionProvider
@@ -149,12 +129,7 @@ export function App({
         backend={backend}
         attemptsUrl={attemptsUrl}
       >
-        <Shell
-          initial={initial}
-          onViewLive={onViewLive}
-          onViewDemo={onViewDemo}
-          onIntro={onIntro}
-        />
+        <Shell {...shell} />
       </SessionProvider>
     </MeshProvider>
   );

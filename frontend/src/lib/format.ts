@@ -32,9 +32,30 @@ export function parseAda(text: string): bigint | undefined {
   return BigInt(m[1] ?? "0") * LOVELACE + BigInt((m[2] ?? "").padEnd(6, "0"));
 }
 
-/** One date format everywhere, in UTC, so a figure reads the same for every visitor. */
+const two = (n: number): string => n.toString().padStart(2, "0");
+
+/** Day, month and 24-hour time in the viewer's time zone. Pair it with utcStamp in a title. */
 export function formatTime(ms: number): string {
+  const d = new Date(ms);
+  const month = d.toLocaleString("en-GB", { month: "short" });
+  return `${d.getDate().toString()} ${month}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** The same moment in UTC, for a title attribute. */
+export function utcStamp(ms: number): string {
   return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+/** A span in the largest whole unit, as days, hours or minutes. */
+export function formatSpan(ms: number): string {
+  const day = 86_400_000;
+  if (ms >= day) {
+    const days = Math.round(ms / day);
+    return `${days.toString()} ${days === 1 ? "day" : "days"}`;
+  }
+  return ms >= 3_600_000
+    ? `${Math.round(ms / 3_600_000).toString()} h`
+    : `${Math.max(1, Math.round(ms / 60_000)).toString()} min`;
 }
 
 /**

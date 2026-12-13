@@ -4,38 +4,26 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import {
   newSupplierKey,
   signInvoice,
-  type CheckResult,
   type SignedInvoice,
 } from "agentspend-off-chain";
 import { deserializeAddress } from "@meshsdk/core";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type SubmitEvent,
-} from "react";
-import { DEMO_PAYEE, DEMO_SUPPLIERS, demoInvoice } from "./lib/fake";
+import { useState, type ChangeEvent, type SubmitEvent } from "react";
+import { DEMO_PAYEE, DEMO_SUPPLIERS } from "./lib/fake";
 import {
   ABOVE_ZERO,
   formatAmount,
-  formatTime,
   invoiceUnit,
   parseAmount,
   parseAsset,
-  REASON_TEXT,
   shortHex,
   signedInvoiceJson,
   supplierLabel,
-  withoutCosignHint,
 } from "./lib/format";
+import { Outcome, useInvoiceFlow } from "./invoice-flow";
 import { message, useKept, useSession } from "./session";
-import { Card, Field, SupplierLimits } from "./ui";
+import { Card, Field, SupplierLimits, Time } from "./ui";
 
 const WEEK_MS = 7 * 86_400_000;
-
-// A module-level clock read, so the render-purity lint sees an event handler's time, not render's.
-const stamp = (): number => Date.now();
 
 function isAddress(text: string): boolean {
   // Stake and other non-payment addresses also deserialize but cannot receive outputs.
@@ -78,18 +66,8 @@ function localInput(ms: number): string {
   return d.toISOString().slice(0, 16);
 }
 
-export type Scenario = "valid" | "over" | "again" | "stranger";
-
-const SCENARIOS: [Scenario, string][] = [
-  ["valid", "Valid invoice, 50 ADA"],
-  ["over", "Over the cap, 700 ADA"],
-  ["again", "Same invoice twice"],
-  ["stranger", "Unknown supplier"],
-];
-
 export function SupplierTool({ keys }: { keys: KeyHolder }) {
-  const { backend, account, ref, state, recordRefusal, actOn, busy, notice } =
-    useSession();
+  const { backend, account, ref, state, busy, notice } = useSession();
   const { pair } = keys;
   const [f, setF] = useKept(
     `invoice.form.${ref?.walletTokenName ?? ""}`,
@@ -107,15 +85,20 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     `invoice.signed.${ref?.walletTokenName ?? ""}`,
     () => undefined,
   );
-  const [paid, setPaid] = useKept<string | undefined>(
-    `invoice.paid.${ref?.walletTokenName ?? ""}`,
-    () => undefined,
-  );
-  const [verdict, setVerdict] = useState<CheckResult>();
-  const [submitted, setSubmitted] = useState(false);
-  const [keyNote, setKeyNote] = useState<string>();
-  const [error, setError] = useState<string>();
   const [cosign, setCosign] = useState(false);
+  const {
+    paid,
+    setPaid,
+    verdict,
+    setVerdict,
+    submitted,
+    setSubmitted,
+    error,
+    setError,
+    test: checkInvoice,
+    pay: payInvoice,
+  } = useInvoiceFlow(`invoice.paid.${ref?.walletTokenName ?? ""}`, cosign);
+  const [keyNote, setKeyNote] = useState<string>();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     // Submit pays only what was signed, so any edit asks for a fresh signature.
     setSigned(undefined);
@@ -219,44 +202,8 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
     }
   };
 
-  /** A check only looks. Submitting is what the agent does, so only that logs a refusal. */
-  const test = async (
-    submitting: boolean,
-    inv: SignedInvoice | undefined = signed,
-  ): Promise<CheckResult | undefined> => {
-    if (!inv || !account) return undefined;
-    try {
-      const checked = await account.check([inv]);
-      // The owner's signature answers the co-sign rule, as in the fake account's pay.
-      const result: CheckResult = {
-        ...checked,
-        perInvoice: checked.perInvoice.map((p) => {
-          const reasons = withoutCosignHint(p.reasons, cosign);
-          return { ...p, reasons, ok: reasons.length === 0 };
-        }),
-      };
-      result.ok = result.perInvoice.every((p) => p.ok);
-      setVerdict(result);
-      // A check after a refused submission is still that refusal, so Submit stays off.
-      setSubmitted(submitting || (submitted && !result.ok));
-      const refused = result.perInvoice[0];
-      if (submitting && refused && !refused.ok) {
-        recordRefusal({
-          id: `demo-${stamp().toString()}`,
-          time: stamp(),
-          supplier: inv.invoice.supplier,
-          nonce: inv.invoice.nonce,
-          amount: inv.invoice.amount,
-          unit: invoiceUnit(inv.invoice),
-          reasons: refused.reasons,
-        });
-      }
-      return result;
-    } catch (e) {
-      setError(message(e));
-      return undefined;
-    }
-  };
+  const test = (submitting: boolean) => checkInvoice(signed, submitting);
+  const pay = () => payInvoice(signed);
 
   const replaceKey = (
     make: () => KeyPair,
@@ -299,143 +246,16 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
   // A refused submission stays refused until the invoice or the signers change.
   const refusedSubmit = submitted && verdict !== undefined && !verdict.ok;
 
-  const pay = async (inv: SignedInvoice | undefined = signed) => {
-    if (!inv) return;
-    setPaid(undefined);
-    await test(true, inv).then(async (r) => {
-      if (!r?.ok) return;
-      const ok = await actOn("Pay invoice", (wallet, acc) =>
-        acc.pay([inv], wallet, cosign ? wallet : undefined),
-      );
-      if (ok) {
-        setVerdict(undefined);
-        setSubmitted(false);
-        setPaid(
-          `Paid ${formatAmount(invoiceUnit(inv.invoice), inv.invoice.amount)} to ${supplierLabel(state?.suppliers, inv.invoice.supplier)}, invoice #${inv.invoice.nonce.toString()}. See it under Bills and Agent activity.`,
-        );
-      }
-    });
-  };
-
-  const scenario = async (kind: Scenario) => {
-    const [northwind] = DEMO_SUPPLIERS;
-    const key = kind === "stranger" ? newSupplierKey() : northwind;
-    if (!key || !ref) return;
-    keys.set(key, true);
-    setPaid(undefined);
-    setVerdict(undefined);
-    setSubmitted(false);
-    setError(undefined);
-    const last =
-      state?.suppliers.find((t) => t.supplier === key.publicKey)?.lastNonce ??
-      0n;
-    const bill = (nonce: bigint, ada: bigint) =>
-      demoInvoice(ref, key, nonce, ada);
-    // A replay needs an earlier paid invoice to repeat, so a fresh account pays one first.
-    if (kind === "again" && last === 0n) {
-      const first = bill(1n, 50n);
-      setSigned(first);
-      await pay(first);
-    }
-    const inv =
-      kind === "again"
-        ? bill(last === 0n ? 1n : last, 50n)
-        : bill(last + 1n, kind === "over" ? 700n : 50n);
-    setSigned(inv);
-    await pay(inv);
-  };
-
-  const result = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    result.current?.scrollIntoView({ block: "center" });
-    result.current?.focus();
-  }, [verdict, paid]);
-
   return (
     <div className="stack">
       {backend.mode === "demo" ? (
-        <Card title="Try the agent">
-          <p className="muted">
-            One press signs an invoice as a demo supplier and has the agent try
-            to pay it. The account answers below.
-          </p>
-          <div className="row">
-            {SCENARIOS.map(([kind, label]) => (
-              <button
-                key={kind}
-                type="button"
-                className={kind === "valid" ? "btn primary" : "btn"}
-                disabled={busy}
-                onClick={() => void scenario(kind)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </Card>
-      ) : null}
-      {backend.mode === "demo" ? (
-        <>
-          {paid !== undefined ? (
-            <div
-              role="status"
-              className="verdict ok"
-              ref={result}
-              tabIndex={-1}
-            >
-              <p className="verdict-title">Paid</p>
-              {paid}
-            </div>
-          ) : null}
-          {paid !== undefined && signed ? (
-            <p>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void test(true)}
-              >
-                Submit the same invoice again (an attack)
-              </button>
-            </p>
-          ) : null}
-          {verdict ? (
-            <div
-              role="status"
-              className={verdict.ok ? "verdict ok" : "verdict no"}
-              ref={result}
-              tabIndex={-1}
-            >
-              <p className="verdict-title">
-                {verdict.ok
-                  ? "Accepted"
-                  : submitted
-                    ? "Refused"
-                    : "Would be refused"}
-              </p>
-              {verdict.ok ? (
-                "The account would accept this invoice."
-              ) : (
-                <>
-                  <p>
-                    The account {submitted ? "refused" : "would refuse"} this
-                    invoice:
-                  </p>
-                  <ul>
-                    {verdict.perInvoice
-                      .flatMap((p) => p.reasons)
-                      .filter(
-                        (r) =>
-                          submitted || !cosign || r !== "needs-owner-cosign",
-                      )
-                      .map((r) => (
-                        <li key={r}>{REASON_TEXT[r]}</li>
-                      ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          ) : null}
-        </>
+        <Outcome
+          paid={paid}
+          verdict={verdict}
+          submitted={submitted}
+          cosign={cosign}
+          again={signed ? () => void test(true) : undefined}
+        />
       ) : null}
       <details className="advanced" open={backend.mode !== "demo" || undefined}>
         {backend.mode === "demo" ? (
@@ -612,7 +432,9 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
                 {supplierLabel(state?.suppliers, signed.invoice.supplier)}
               </dd>
               <dt>Payable until</dt>
-              <dd>{formatTime(signed.invoice.due)}</dd>
+              <dd>
+                <Time ms={signed.invoice.due} />
+              </dd>
               <dt>Pay to</dt>
               <dd className="mono">{shortHex(signed.invoice.payee, 14)}</dd>
             </dl>
@@ -708,63 +530,12 @@ export function SupplierTool({ keys }: { keys: KeyHolder }) {
             ) : null}
           </div>
           {backend.mode === "demo" ? null : (
-            <>
-              {paid !== undefined ? (
-                <div
-                  role="status"
-                  className="verdict ok"
-                  ref={result}
-                  tabIndex={-1}
-                >
-                  <p className="verdict-title">Paid</p>
-                  {paid}
-                </div>
-              ) : null}
-              {paid !== undefined && signed ? (
-                <p>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => void test(true)}
-                  >
-                    Submit the same invoice again (an attack)
-                  </button>
-                </p>
-              ) : null}
-              {verdict ? (
-                <div
-                  role="status"
-                  className={verdict.ok ? "verdict ok" : "verdict no"}
-                  ref={result}
-                  tabIndex={-1}
-                >
-                  <p className="verdict-title">
-                    {verdict.ok
-                      ? "Accepted"
-                      : submitted
-                        ? "Refused"
-                        : "Would be refused"}
-                  </p>
-                  {verdict.ok ? (
-                    "The account would accept this invoice."
-                  ) : (
-                    <>
-                      <p>
-                        The account {submitted ? "refused" : "would refuse"}{" "}
-                        this invoice:
-                      </p>
-                      <ul>
-                        {verdict.perInvoice
-                          .flatMap((p) => p.reasons)
-                          .map((r) => (
-                            <li key={r}>{REASON_TEXT[r]}</li>
-                          ))}
-                      </ul>
-                    </>
-                  )}
-                </div>
-              ) : null}
-            </>
+            <Outcome
+              paid={paid}
+              verdict={verdict}
+              submitted={submitted}
+              again={signed ? () => void test(true) : undefined}
+            />
           )}
           {notice?.kind === "error" ? (
             <p role="alert" className="error">

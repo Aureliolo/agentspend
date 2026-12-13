@@ -3,14 +3,14 @@ import { FeedList } from "./Activity";
 import {
   formatAda,
   formatAmount,
-  formatTime,
+  formatSpan,
   invoiceUnit,
-  shortHex,
   spentInPeriod,
   supplierLabel,
 } from "./lib/format";
+import { billStatus, buildFeed } from "./lib/feed";
 import { useSession } from "./session";
-import { Card } from "./ui";
+import { Card, Time } from "./ui";
 
 /** The one action of the Overview: stops the agent paying, or lets it pay again. */
 export function FreezeButton() {
@@ -37,7 +37,8 @@ export function FreezeButton() {
 }
 
 export function Overview({ onViewAll }: { onViewAll: () => void }) {
-  const { state, ref, loadFailed, forget, backend } = useSession();
+  const { state, ref, loadFailed, forget, backend, payments, attempts } =
+    useSession();
   const demo = backend.mode === "demo";
   const readOnly = backend.readOnly === true;
   const [now] = useState(Date.now);
@@ -57,6 +58,9 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
     );
 
   const { periodCap: cap } = state;
+  const waiting = buildFeed(payments, attempts).filter(
+    (i) => billStatus(i) === "cosign",
+  ).length;
   // A snapshot is fixed at build time, so its period may be over by the time it is read.
   const periodOver = readOnly && cap.periodEnd <= now;
   const spent = periodOver ? 0n : cap.spentThisPeriod;
@@ -70,7 +74,7 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
           ? readOnly
             ? "The chain refuses every payment while the account is frozen."
             : `${demo ? "The demo account" : "The chain"} refuses every payment until you unfreeze.`
-          : "The agent can pay approved suppliers within the limits below."}
+          : "The agent can pay approved suppliers, up to the limits shown here."}
       </p>
       <div className="tiles">
         <section className="tile" aria-label="Balance">
@@ -112,23 +116,27 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
             <div style={{ width: `${Math.min(pct, 100).toString()}%` }} />
           </div>
           <p className="muted">
-            {periodOver
-              ? `The period read at build time ended ${formatTime(cap.periodEnd)}. A new one is open.`
-              : `Resets ${formatTime(cap.periodEnd)}`}
+            {periodOver ? (
+              <>
+                The period read at build time ended <Time ms={cap.periodEnd} />.
+                A new one is open.
+              </>
+            ) : (
+              <>
+                Period: {formatSpan(cap.periodMs)}. Resets{" "}
+                <Time ms={cap.periodEnd} />
+              </>
+            )}
           </p>
         </section>
-        <section className="tile" aria-label="Rules">
-          <h2>Rules</h2>
-          <dl className="facts">
-            <dt>Fee cap</dt>
-            <dd>{formatAda(state.feeCap)} ADA</dd>
-            <dt>Allowed assets</dt>
-            <dd>
-              {["ADA", ...state.allowedAssets.map((a) => shortHex(a, 6))].join(
-                ", ",
-              )}
-            </dd>
-          </dl>
+        <section className="tile" aria-label="Waiting for your approval">
+          <h2>Waiting for your approval</h2>
+          <p className="stat">{waiting}</p>
+          <p className="muted">
+            {waiting === 0
+              ? "Nothing needs your co-signature."
+              : "Bills above a supplier's co-sign limit."}
+          </p>
         </section>
       </div>
       <div className="split">

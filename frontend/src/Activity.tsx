@@ -1,14 +1,13 @@
-import { buildFeed } from "./lib/feed";
+import { billStatus, buildFeed } from "./lib/feed";
 import {
   explorerTx,
   formatAmount,
-  formatTime,
   REASON_TEXT,
   shortHex,
   supplierLabel,
 } from "./lib/format";
 import { useSession } from "./session";
-import { Card } from "./ui";
+import { Card, Time } from "./ui";
 
 /** The paid and refused items, newest first. */
 export function FeedList({ limit, live }: { limit?: number; live?: boolean }) {
@@ -52,11 +51,10 @@ export function FeedList({ limit, live }: { limit?: number; live?: boolean }) {
                 className={`feed-item ${item.kind}${seeded ? " seeded" : ""}`}
               >
                 <td>
-                  <span className="pill">
-                    {paid
+                  <span className={`pill ${billStatus(item)}`}>
+                    {billStatus(item) === "paid"
                       ? "Paid"
-                      : item.attempt.reasons.length === 1 &&
-                          item.attempt.reasons[0] === "needs-owner-cosign"
+                      : billStatus(item) === "cosign"
                         ? "Needs co-sign"
                         : "Refused"}
                   </span>
@@ -80,9 +78,7 @@ export function FeedList({ limit, live }: { limit?: number; live?: boolean }) {
                     : formatAmount(item.attempt.unit, item.attempt.amount)}
                 </td>
                 <td>
-                  <time dateTime={new Date(item.time).toISOString()}>
-                    {formatTime(item.time)}
-                  </time>
+                  <Time ms={item.time} />
                   {seeded ? (
                     <span className="feed-note muted">
                       Starting demo history
@@ -116,7 +112,7 @@ export function Activity() {
     <Card title="What the agent is doing" className="fill">
       <p className="muted">
         {backend.mode === "demo"
-          ? "The agent's inbox. Each invoice the agent tries to pay lands here, paid or refused, with the rule that decided it. The oldest rows are the demo account's starting history."
+          ? "The agent log. Each invoice the agent tries to pay lands here, paid or refused, with the rule that decided it. The oldest rows are the demo account's starting history."
           : backend.readOnly
             ? "A snapshot of the chain taken when this site was built. Paid invoices come from the chain. Each refused attempt is a failed transaction on chain that took only its collateral. The reason shown is the off-chain package's own check of the same invoice. The chain records no reason."
             : "Updates every few seconds. Paid invoices come from the chain. Refusals show why the rules said no."}

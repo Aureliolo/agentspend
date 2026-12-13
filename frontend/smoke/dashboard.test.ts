@@ -197,7 +197,7 @@ it("plays the try-it story from the first screen and shows the refusals", async 
 it("runs the story's bills on the compiled validators and sees them refuse", async () => {
   const url = server.resolvedUrls?.local[0];
   if (url === undefined) throw new Error("preview server has no URL");
-  const p = await browser.newPage();
+  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await p.goto(url, { waitUntil: "load" });
   await p
     .getByRole("button", { name: "Validator check", exact: true })
@@ -214,7 +214,15 @@ it("runs the story's bills on the compiled validators and sees them refuse", asy
   await p
     .getByText("Pay a bill that takes the day past its cap: 600 ADA")
     .waitFor();
-  expect(await documentHeight(p)).toBeLessThanOrEqual(900);
+  expect(await documentHeight(p)).toBeLessThanOrEqual(800);
+
+  // The results stay while the visitor looks at another view.
+  await p.getByRole("button", { name: "Overview", exact: true }).click();
+  await p.getByRole("button", { name: "Validator check", exact: true }).click();
+  await p
+    .getByText(/Refused by the \w+ validator, in/)
+    .first()
+    .waitFor({ timeout: 5_000 });
   await p.close();
 });
 
@@ -301,7 +309,7 @@ it("fits a 390 px screen on every tab", async () => {
 
   await page.getByRole("button", { name: "Bills", exact: true }).click();
   const receipt = await page
-    .getByText(/demo, no receipt/)
+    .getByText(/so they carry no receipt/)
     .first()
     .boundingBox();
   expect(receipt?.x).toBeGreaterThanOrEqual(0);
@@ -320,7 +328,7 @@ it.each([
   const measure = async (mode: string, view: string) => {
     await nav.getByRole("button", { name: view, exact: true }).click();
     if (view !== "Agent demo" && view !== "Validator check")
-      await p.locator(".bar .pill").nth(0).waitFor({ timeout: 30_000 });
+      await p.locator(".page-head .pill").nth(0).waitFor({ timeout: 30_000 });
     if ((await documentHeight(p)) > height) tall.push(`${mode} ${view}`);
   };
   await p.goto(url, { waitUntil: "load" });
@@ -338,6 +346,24 @@ it.each([
     "Settings",
   ])
     await measure("demo", view);
+  // The tallest states: the sign panel open, a supplier open in its drawer, a frozen account.
+  await nav.getByRole("button", { name: "Bills", exact: true }).click();
+  await p.getByText("Advanced: sign by hand").click();
+  await p.getByRole("button", { name: /Use demo supplier Northwind/ }).click();
+  await p.getByLabel("Amount").first().fill("50");
+  await p.getByRole("button", { name: "Sign invoice" }).click();
+  await p.getByLabel("Signed invoice JSON").waitFor({ state: "attached" });
+  await measure("demo", "Bills");
+  await nav.getByRole("button", { name: "Suppliers", exact: true }).click();
+  await p.getByRole("button", { name: "Northwind Cloud" }).click();
+  await p.getByRole("complementary", { name: "Edit supplier" }).waitFor();
+  await measure("demo", "Suppliers");
+  await p.getByRole("button", { name: "Cancel" }).click();
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
+  await p.getByRole("button", { name: "Freeze account" }).click();
+  await p.locator(".page-head .pill", { hasText: "Frozen" }).first().waitFor();
+  for (const view of ["Overview", "Bills", "Settings"])
+    await measure("frozen", view);
   await p
     .getByRole("button", {
       name: "View the real preprod account (read-only snapshot)",
@@ -352,5 +378,36 @@ it.each([
   ])
     await measure("preprod", view);
   expect(tall).toEqual([]);
+
+  // The snapshot's single-table pages use the full width of the page.
+  for (const view of ["Bills", "Suppliers"]) {
+    await nav.getByRole("button", { name: view, exact: true }).click();
+    const [card, page] = await Promise.all([
+      p.locator(".view:not([hidden]) .card").first().boundingBox(),
+      p.locator("main").boundingBox(),
+    ]);
+    expect(card?.width, view).toBeGreaterThan((page?.width ?? 0) - 80);
+  }
+  await p.close();
+});
+
+it("keeps its heading sizes after the dashboard chunk and the Mesh styles load", async () => {
+  const url = server.resolvedUrls?.local[0];
+  if (url === undefined) throw new Error("preview server has no URL");
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await p.goto(url, { waitUntil: "load" });
+  await p.getByRole("button", { name: "Overview", exact: true }).click();
+  await p.locator(".page-head .pill").first().waitFor({ timeout: 30_000 });
+  const size = (selector: string) =>
+    p
+      .locator(selector)
+      .first()
+      .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(
+    await size(".view:not([hidden]) .page-head h1"),
+  ).toBeGreaterThanOrEqual(24);
+  expect(
+    await size(".view:not([hidden]) .card-head h2"),
+  ).toBeGreaterThanOrEqual(15);
   await p.close();
 });

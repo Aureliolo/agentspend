@@ -1,17 +1,34 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { utcTime } from "./lib/snapshot";
 import { Brand, ThemeButton, type Theme } from "./theme";
 
 export const VIEW_LABELS = {
   overview: "Overview",
-  demo: "Agent demo",
-  validators: "Validator check",
   bills: "Bills",
   suppliers: "Suppliers",
   activity: "Agent activity",
   settings: "Settings",
+  demo: "Agent demo",
+  validators: "Validator check",
 } as const;
 export type View = keyof typeof VIEW_LABELS;
+
+/** The pages of an account, in sidebar order. */
+export const ACCOUNT_VIEWS: readonly View[] = [
+  "overview",
+  "bills",
+  "suppliers",
+  "activity",
+  "settings",
+];
+/** The pages that need an open account. */
+export const OWNER_VIEWS: readonly View[] = [
+  "suppliers",
+  "activity",
+  "settings",
+];
+/** The demo's own pages, which run before any account is loaded. */
+export const TRY_VIEWS: readonly View[] = ["demo", "validators"];
 
 // Each icon is the inner markup of a 16 px stroke SVG.
 const ICONS: Record<View, ReactNode> = {
@@ -34,6 +51,41 @@ export type Mode =
   | { kind: "demo" }
   | { kind: "live" }
   | { kind: "snapshot"; readAt?: string | undefined };
+
+function NavButton({
+  id,
+  view,
+  onSelect,
+}: {
+  id: View;
+  view: View;
+  onSelect: (view: View) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={view === id ? "page" : undefined}
+      onClick={() => {
+        onSelect(id);
+      }}
+    >
+      <svg
+        viewBox="0 0 16 16"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {ICONS[id]}
+      </svg>
+      <span className="nav-label">{VIEW_LABELS[id]}</span>
+    </button>
+  );
+}
 
 function ModeBlock({
   mode,
@@ -86,6 +138,7 @@ function ModeBlock({
 export function Frame({
   view,
   views,
+  tryViews = [],
   onSelect,
   mode,
   onSwitch,
@@ -95,6 +148,8 @@ export function Frame({
 }: {
   view: View;
   views: readonly View[];
+  /** The demo's own pages, set apart at the foot of the list. */
+  tryViews?: readonly View[];
   onSelect: (view: View) => void;
   mode: Mode;
   onSwitch?: (() => void) | undefined;
@@ -102,6 +157,14 @@ export function Frame({
   toggleTheme: () => void;
   children: ReactNode;
 }) {
+  const main = useRef<HTMLElement>(null);
+  const shown = useRef(view);
+  // A move between views puts keyboard and screen-reader users at the top of the new page.
+  useEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    main.current?.focus({ preventScroll: true });
+  }, [view]);
   return (
     <div className="app">
       <a className="skip" href="#main">
@@ -111,30 +174,16 @@ export function Frame({
         <Brand />
         <nav aria-label="Sections">
           {views.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={view === id ? "page" : undefined}
-              onClick={() => {
-                onSelect(id);
-              }}
-            >
-              <svg
-                viewBox="0 0 16 16"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                {ICONS[id]}
-              </svg>
-              <span className="nav-label">{VIEW_LABELS[id]}</span>
-            </button>
+            <NavButton key={id} id={id} view={view} onSelect={onSelect} />
           ))}
+          {tryViews.length > 0 ? (
+            <div className="nav-try">
+              <p className="nav-group">Try it</p>
+              {tryViews.map((id) => (
+                <NavButton key={id} id={id} view={view} onSelect={onSelect} />
+              ))}
+            </div>
+          ) : null}
         </nav>
         <ModeBlock
           mode={mode}
@@ -143,34 +192,38 @@ export function Frame({
           toggleTheme={toggleTheme}
         />
       </aside>
-      <div className="pane">{children}</div>
+      <div className="pane">
+        <main id="main" className="page" ref={main} tabIndex={-1}>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }
 
-/** The slim top bar of a view: its title, the account status and its primary action. */
+/** One view: its title, the account status and its primary action, then its content. */
 export function Page({
   title,
   status,
   action,
+  hidden,
   children,
 }: {
   title: string;
   status?: ReactNode;
   action?: ReactNode;
+  hidden?: boolean;
   children: ReactNode;
 }) {
   return (
-    <>
-      <header className="bar">
+    <section className="view" hidden={hidden}>
+      <header className="page-head">
         <h1>{title}</h1>
         {status}
         <span className="bar-gap" />
         {action}
       </header>
-      <main id="main" className="page">
-        {children}
-      </main>
-    </>
+      {children}
+    </section>
   );
 }

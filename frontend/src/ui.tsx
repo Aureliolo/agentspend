@@ -1,6 +1,15 @@
 import type { SupplierTerms } from "agentspend-off-chain";
 import { cloneElement, isValidElement, useId, type ReactNode } from "react";
-import { formatAmount, invoiceUnit } from "./lib/format";
+import { formatAmount, formatTime, invoiceUnit, utcStamp } from "./lib/format";
+
+/** A moment in the viewer's time zone, with the UTC time on hover. */
+export function Time({ ms }: { ms: number }) {
+  return (
+    <time dateTime={new Date(ms).toISOString()} title={utcStamp(ms)}>
+      {formatTime(ms)}
+    </time>
+  );
+}
 
 /** The three limits the chain holds a supplier to, in the supplier's own asset. */
 export function SupplierLimits({ terms }: { terms: SupplierTerms }) {

@@ -58,24 +58,24 @@ export function ValidatorCheck({
     <section className="card fill" aria-labelledby="validator-check-title">
       <header className="card-head">
         <h2 id="validator-check-title">Check it on the real validators</h2>
-        {built ? (
-          <button
-            type="button"
-            className="btn primary"
-            aria-disabled={running}
-            onClick={start}
-          >
-            {running ? "Checking…" : "Run the validators"}
-          </button>
-        ) : null}
       </header>
       <div className="card-body">
         {built ? (
           <>
             <p className="muted">
               This runs bills like the story's on an in-browser ledger with the
-              off-chain check skipped for the refused bills, so only the
-              compiled validators decide. The freeze switch is not part of it.
+              off-chain check skipped, so only the compiled validators decide.
+              The freeze switch is not part of it.
+            </p>
+            <p>
+              <button
+                type="button"
+                className="btn primary"
+                aria-disabled={running}
+                onClick={start}
+              >
+                {running ? "Checking…" : "Run the validators"}
+              </button>
             </p>
             {progress ? <p role="status">{progress}</p> : null}
             {failed ? (

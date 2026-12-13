@@ -1,6 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import type { IntroView } from "./App";
-import { Frame, Page, VIEW_LABELS, type View } from "./Frame";
+import {
+  ACCOUNT_VIEWS,
+  Frame,
+  OWNER_VIEWS,
+  Page,
+  TRY_VIEWS,
+  VIEW_LABELS,
+  type Mode,
+  type View,
+} from "./Frame";
 import { TryIt } from "./TryIt";
 import { useTheme } from "./theme";
 import { ValidatorCheck } from "./ValidatorCheck";
@@ -18,9 +26,9 @@ const App = lazy(() => loadApp().then((m) => ({ default: m.App })));
 // The dashboard is fetched only when the browser is idle, after what Play needs has loaded,
 // so it does not compete with the story chunk. A Play pressed while the download is already
 // running can still meet the App chunk's evaluation during the story.
-function prefetchWhenIdle(): () => void {
+function prefetchWhenIdle(done: () => void): () => void {
   const fetchApp = () => {
-    loadApp().catch(() => undefined);
+    loadApp().then(done, () => undefined);
   };
   if (typeof requestIdleCallback === "function") {
     const id = requestIdleCallback(fetchApp, { timeout: 2_000 });
@@ -34,28 +42,49 @@ function prefetchWhenIdle(): () => void {
   };
 }
 
+const modeOf = (backend: Backend | undefined): Mode =>
+  !backend || backend.mode === "demo"
+    ? { kind: "demo" }
+    : backend.readOnly
+      ? { kind: "snapshot", readAt: backend.readAt }
+      : { kind: "live" };
+
+const loading = (
+  <p role="status" className="loading">
+    Loading the dashboard…
+  </p>
+);
+
+/** Every view lives under one sidebar that is never rebuilt, so a move between views loses nothing. */
 export function Root({
   load,
   keyed,
   snapshotUrl,
   attemptsUrl,
+  initial,
 }: {
   /** Makes the backend the first screen and the dashboard start from. Called once per page. */
   load: () => Promise<Backend>;
   keyed: boolean;
   snapshotUrl: string;
   attemptsUrl?: string | undefined;
+  initial?: View;
 }) {
   const [first, setFirst] = useState<Backend>();
   const [other, setOther] = useState<Backend>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   // Keys put the dashboard first, so only the demo opens on the story.
-  const [intro, setIntro] = useState<IntroView | undefined>(
-    keyed ? undefined : "demo",
+  const [view, setView] = useState<View>(
+    initial ?? (keyed ? "overview" : "demo"),
   );
-  const [start, setStart] = useState<View>("overview");
+  const [owned, setOwned] = useState(true);
+  const [account, setAccount] = useState<View>("overview");
+  const [mounted, setMounted] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [theme, toggleTheme] = useTheme();
   const backend = other ?? first;
+  const demo = !keyed && backend?.readOnly !== true;
+  const intro = TRY_VIEWS.includes(view);
   useEffect(() => {
     let live = true;
     void load().then((b) => {
@@ -73,41 +102,52 @@ export function Root({
         setStoryLoaded(true);
       });
   }, [first]);
+  if (!intro && !mounted) setMounted(true);
   useEffect(() => {
-    if (intro && first && storyLoaded && !busy) return prefetchWhenIdle();
+    if (intro && first && storyLoaded && !busy)
+      return prefetchWhenIdle(() => {
+        setMounted(true);
+      });
     return undefined;
   }, [intro, first, storyLoaded, busy]);
   useEffect(() => {
     // Keys take priority, so the snapshot view is offered only from the demo.
     if (!keyed) void fetchSnapshot(snapshotUrl).then(setSnapshot);
   }, [keyed, snapshotUrl]);
-  if (intro) {
-    return (
-      <Frame
-        view={intro}
-        views={Object.keys(VIEW_LABELS) as View[]}
-        onSelect={(next) => {
-          if (next === "demo" || next === "validators") setIntro(next);
-          else {
-            setStart(next);
-            setIntro(undefined);
-          }
-        }}
-        mode={{ kind: "demo" }}
-        theme={theme}
-        toggleTheme={toggleTheme}
-        onSwitch={
-          snapshot
-            ? () => {
-                setOther(createSnapshotBackend(snapshot));
-                setStart("overview");
-                setIntro(undefined);
-              }
-            : undefined
-        }
-      >
-        <Page title={VIEW_LABELS[intro]}>
-          <div className="view" hidden={intro !== "demo"}>
+
+  const views = ACCOUNT_VIEWS.filter((v) => owned || !OWNER_VIEWS.includes(v));
+  const tryViews = demo ? TRY_VIEWS : [];
+  const shown =
+    views.includes(view) || (demo && intro) ? view : (views[0] ?? "overview");
+  // The account's page stays put, hidden, while the demo's own pages show.
+  if (!intro && account !== shown) setAccount(shown);
+  const toSnapshot = snapshot
+    ? () => {
+        setOther(createSnapshotBackend(snapshot));
+        if (intro) setView("overview");
+      }
+    : undefined;
+
+  return (
+    <Frame
+      view={shown}
+      views={views}
+      tryViews={tryViews}
+      onSelect={setView}
+      mode={modeOf(backend)}
+      theme={theme}
+      toggleTheme={toggleTheme}
+      onSwitch={
+        backend?.readOnly
+          ? () => {
+              setOther(undefined);
+            }
+          : toSnapshot
+      }
+    >
+      {keyed ? null : (
+        <>
+          <Page title={VIEW_LABELS.demo} hidden={shown !== "demo"}>
             <TryIt
               play={async () => {
                 const [{ playStory }, b] = await Promise.all([
@@ -117,56 +157,30 @@ export function Root({
                 return playStory(b);
               }}
               onBusy={setBusy}
+              slotRef={setSlot}
             />
-          </div>
-          <div className="view" hidden={intro !== "validators"}>
+          </Page>
+          <Page title={VIEW_LABELS.validators} hidden={shown !== "validators"}>
             <ValidatorCheck />
-          </div>
-        </Page>
-      </Frame>
-    );
-  }
-  if (!backend)
-    return (
-      <p role="status" className="loading">
-        Loading the dashboard…
-      </p>
-    );
-  return (
-    <Suspense
-      fallback={
-        <p role="status" className="loading">
-          Loading the dashboard…
-        </p>
-      }
-    >
-      <App
-        backend={backend}
-        attemptsUrl={attemptsUrl}
-        initial={start}
-        onViewLive={
-          snapshot
-            ? () => {
-                setOther(createSnapshotBackend(snapshot));
-              }
-            : undefined
-        }
-        onIntro={
-          keyed
-            ? undefined
-            : (next) => {
-                setOther(undefined);
-                setIntro(next);
-              }
-        }
-        onViewDemo={
-          backend.readOnly
-            ? () => {
-                setOther(undefined);
-              }
-            : undefined
-        }
-      />
-    </Suspense>
+          </Page>
+        </>
+      )}
+      {mounted && backend ? (
+        <Suspense fallback={intro ? null : loading}>
+          <App
+            backend={backend}
+            attemptsUrl={attemptsUrl}
+            view={account}
+            hidden={intro}
+            onSelect={setView}
+            theme={theme}
+            onOwned={setOwned}
+            attackSlot={slot}
+          />
+        </Suspense>
+      ) : intro ? null : (
+        loading
+      )}
+    </Frame>
   );
 }

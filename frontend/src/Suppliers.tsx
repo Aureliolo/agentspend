@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   readRows,
   rowProblems,
   rowsFrom,
-  SupplierEditor,
+  SupplierFields,
+  blankRow,
   type RowErrors,
   type SupplierRow,
 } from "./SupplierEditor";
@@ -17,7 +19,11 @@ import {
 } from "./lib/format";
 import { Card } from "./ui";
 
-function SupplierTable() {
+function SupplierTable({
+  onOpen,
+}: {
+  onOpen?: ((supplier: string) => void) | undefined;
+}) {
   const { state, backend } = useSession();
   const [now] = useState(Date.now);
   if (!state) return null;
@@ -25,6 +31,9 @@ function SupplierTable() {
   const periodOver = backend.readOnly === true && cap.periodEnd <= now;
   return (
     <Card title="Approved suppliers" className="fill">
+      {onOpen ? (
+        <p className="muted">Select a supplier to edit its limits.</p>
+      ) : null}
       <div className="table-wrap">
         <table className="grid-table">
           <caption className="sr-only">
@@ -52,8 +61,22 @@ function SupplierTable() {
             {state.suppliers.map((t) => {
               const unit = invoiceUnit(t);
               return (
-                <tr key={t.supplier}>
-                  <td>{supplierLabel(state.suppliers, t.supplier)}</td>
+                <tr key={t.supplier} className={onOpen ? "pick" : undefined}>
+                  <td>
+                    {onOpen ? (
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => {
+                          onOpen(t.supplier);
+                        }}
+                      >
+                        {supplierLabel(state.suppliers, t.supplier)}
+                      </button>
+                    ) : (
+                      supplierLabel(state.suppliers, t.supplier)
+                    )}
+                  </td>
                   <td className="mono">{shortHex(t.supplier, 6)}</td>
                   <td className="num">{formatAmount(unit, t.maxPerInvoice)}</td>
                   <td className="num">{formatAmount(unit, t.cosignAbove)}</td>
@@ -74,7 +97,7 @@ function SupplierTable() {
   );
 }
 
-export function Suppliers() {
+export function Suppliers({ barSlot }: { barSlot: HTMLElement | null }) {
   const { state, backend, loadFailed } = useSession();
   if (!state)
     return loadFailed ? null : (
@@ -86,31 +109,41 @@ export function Suppliers() {
     );
   if (backend.readOnly)
     return (
-      <div className="split">
+      <div className="solo">
         <SupplierTable />
       </div>
     );
-  return (
-    <SuppliersForm
-      key={JSON.stringify(state.suppliers, (_k, v: unknown) =>
-        typeof v === "bigint" ? v.toString() : v,
-      )}
-    />
-  );
+  return <SuppliersForm barSlot={barSlot} />;
 }
 
-function SuppliersForm() {
+function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
   const { state, actOn, busy, canSign, signHint, rememberNames, clearNotice } =
     useSession();
-  const [saved] = useState(() => rowsFrom(state?.suppliers ?? []));
-  const [rows, setRows] = useState<SupplierRow[]>(saved);
-  const [errors, setErrors] = useState<RowErrors[]>([]);
+  const saved = rowsFrom(state?.suppliers ?? []);
+  // The index in the saved list, or the length for a new supplier.
+  const [at, setAt] = useState<number>();
+  const [draft, setDraft] = useState<SupplierRow>(blankRow());
+  const [errors, setErrors] = useState<RowErrors>({});
   const [error, setError] = useState<string>();
-  const dirty = JSON.stringify(rows) !== JSON.stringify(saved);
+  const adding = at === saved.length;
+
+  const open = (n: number, row: SupplierRow) => {
+    clearNotice();
+    setAt(n);
+    setDraft(row);
+    setErrors({});
+    setError(undefined);
+  };
+  const close = () => {
+    setAt(undefined);
+  };
 
   const save = () => {
-    const { errors: found, terms } = readRows(rows);
-    setErrors(found);
+    if (at === undefined) return;
+    const next = saved.map((r, n) => (n === at ? draft : r));
+    if (adding) next.push(draft);
+    const { errors: found, terms } = readRows(next);
+    setErrors(found[at] ?? {});
     if (terms === undefined) {
       setError(rowProblems(found)[0]);
       return;
@@ -119,48 +152,97 @@ function SuppliersForm() {
     void actOn("Update suppliers", (wallet, account) =>
       account.setSuppliers(terms, state?.adaPerOutput ?? 0n, wallet),
     ).then((ok) => {
-      if (ok) rememberNames(terms);
+      if (ok) {
+        rememberNames(terms);
+        close();
+      }
     });
   };
 
+  const original = at === undefined || adding ? undefined : saved[at];
+  const dirty =
+    original === undefined ||
+    JSON.stringify(original) !== JSON.stringify(draft);
+  const title = adding ? "New supplier" : "Edit supplier";
+
   return (
-    <div className="split bills">
-      <SupplierTable />
-      <div className="side editor">
-        <Card title="Edit suppliers" className="fill">
-          <p className="muted">
-            Only invoices signed by these keys can be paid, each in its own
-            asset and within its own limits. A supplier cannot be deleted from
-            the account. Removing one sets its limits to zero here, and the
-            change takes effect when you save it.
-          </p>
-          <SupplierEditor
-            rows={rows}
-            errors={errors}
-            onChange={(next) => {
-              clearNotice();
-              setRows(next);
-            }}
-          />
-        </Card>
-        {error ? (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        ) : null}
-        <p className="row">
-          <button
-            className="btn primary"
-            type="button"
-            onClick={save}
-            disabled={busy || !canSign || !dirty}
-            title={signHint}
-          >
-            Save changes
-          </button>
-          {dirty ? <span className="muted">Not saved yet.</span> : null}
-        </p>
-      </div>
+    <div className="solo">
+      {barSlot
+        ? createPortal(
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy || !canSign}
+              title={signHint}
+              onClick={() => {
+                open(saved.length, blankRow());
+              }}
+            >
+              Add supplier
+            </button>,
+            barSlot,
+          )
+        : null}
+      <SupplierTable
+        onOpen={(key) => {
+          const n = saved.findIndex((r) => r.supplier === key);
+          const row = saved[n];
+          if (row) open(n, row);
+        }}
+      />
+      {at !== undefined ? (
+        <aside className="drawer" aria-label={title}>
+          <h2>{title}</h2>
+          <div className="drawer-body">
+            <p className="muted">
+              Only invoices signed by this key can be paid, in its own currency
+              and within its own limits. A supplier cannot be deleted from the
+              account. Setting its limits to zero stops it, and the change takes
+              effect when you save.
+            </p>
+            <div className="supplier-row">
+              <SupplierFields
+                row={draft}
+                errors={errors}
+                onChange={(patch) => {
+                  clearNotice();
+                  setDraft({ ...draft, ...patch });
+                }}
+              />
+            </div>
+            {original ? (
+              <button
+                type="button"
+                className="btn danger-outline"
+                onClick={() => {
+                  setDraft({ ...draft, max: "0", cosign: "0", period: "0" });
+                }}
+              >
+                Set limits to zero
+              </button>
+            ) : null}
+            {error ? (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            ) : null}
+          </div>
+          <div className="drawer-foot">
+            <button
+              className="btn primary"
+              type="button"
+              onClick={save}
+              disabled={busy || !canSign || !dirty}
+              title={signHint}
+            >
+              Save
+            </button>
+            <button className="btn" type="button" onClick={close}>
+              Cancel
+            </button>
+          </div>
+        </aside>
+      ) : null}
     </div>
   );
 }

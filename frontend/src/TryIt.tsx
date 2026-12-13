@@ -7,10 +7,13 @@ const PACE_MS = 3_500;
 export function TryIt({
   play,
   onBusy,
+  slotRef,
 }: {
   play: () => Promise<StoryCard[]>;
   /** Told whether a story is loading or playing, so background work can wait. */
   onBusy?: ((busy: boolean) => void) | undefined;
+  /** Where the dashboard puts its attack card once it has loaded. */
+  slotRef?: ((el: HTMLElement | null) => void) | undefined;
 }) {
   const [cards, setCards] = useState<StoryCard[]>();
   const [shown, setShown] = useState(0);
@@ -72,48 +75,50 @@ export function TryIt({
 
   return (
     <div className="story">
-      <section className="card intro" aria-label="Try AgentSpend">
-        <h2>Watch an AI agent try to spend your money</h2>
-        <p className="lead">
-          AgentSpend is a spending account for an AI agent. You set the rules,
-          and the agent cannot break them.
-        </p>
-        <div className="row actions">
-          <button
-            type="button"
-            className="btn primary"
-            aria-disabled={loading}
-            onClick={start}
-          >
-            {loading
-              ? "Loading the story…"
-              : cards
-                ? "Play the story again"
-                : "Play the story"}
-          </button>
-          {playing ? (
-            <button type="button" className="btn quiet" onClick={skip}>
-              Skip ahead
-            </button>
-          ) : null}
-        </div>
-        {failed ? (
-          <p role="alert" className="error">
-            The story could not run. Open the dashboard from the sidebar
-            instead.
+      <div className="story-side">
+        <section className="card intro" aria-label="Try AgentSpend">
+          <h2>Watch an AI agent try to spend your money</h2>
+          <p className="lead">
+            AgentSpend is a spending account for an AI agent. You set the rules,
+            and the agent cannot break them.
           </p>
-        ) : null}
-        <p className="muted fine">
-          It needs no wallet and no keys. The agent in this story is scripted,
-          the blockchain is simulated in your browser and the rules are checked
-          by AgentSpend's own off-chain code, not by the compiled validators. To
-          see the compiled validators decide, use the Validator check. For
-          refusals on a real chain, see the preprod account.
-        </p>
-      </section>
+          <div className="row actions">
+            <button
+              type="button"
+              className="btn primary"
+              aria-disabled={loading}
+              onClick={start}
+            >
+              {loading
+                ? "Loading the story…"
+                : cards
+                  ? "Play the story again"
+                  : "Play the story"}
+            </button>
+            {playing ? (
+              <button type="button" className="btn quiet" onClick={skip}>
+                Skip ahead
+              </button>
+            ) : null}
+          </div>
+          {failed ? (
+            <p role="alert" className="error">
+              The story could not run. Open the dashboard from the sidebar
+              instead.
+            </p>
+          ) : null}
+          <p className="muted fine">
+            No wallet or keys needed. The agent is scripted and the chain is
+            simulated in your browser, so AgentSpend's own off-chain code checks
+            the rules here, not the compiled validators. Validator check runs
+            those. The preprod account shows refusals on a real chain.
+          </p>
+        </section>
+        <div ref={slotRef} className="attack-slot" />
+      </div>
       <section className="inbox">
         <div className="inbox-head">
-          <h2 id="inbox-title">The agent's inbox</h2>
+          <h2 id="inbox-title">The story, step by step</h2>
         </div>
         <ol
           ref={list}

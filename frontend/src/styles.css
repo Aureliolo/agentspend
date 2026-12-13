@@ -60,7 +60,7 @@ h3 {
   margin: 0 0 0.5rem;
 }
 h2 {
-  font-size: 0.8125rem;
+  font-size: 15px;
   font-weight: 600;
 }
 h3 {
@@ -205,23 +205,23 @@ a {
   min-width: 0;
   min-height: 0;
 }
-.bar {
+.page-head {
   flex: none;
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  height: 3.25rem;
-  padding: 0 1.25rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  min-height: 2.25rem;
 }
-.bar h1 {
+.page-head h1 {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 650;
+  font-size: 24px;
+  font-weight: 600;
 }
 .bar-gap {
   flex: 1;
+}
+.bar-slot {
+  display: contents;
 }
 .page {
   flex: 1;
@@ -242,12 +242,19 @@ a {
 .view[hidden] {
   display: none;
 }
-.split {
+.split,
+.solo {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
   gap: 0.75rem;
+}
+.solo {
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
 }
 .split.bills {
   grid-template-columns: minmax(0, 1fr) minmax(24rem, 28rem);
@@ -276,6 +283,7 @@ a {
 }
 
 .card {
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -588,8 +596,11 @@ input[type="checkbox"] {
 .pill.pending {
   background: var(--warn-soft);
 }
+.pill.cosign {
+  background: var(--warn-soft);
+}
 .pill.frozen,
-.refused .pill {
+.pill.refused {
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -778,7 +789,7 @@ details > textarea {
 }
 .story-card .verdict-line {
   margin: 0.2rem 0 0;
-  font-weight: 600;
+  font-weight: 400;
 }
 .story-card.refused .verdict-line {
   color: var(--danger);
@@ -920,4 +931,125 @@ details > textarea {
   .stack-table td[data-label="Receipt"] {
     grid-area: receipt;
   }
+}
+
+/* Mesh's stylesheet loads after this one, so these carry a class to win its element resets. */
+.page-head h1,
+.card-head h2,
+.tile h2,
+.drawer h2 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.page-head h1 {
+  font-size: 24px;
+}
+.feed-reason {
+  list-style: disc;
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+}
+.grid-table {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+.tab {
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tab.on {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.feed-note {
+  display: block;
+  font-size: 0.75rem;
+}
+.nav-try {
+  display: grid;
+  gap: 2px;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.nav-group {
+  margin: 0 0 0.25rem;
+  padding: 0 0.75rem;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.story-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  overflow: auto;
+}
+.attack-slot:empty {
+  display: none;
+}
+.disclosure summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.pick .link {
+  font: inherit;
+}
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  width: min(26rem, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: -8px 0 24px rgb(0 0 0 / 12%);
+}
+.drawer > h2 {
+  flex: none;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.drawer-body input {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.drawer-foot {
+  flex: none;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+main:focus {
+  outline: none;
 }
