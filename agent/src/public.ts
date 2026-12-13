@@ -71,7 +71,8 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-const FOOTER = '<footer style="padding:1rem;text-align:center;font:14px system-ui,sans-serif"><a href="/connect">Connect an agent to this demo</a></footer>';
+// The dashboard reads this tag to show its "Connect an agent" link in the sidebar.
+const CONNECT_TAG = '<meta name="agent-connect" content="/connect">';
 
 const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
 
@@ -145,7 +146,7 @@ export async function startPublic(o: PublicOptions): Promise<{ url: string; clos
   let shellHtml: Promise<string> | undefined;
   const shell = (): Promise<string> => {
     shellHtml ??= readFile(join(staticRoot ?? "", "index.html"), "utf8").then((h) =>
-      h.includes("</body>") ? h.replace("</body>", () => FOOTER + "</body>") : h + FOOTER,
+      h.includes("</head>") ? h.replace("</head>", () => CONNECT_TAG + "</head>") : CONNECT_TAG + h,
     );
     return shellHtml;
   };

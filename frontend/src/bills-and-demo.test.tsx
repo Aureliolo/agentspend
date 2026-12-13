@@ -46,6 +46,7 @@ describe("the attacks after the story", () => {
     expect(
       await card.findByText(REASON_TEXT["over-invoice-cap"]),
     ).toBeInTheDocument();
+    expect(card.queryByText(REASON_TEXT["replayed-nonce"])).toBeNull();
   });
 
   it("refuses an unknown supplier", async () => {
@@ -75,6 +76,19 @@ describe("the supplier drawer", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(row).toHaveFocus();
+  });
+
+  it("keeps a draft when Escape is pressed on another page", async () => {
+    const user = setup();
+    render(<App backend={createFakeBackend()} keyed={false} />);
+    await user.click(await screen.findByRole("button", { name: "Suppliers" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Northwind Cloud" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Agent demo" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Suppliers" }));
+    expect(screen.getByRole("dialog", { name: "Edit supplier" })).toBeVisible();
   });
 
   it("gives focus back to the Add button", async () => {

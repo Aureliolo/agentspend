@@ -330,6 +330,15 @@ it.each([
   if (url === undefined) throw new Error("preview server has no URL");
   const p = await browser.newPage({ viewport: { width, height } });
   const nav = p.getByRole("navigation", { name: "Sections" });
+  // The agent server adds this tag to the shell it serves, so measure the hosted page.
+  await p.route(url, async (route) => {
+    const res = await route.fetch();
+    const html = (await res.text()).replace(
+      "</head>",
+      '<meta name="agent-connect" content="/connect"></head>',
+    );
+    await route.fulfill({ response: res, body: html });
+  });
   const tall: string[] = [];
   const measure = async (mode: string, view: string) => {
     await nav.getByRole("button", { name: view, exact: true }).click();
@@ -347,6 +356,13 @@ it.each([
     .getByRole("button", { name: "Play the story" })
     .click({ timeout: 30_000 });
   await p.getByRole("button", { name: "Skip ahead" }).click();
+  await expect
+    .poll(() =>
+      p
+        .getByRole("link", { name: "Connect an agent to this demo" })
+        .isVisible(),
+    )
+    .toBe(true);
   for (const view of [
     "Agent demo",
     "Overview",
@@ -380,6 +396,13 @@ it.each([
   for (const view of ["Overview", "Bills", "Suppliers", "Settings"])
     await measure("preprod", view);
   expect(tall).toEqual([]);
+
+  await nav.getByRole("button", { name: "Bills", exact: true }).click();
+  await p.getByRole("tab", { name: "Paid" }).click();
+  const receipt = p.locator(".view:not([hidden]) td.receipt a").first();
+  expect(
+    await receipt.evaluate((el) => getComputedStyle(el).textDecorationLine),
+  ).toBe("underline");
 
   // The snapshot's single-table pages use the full width of the page.
   for (const view of ["Bills", "Suppliers"]) {
@@ -419,6 +442,7 @@ it("keeps its heading sizes and reason bullets after the dashboard chunk and the
   expect(parseFloat(await style(".intro .card-head h2", "font-size"))).toBe(15);
   expect(await style(".story-card h3", "font-weight")).toBe("600");
   expect(await style(".story-cards", "list-style-type")).toBe("none");
+  expect(await style(".intro p", "margin-bottom")).not.toBe("0px");
 
   await openTool(p);
   await p.getByRole("button", { name: "Over the cap, 700 ADA" }).click();
