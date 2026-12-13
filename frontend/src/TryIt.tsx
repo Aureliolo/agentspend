@@ -53,7 +53,7 @@ export function TryIt({
   }, [shown]);
 
   const start = () => {
-    if (loading) return;
+    if (loading || playing) return;
     setLoading(true);
     setFailed(false);
     setCards(undefined);
@@ -111,14 +111,16 @@ export function TryIt({
               <button
                 type="button"
                 className="btn primary"
-                aria-disabled={loading}
+                aria-disabled={loading || playing}
                 onClick={start}
               >
                 {loading
                   ? "Loading the story…"
-                  : cards
-                    ? "Play the story again"
-                    : "Play the story"}
+                  : playing
+                    ? "Playing…"
+                    : cards
+                      ? "Play the story again"
+                      : "Play the story"}
               </button>
               {playing ? (
                 <button type="button" className="btn quiet" onClick={skip}>

@@ -113,6 +113,18 @@ describe("the first screen of demo mode", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  it("reads as playing until the last step, then offers to play again", async () => {
+    const user = userEvent.setup();
+    render(root());
+    await user.click(screen.getByRole("button", { name: "Play the story" }));
+    const playing = await screen.findByRole("button", { name: "Playing…" });
+    expect(playing).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("button", { name: "Skip ahead" }));
+    expect(
+      screen.getByRole("button", { name: "Play the story again" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows a loading label on Play while the story loads", async () => {
     const user = userEvent.setup();
     const play = vi.fn(() => new Promise<never>(() => undefined));

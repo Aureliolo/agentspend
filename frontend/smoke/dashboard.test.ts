@@ -363,6 +363,13 @@ it.each([
         .isVisible(),
     )
     .toBe(true);
+  if (height >= 900)
+    expect(
+      await p
+        .locator(".story-cards")
+        .evaluate((el) => el.scrollHeight - el.clientHeight),
+      "story step list scroll",
+    ).toBeLessThanOrEqual(1);
   for (const view of [
     "Agent demo",
     "Overview",
@@ -375,7 +382,15 @@ it.each([
   await openTool(p);
   await p.getByRole("button", { name: /Use demo supplier Northwind/ }).click();
   await p.getByLabel("Amount").first().fill("50");
-  await p.getByRole("button", { name: "Sign invoice" }).click();
+  const sign = p.getByRole("button", { name: "Sign invoice" });
+  // With the panel open the button is on screen, not behind an inner scroll.
+  const box = await sign.boundingBox();
+  if (height >= 900)
+    expect(
+      (box?.y ?? height) + (box?.height ?? 0),
+      "Sign invoice",
+    ).toBeLessThanOrEqual(height);
+  await sign.click();
   await p.getByLabel("Signed invoice JSON").waitFor({ state: "attached" });
   if ((await documentHeight(p)) > height) tall.push("demo sign panel");
   await nav.getByRole("button", { name: "Suppliers", exact: true }).click();
