@@ -268,7 +268,7 @@ describe("static site", () => {
     const parent = await mkdtemp(join(tmpdir(), "agentspend-site-"));
     dir = join(parent, "dist");
     await mkdir(join(dir, "assets"), { recursive: true });
-    await writeFile(join(dir, "index.html"), "<html><body>shell</body></html>");
+    await writeFile(join(dir, "index.html"), "<html><head></head><body>shell</body></html>");
     await writeFile(join(dir, "assets", "app.js"), "console.log(1)");
     await writeFile(join(parent, "secret.txt"), "SECRET");
   });
@@ -283,11 +283,11 @@ describe("static site", () => {
     expect(res.headers.get("content-type")).toContain("text/javascript");
     expect(await res.text()).toBe("console.log(1)");
   });
-  it("gives the shell, with the connect link, for / and unknown paths", async () => {
+  it("gives the shell, with the connect tag, for / and unknown paths", async () => {
     for (const path of ["/", "/nothing/here"]) {
       const body = await (await get(path)).text();
       expect(body).toContain("shell");
-      expect(body).toContain('href="/connect"');
+      expect(body).toContain('<meta name="agent-connect" content="/connect">');
     }
   });
   it.each(["/..%2Fsecret.txt", "/%2e%2e/secret.txt", "/..%5Csecret.txt", "/assets/..%2F..%2Fsecret.txt"])("does not climb out of the site folder with %s", async (path) => {

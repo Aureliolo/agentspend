@@ -87,6 +87,9 @@ function ModeBlock({
   theme: Theme;
   toggleTheme: () => void;
 }) {
+  const connectHref = document
+    .querySelector('meta[name="agent-connect"]')
+    ?.getAttribute("content");
   return (
     <div className="mode">
       <span className={mode.kind === "demo" ? "pill demo" : "pill"}>
@@ -110,6 +113,11 @@ function ModeBlock({
           </strong>{" "}
           when this site was built. Nothing can be signed or submitted here.
         </p>
+      ) : null}
+      {connectHref ? (
+        <a className="link" href={connectHref}>
+          Connect an agent to this demo
+        </a>
       ) : null}
       {onSwitch ? (
         <button type="button" className="link" onClick={onSwitch}>

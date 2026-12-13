@@ -1227,6 +1227,13 @@ details.more ul {
 #root .inbox-head h2 {
   margin: 0;
 }
+#root p {
+  margin: 1em 0;
+}
+#root a:not(.btn) {
+  color: var(--accent);
+  text-decoration: underline;
+}
 #root input,
 #root textarea,
 #root select {

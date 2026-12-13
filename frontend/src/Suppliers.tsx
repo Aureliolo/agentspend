@@ -146,7 +146,7 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
     if (at === undefined) return undefined;
     dialog.current?.querySelector<HTMLElement>("input, select")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !dialog.current?.closest("[hidden]")) {
         setAt(undefined);
         opener.current?.focus();
       }
