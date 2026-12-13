@@ -288,8 +288,8 @@ Counted from a run of each suite on Windows, one row per component. 139 of the 1
 | Aiken (`on-chain/`) | 77, of which 10 are property tests |
 | Off-chain (`off-chain/`) | 140, one of which is the devnet end-to-end test and runs only against a devnet |
 | Agent (`agent/`) | 78 |
-| Dashboard unit tests (`frontend/`) | 144 |
-| Dashboard browser smoke (`frontend/smoke/`) | 8 |
+| Dashboard unit tests (`frontend/`) | 168 |
+| Dashboard browser smoke (`frontend/smoke/`) | 10 |
 | Devnet (`devnet/`) | 3 scripts: the smoke test against a live devnet, and two shell tests of its helper scripts. CI runs them all |
 
 Each attack below has a test that expects a refusal. The Aiken tests are in `on-chain/lib/agentspend/logic.test.ak` unless a file is named. Signatures in those are mocked, so the forged-signature and swapped-payee rows also name tests with real Ed25519 signatures.
