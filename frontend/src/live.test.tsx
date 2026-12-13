@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AgentSpend } from "agentspend-off-chain";
 import { App } from "./test-app";
@@ -170,7 +170,7 @@ describe("the snapshot read-only view", () => {
     expect(
       screen.queryByRole("link", { name: "Download account file" }),
     ).toBeNull();
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
     for (const control of [
       "Freeze account",
       "Fund account",
@@ -204,7 +204,7 @@ describe("the snapshot read-only view", () => {
         backend={createSnapshotBackend(parseSnapshot(await snapshotFixture()))}
       />,
     );
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
     const writes = [
       /^(Freeze|Unfreeze) account$/,
       /^Fund account$/,
@@ -216,13 +216,7 @@ describe("the snapshot read-only view", () => {
       /^Submit as the agent$/,
       /^Download account file$/,
     ];
-    for (const view of [
-      "Overview",
-      "Bills",
-      "Suppliers",
-      "Agent activity",
-      "Settings",
-    ]) {
+    for (const view of ["Overview", "Bills", "Suppliers", "Settings"]) {
       await user.click(screen.getByRole("button", { name: view }));
       for (const name of writes)
         expect(screen.queryByRole("button", { name })).toBeNull();
@@ -238,12 +232,14 @@ describe("the snapshot read-only view", () => {
     const snapshot = parseSnapshot(await snapshotFixture());
     expect(snapshot.attempts).toHaveLength(1);
     render(<App backend={createSnapshotBackend(snapshot)} />);
-    await screen.findByText("Active");
-    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    await screen.findAllByText("Active");
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     expect(
       await screen.findByText(/signature does not match the invoice/),
     ).toBeInTheDocument();
-    expect(screen.getByText("Refused")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("table")).getByText("Refused"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/The chain records no reason/)).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: /opens the explorer/ });
     expect(links.map((l) => l.getAttribute("href"))).toContain(
@@ -251,12 +247,12 @@ describe("the snapshot read-only view", () => {
     );
   });
 
-  it("links every paid row in Agent activity to its transaction too", async () => {
+  it("links every paid row in Bills to its transaction too", async () => {
     const user = userEvent.setup();
     const snapshot = parseSnapshot(await snapshotFixture());
     render(<App backend={createSnapshotBackend(snapshot)} />);
-    await screen.findByText("Active");
-    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    await screen.findAllByText("Active");
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     const links = await screen.findAllByRole("link", {
       name: /opens the explorer/,
     });
@@ -277,9 +273,9 @@ describe("the snapshot read-only view", () => {
     const snapshot = parseSnapshot(JSON.stringify(text));
     expect(snapshot.attempts).toBeUndefined();
     render(<App backend={createSnapshotBackend(snapshot)} />);
-    await screen.findByText("Active");
-    await user.click(screen.getByRole("button", { name: "Agent activity" }));
-    expect(screen.queryByText("Refused")).toBeNull();
+    await screen.findAllByText("Active");
+    await user.click(screen.getByRole("button", { name: "Bills" }));
+    expect(within(screen.getByRole("table")).queryByText("Refused")).toBeNull();
     expect(screen.getAllByText("Paid").length).toBeGreaterThan(0);
   });
 
@@ -290,7 +286,7 @@ describe("the snapshot read-only view", () => {
         backend={createSnapshotBackend(parseSnapshot(await snapshotFixture()))}
       />,
     );
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
     await user.click(screen.getByRole("button", { name: "Suppliers" }));
     expect(
       await screen.findByRole("cell", { name: "Northwind Cloud" }),
@@ -400,7 +396,7 @@ describe("the snapshot read-only view", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/until you unfreeze/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Agent activity" }));
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     expect(screen.queryByText(/Updates every few seconds/)).toBeNull();
   });
 

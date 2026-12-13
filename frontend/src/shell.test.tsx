@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { createFakeBackend } from "./lib/fake";
 import { snapshotFixture } from "./lib/snapshot-fixture";
 import { createSnapshotBackend, parseSnapshot } from "./lib/snapshot";
-import { App } from "./test-app";
+import { App, openTool } from "./test-app";
 
 vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: {}, connected: false }),
@@ -17,19 +17,25 @@ beforeEach(() => {
 });
 
 describe("moving about the sidebar", () => {
-  it("keeps the supplier key and the validator page while the views change", async () => {
+  it("keeps the supplier key and the validator tab while the views change", async () => {
     const user = userEvent.setup();
     render(
       <App backend={createFakeBackend()} keyed={false} initial="overview" />,
     );
-    await user.click(await screen.findByRole("button", { name: "Bills" }));
+    await screen.findAllByText("Active");
+    await openTool(user);
     await user.click(
       await screen.findByRole("button", {
         name: "Use demo supplier Northwind Cloud",
       }),
     );
-    await user.click(screen.getByRole("button", { name: "Validator check" }));
+    await user.click(screen.getByRole("tab", { name: "Real validators" }));
     await user.click(screen.getByRole("button", { name: "Bills" }));
+    await user.click(screen.getByRole("button", { name: "Agent demo" }));
+    expect(
+      screen.getByRole("tab", { name: "Real validators" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "Try an attack" }));
     expect(
       screen.getByText("Using demo supplier Northwind Cloud."),
     ).toBeInTheDocument();
@@ -41,15 +47,16 @@ describe("moving about the sidebar", () => {
     render(
       <App backend={createFakeBackend()} keyed={false} initial="overview" />,
     );
-    await user.click(await screen.findByRole("button", { name: "Bills" }));
+    await screen.findAllByText("Active");
+    await openTool(user);
     await user.click(
       await screen.findByRole("button", {
         name: "Use demo supplier Northwind Cloud",
       }),
     );
     await user.type(screen.getByLabelText(/^Amount/), "42");
-    await user.click(screen.getByRole("button", { name: "Agent demo" }));
     await user.click(screen.getByRole("button", { name: "Bills" }));
+    await user.click(screen.getByRole("button", { name: "Agent demo" }));
     expect(screen.getByLabelText(/^Amount/)).toHaveValue("42");
   });
 
@@ -58,9 +65,9 @@ describe("moving about the sidebar", () => {
     render(
       <App backend={createFakeBackend()} keyed={false} initial="overview" />,
     );
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
     await user.click(screen.getByRole("button", { name: "Dark theme" }));
-    for (const view of ["Agent demo", "Bills", "Validator check", "Overview"]) {
+    for (const view of ["Agent demo", "Bills", "Overview"]) {
       await user.click(screen.getByRole("button", { name: view }));
       expect(document.documentElement).toHaveAttribute("data-theme", "dark");
       expect(
@@ -93,10 +100,8 @@ describe("moving about the sidebar", () => {
       "Overview",
       "Bills",
       "Suppliers",
-      "Agent activity",
       "Settings",
       "Agent demo",
-      "Validator check",
     ]);
   });
 
@@ -108,19 +113,19 @@ describe("moving about the sidebar", () => {
         initial="overview"
       />,
     );
-    await screen.findByText("Active");
+    await screen.findAllByText("Active");
     expect(screen.queryByRole("button", { name: "Agent demo" })).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Validator check" }),
-    ).toBeNull();
   });
 });
 
 describe("the bills register", () => {
   it("keeps a co-sign wait amber, counts it and filters it", async () => {
     const user = userEvent.setup();
-    render(<App backend={createFakeBackend()} />);
-    await user.click(await screen.findByRole("button", { name: "Bills" }));
+    render(
+      <App backend={createFakeBackend()} keyed={false} initial="overview" />,
+    );
+    await screen.findAllByText("Active");
+    await openTool(user);
     await user.click(
       await screen.findByRole("button", {
         name: "Use demo supplier Northwind Cloud",
@@ -131,6 +136,7 @@ describe("the bills register", () => {
     await user.click(
       await screen.findByRole("button", { name: "Submit as the agent" }),
     );
+    await user.click(screen.getByRole("button", { name: "Bills" }));
     const tabs = screen.getByRole("tablist", { name: "Bill status" });
     expect(
       within(tabs)
@@ -148,7 +154,7 @@ describe("the bills register", () => {
 
     await user.click(screen.getByRole("button", { name: "Overview" }));
     const tile = screen.getByRole("region", {
-      name: "Waiting for your approval",
+      name: "Over co-sign threshold",
     });
     expect(within(tile).getByText("1")).toBeInTheDocument();
   });
@@ -160,7 +166,7 @@ describe("the bills register", () => {
     const link = screen.getByRole("link", { name: "Export CSV" });
     const csv = decodeURIComponent(link.getAttribute("href") ?? "");
     expect(csv).toContain(
-      '"When (UTC)","Supplier","Invoice","Amount","Status","Receipt"',
+      '"When (UTC)","Supplier","Invoice","Amount","Status"\n',
     );
     expect(csv.split("\n").length).toBeGreaterThan(1);
   });

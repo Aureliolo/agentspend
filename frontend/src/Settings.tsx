@@ -9,7 +9,7 @@ import {
 } from "./lib/format";
 import { missingScripts, SCRIPT_LABELS, SCRIPT_NAMES } from "./lib/ref";
 import { useSession } from "./session";
-import { Card, Field } from "./ui";
+import { Card, CopyButton, Field } from "./ui";
 
 export function Settings() {
   const {
@@ -89,19 +89,13 @@ export function Settings() {
           </Card>
         )}
         <Card title="Account">
-          <p className="muted">
-            The account address is{" "}
-            <span className="mono">{shortHex(ref.walletAddress, 14)}</span>{" "}
-            <button
-              type="button"
-              className="link"
-              onClick={() =>
-                void navigator.clipboard.writeText(ref.walletAddress)
-              }
-            >
-              Copy
-            </button>
-          </p>
+          <dl className="facts">
+            <dt>Account address</dt>
+            <dd>
+              <span className="mono">{shortHex(ref.walletAddress, 14)}</span>{" "}
+              <CopyButton text={ref.walletAddress} label="Copy" />
+            </dd>
+          </dl>
           {readOnly ? null : (
             <p className="muted">
               The account file lets you open this account again later.
@@ -139,6 +133,7 @@ export function Settings() {
               <dt>Period length</dt>
               <dd>{formatSpan(state.periodCap.periodMs)}</dd>
             </dl>
+            <p className="muted">Set when the account was opened.</p>
           </Card>
         ) : null}
         <Card title="Developer details">

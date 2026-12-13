@@ -217,6 +217,14 @@ a {
   font-size: 24px;
   font-weight: 600;
 }
+.drawer .supplier-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 0;
+  padding: 0;
+}
+select {
+  height: 2.1rem;
+}
 .bar-gap {
   flex: 1;
 }
@@ -637,14 +645,6 @@ input[type="checkbox"] {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.feed-reason {
-  margin: 0.2rem 0 0;
-  padding-left: 1.1rem;
-}
-.feed-note {
-  display: block;
-  font-size: 0.75rem;
-}
 .verdict-rows tr.refused td:last-child {
   color: var(--danger);
 }
@@ -945,19 +945,9 @@ details > textarea {
 .page-head h1 {
   font-size: 24px;
 }
-.feed-reason {
-  list-style: disc;
-  margin: 0.2rem 0 0;
-  padding-left: 1.1rem;
-}
 .grid-table {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-}
-.tabs {
-  display: flex;
-  gap: 0.25rem;
-  margin-bottom: 0.5rem;
 }
 .tab {
   font: inherit;
@@ -972,10 +962,6 @@ details > textarea {
 .tab.on {
   background: var(--accent-soft);
   font-weight: 600;
-}
-.feed-note {
-  display: block;
-  font-size: 0.75rem;
 }
 .nav-try {
   display: grid;
@@ -1023,12 +1009,6 @@ details > textarea {
   border-left: 1px solid var(--line);
   box-shadow: -8px 0 24px rgb(0 0 0 / 12%);
 }
-.drawer > h2 {
-  flex: none;
-  margin: 0;
-  padding: 0.9rem 1rem;
-  border-bottom: 1px solid var(--line);
-}
 .drawer-body {
   flex: 1;
   min-height: 0;
@@ -1046,10 +1026,227 @@ details > textarea {
 .drawer-foot {
   flex: none;
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   padding: 0.75rem 1rem;
   border-top: 1px solid var(--line);
 }
 main:focus {
   outline: none;
+}
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+.card-head.toolbar {
+  padding-block: 0.4rem;
+}
+.bills-table {
+  table-layout: auto;
+}
+.bills-table td,
+.bills-table th {
+  white-space: nowrap;
+}
+.bills-table .who {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bills-table td.reason {
+  white-space: normal;
+  width: 100%;
+  min-width: 14rem;
+}
+.bills-table .when {
+  width: 1%;
+}
+details.more summary {
+  cursor: pointer;
+  display: inline;
+  margin-left: 0.4rem;
+  color: var(--accent);
+}
+details.more[open] summary {
+  display: block;
+  margin: 0.2rem 0 0;
+}
+details.more ul {
+  list-style: disc;
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+}
+.note {
+  margin: 0;
+  padding: 0.5rem 1rem 0;
+  font-size: 0.75rem;
+}
+.tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.tile-head h2 {
+  margin: 0;
+}
+.split.even {
+  align-items: stretch;
+}
+.split.even > .card {
+  max-height: none;
+}
+.account-status {
+  align-self: flex-start;
+  margin: 0.25rem 0.75rem 0;
+}
+.demo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.demo-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.demo-panel[hidden] {
+  display: none;
+}
+.demo-panel.story {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem;
+}
+.demo-panel.story[hidden] {
+  display: none;
+}
+.demo-panel.story > .inbox {
+  align-self: start;
+  max-height: 100%;
+}
+.story > .intro .card-body {
+  padding: 1rem;
+}
+.story-cards {
+  counter-reset: step;
+}
+.story-card.pending {
+  counter-increment: step;
+}
+.story-card.pending h3::before {
+  content: counter(step) ". ";
+}
+.attack-slot:empty::before {
+  content: "Loading the attacks…";
+  color: var(--muted);
+}
+.attack-slot:empty {
+  display: block;
+}
+.drawer-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.drawer-head h2 {
+  margin: 0;
+}
+.close,
+.copy {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.4rem;
+}
+.bar-gap {
+  flex: 1;
+}
+.key-read {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.link.danger {
+  color: var(--danger);
+}
+.inline-form {
+  align-items: flex-start;
+}
+.inline-form > .btn {
+  margin-top: 1.4rem;
+  height: 2.1rem;
+}
+@media (max-width: 40rem) {
+  .bills-table td.reason {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .stack-table td[data-label="Status"] {
+    grid-area: status;
+  }
+  .stack-table td[data-label="Reason"] {
+    grid-area: why;
+  }
+  .demo-panel.story {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Mesh's reset stylesheet loads after this one. The #root prefix wins it without !important. */
+#root h1,
+#root h2,
+#root h3 {
+  line-height: 1.25;
+  margin: 0 0 0.5rem;
+}
+#root h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+#root h3 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-top: 1rem;
+}
+#root .page-head h1 {
+  font-size: 24px;
+}
+#root .story-card h3 {
+  margin: 0;
+}
+#root .tile h2,
+#root .tile-head h2,
+#root .card-head h2,
+#root .drawer-head h2,
+#root .inbox-head h2 {
+  margin: 0;
+}
+#root input,
+#root textarea,
+#root select {
+  padding: 0.4rem 0.6rem;
+}
+#root .story-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#root details.more ul {
+  list-style: disc;
+  padding-left: 1.1rem;
+}
+#root .facts {
+  margin: 0;
+}
+#root .verdict ul,
+#root .error ul {
+  list-style: disc;
+  margin: 0;
+  padding-left: 1.2rem;
 }

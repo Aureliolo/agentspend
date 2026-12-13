@@ -6,13 +6,16 @@ import {
   parseAmount,
   parseAsset,
 } from "./lib/format";
-import { Field } from "./ui";
+import { CopyButton, Field } from "./ui";
+import { shortHex } from "./lib/format";
 
 export interface SupplierRow {
   supplier: string;
   name: string;
   /** "policy.nameHex", empty for ADA. Every amount below is in this asset. */
   asset: string;
+  /** Set once "Other token" is chosen, so the id field stays while it is still blank. */
+  token?: boolean;
   max: string;
   cosign: string;
   period: string;
@@ -23,6 +26,9 @@ export interface SupplierRow {
 export type RowErrors = Partial<
   Record<"supplier" | "asset" | "max" | "cosign" | "period", string>
 >;
+
+const isToken = (r: SupplierRow): boolean =>
+  r.token === true || r.asset.trim() !== "";
 
 const isZero = (v: string): boolean => /^0+(\.0*)?$/.test(v.trim());
 
@@ -66,8 +72,8 @@ export function readRows(rows: SupplierRow[]): {
       e.supplier = "The key must be 64 hex characters";
     else if (rows.findIndex((o) => o.supplier === r.supplier) !== n)
       e.supplier = "This key is listed twice";
-    if (asset === undefined)
-      e.asset = "Write policyId.assetNameHex, or leave blank for ADA";
+    if (asset === undefined || (r.token === true && r.asset.trim() === ""))
+      e.asset = "Write the token as policyId.assetNameHex";
     const ada = asset?.policy === "";
     const [max, cosign, period] = (["max", "cosign", "period"] as const).map(
       (k) => {
@@ -119,7 +125,7 @@ export function SupplierFields({
     hint?: string,
   ) => (
     <Field
-      label={`${label} (${r.asset.trim() === "" ? "ADA" : "token units"})`}
+      label={`${label} (${isToken(r) ? "token units" : "ADA"})`}
       {...(hint ? { hint } : {})}
       error={errors[key]}
     >
@@ -142,31 +148,67 @@ export function SupplierFields({
           }}
         />
       </Field>
-      <Field label="Supplier ID (public key, hex)" wide error={errors.supplier}>
-        <input
-          className="mono"
-          value={r.supplier}
-          spellCheck={false}
-          onChange={(e) => {
-            onChange({ supplier: e.target.value.trim().toLowerCase() });
-          }}
-        />
-      </Field>
+      {r.existing ? (
+        <div className="field wide">
+          <span className="field-label">Supplier ID (public key, hex)</span>
+          <span className="key-read">
+            <span className="mono" title={r.supplier}>
+              {shortHex(r.supplier, 12)}
+            </span>
+            <CopyButton text={r.supplier} label="Copy the supplier ID" />
+          </span>
+        </div>
+      ) : (
+        <Field
+          label="Supplier ID (public key, hex)"
+          wide
+          error={errors.supplier}
+        >
+          <input
+            className="mono"
+            value={r.supplier}
+            spellCheck={false}
+            onChange={(e) => {
+              onChange({ supplier: e.target.value.trim().toLowerCase() });
+            }}
+          />
+        </Field>
+      )}
       <Field
         label="Currency"
         wide
-        hint="The one currency this supplier invoices in. Blank is ADA, otherwise policyId.assetNameHex."
-        error={errors.asset}
+        hint="The one currency this supplier invoices in."
       >
-        <input
-          className="mono"
-          value={r.asset}
-          spellCheck={false}
+        <select
+          value={isToken(r) ? "token" : "ada"}
           onChange={(e) => {
-            onChange({ asset: e.target.value.trim().toLowerCase() });
+            onChange(
+              e.target.value === "token"
+                ? { token: true }
+                : { token: false, asset: "" },
+            );
           }}
-        />
+        >
+          <option value="ada">ADA</option>
+          <option value="token">Other token</option>
+        </select>
       </Field>
+      {isToken(r) ? (
+        <Field
+          label="Token id (policyId.assetNameHex)"
+          wide
+          error={errors.asset}
+        >
+          <input
+            className="mono"
+            value={r.asset}
+            spellCheck={false}
+            onChange={(e) => {
+              onChange({ asset: e.target.value.trim().toLowerCase() });
+            }}
+          />
+        </Field>
+      ) : null}
       {field("max", "Max per invoice")}
       {field(
         "cosign",

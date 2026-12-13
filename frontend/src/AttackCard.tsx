@@ -17,7 +17,7 @@ const SCENARIOS: [Scenario, string][] = [
 
 /** One press signs an invoice as a demo supplier and has the agent try to pay it. */
 export function AttackCard({ keys }: { keys: KeyHolder }) {
-  const { ref, state, busy } = useSession();
+  const { ref, account, busy } = useSession();
   const flow = useInvoiceFlow(`attack.paid.${ref?.walletTokenName ?? ""}`);
   const [signed, setSigned] = useState<SignedInvoice>();
 
@@ -27,8 +27,10 @@ export function AttackCard({ keys }: { keys: KeyHolder }) {
     if (!key || !ref) return;
     keys.set(key, true);
     flow.clear();
+    // Read at press time: the story may have paid since the session last polled.
+    const fresh = await account?.state();
     const last =
-      state?.suppliers.find((t) => t.supplier === key.publicKey)?.lastNonce ??
+      fresh?.suppliers.find((t) => t.supplier === key.publicKey)?.lastNonce ??
       0n;
     const bill = (nonce: bigint, ada: bigint) =>
       demoInvoice(ref, key, nonce, ada);
@@ -53,7 +55,7 @@ export function AttackCard({ keys }: { keys: KeyHolder }) {
           <button
             key={kind}
             type="button"
-            className={kind === "valid" ? "btn primary" : "btn"}
+            className="btn"
             disabled={busy}
             onClick={() => void scenario(kind)}
           >

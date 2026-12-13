@@ -11,6 +11,30 @@ export function Time({ ms }: { ms: number }) {
   );
 }
 
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  return (
+    <button
+      type="button"
+      className="btn quiet copy"
+      onClick={() => void navigator.clipboard.writeText(text)}
+    >
+      <svg
+        viewBox="0 0 16 16"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
+      </svg>
+      <span className="sr-only">{label}</span>
+    </button>
+  );
+}
+
 /** The three limits the chain holds a supplier to, in the supplier's own asset. */
 export function SupplierLimits({ terms }: { terms: SupplierTerms }) {
   const unit = invoiceUnit(terms);

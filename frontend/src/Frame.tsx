@@ -6,10 +6,8 @@ export const VIEW_LABELS = {
   overview: "Overview",
   bills: "Bills",
   suppliers: "Suppliers",
-  activity: "Agent activity",
   settings: "Settings",
   demo: "Agent demo",
-  validators: "Validator check",
 } as const;
 export type View = keyof typeof VIEW_LABELS;
 
@@ -18,32 +16,23 @@ export const ACCOUNT_VIEWS: readonly View[] = [
   "overview",
   "bills",
   "suppliers",
-  "activity",
   "settings",
 ];
 /** The pages that need an open account. */
-export const OWNER_VIEWS: readonly View[] = [
-  "suppliers",
-  "activity",
-  "settings",
-];
-/** The demo's own pages, which run before any account is loaded. */
-export const TRY_VIEWS: readonly View[] = ["demo", "validators"];
+export const OWNER_VIEWS: readonly View[] = ["suppliers", "settings"];
+/** The demo's own page, which runs before any account is loaded. */
+export const TRY_VIEWS: readonly View[] = ["demo"];
 
 // Each icon is the inner markup of a 16 px stroke SVG.
 const ICONS: Record<View, ReactNode> = {
   overview: <path d="M2 2h5v5H2zM9 2h5v3H9zM9 7h5v7H9zM2 9h5v5H2z" />,
   demo: <path d="M4 2.5v11l9-5.5z" />,
-  validators: (
-    <path d="M8 1.5 13.5 4v4c0 3-2.3 5.2-5.5 6.5C4.8 13.2 2.5 11 2.5 8V4zM5.5 8l2 2 3.5-4" />
-  ),
   bills: (
     <path d="M3.5 1.5h9v13l-2-1.3-2.5 1.3-2.5-1.3-2 1.3zM6 5.5h4M6 8.5h4" />
   ),
   suppliers: (
     <path d="M2 13.5v-1a3 3 0 0 1 3-3h2a3 3 0 0 1 3 3v1M6 1.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM11.5 9.5a3 3 0 0 1 2.5 3v1M10.5 2a2.5 2.5 0 0 1 0 4.5" />
   ),
-  activity: <path d="M1.5 8h3l2-5 3 10 2-5h3" />,
   settings: <path d="M2 4h12M2 8h12M2 12h12M10 2.5v3M5 6.5v3M11 10.5v3" />,
 };
 
@@ -144,17 +133,20 @@ export function Frame({
   onSwitch,
   theme,
   toggleTheme,
+  frozen,
   children,
 }: {
   view: View;
   views: readonly View[];
-  /** The demo's own pages, set apart at the foot of the list. */
+  /** The demo's own page, set apart at the foot of the list. */
   tryViews?: readonly View[];
   onSelect: (view: View) => void;
   mode: Mode;
   onSwitch?: (() => void) | undefined;
   theme: Theme;
   toggleTheme: () => void;
+  /** The account's state once it is read, shown once here and not on every page. */
+  frozen?: boolean | undefined;
   children: ReactNode;
 }) {
   const main = useRef<HTMLElement>(null);
@@ -172,6 +164,17 @@ export function Frame({
       </a>
       <aside className="sidebar">
         <Brand />
+        {frozen === undefined ? null : (
+          <span
+            className={
+              frozen
+                ? "pill frozen account-status"
+                : "pill active account-status"
+            }
+          >
+            {frozen ? "Frozen" : "Active"}
+          </span>
+        )}
         <nav aria-label="Sections">
           {views.map((id) => (
             <NavButton key={id} id={id} view={view} onSelect={onSelect} />

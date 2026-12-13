@@ -2,9 +2,9 @@ import { CardanoWallet, MeshProvider } from "@meshsdk/react";
 import "@meshsdk/react/styles.css";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity } from "./Activity";
 import { AttackCard } from "./AttackCard";
 import { Bills } from "./Bills";
+import type { BillTab } from "./lib/feed";
 import { Page, VIEW_LABELS, type View } from "./Frame";
 import type { Backend } from "./lib/backend";
 import { Onboarding } from "./Onboarding";
@@ -32,6 +32,10 @@ interface ShellProps {
   onOwned: (owned: boolean) => void;
   attackSlot: HTMLElement | null;
   onSelect: (view: View) => void;
+  /** Tells the sidebar whether the account is frozen, or that it is not read. */
+  onStatus: (frozen: boolean | undefined) => void;
+  billsTab: BillTab;
+  onBillsTab: (tab: BillTab) => void;
 }
 
 function Shell({
@@ -41,8 +45,11 @@ function Shell({
   onOwned,
   attackSlot,
   onSelect,
+  onStatus,
+  billsTab,
+  onBillsTab,
 }: ShellProps) {
-  const { backend, ref, notice, clearNotice } = useSession();
+  const { backend, ref, state, notice, clearNotice } = useSession();
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [key, setKey] = useState<{ pair?: KeyPair; saved: boolean }>({
     saved: true,
@@ -51,6 +58,13 @@ function Shell({
   useEffect(() => {
     onOwned(owned);
   }, [owned, onOwned]);
+  const frozen = state?.frozen;
+  useEffect(() => {
+    onStatus(frozen);
+    return () => {
+      onStatus(undefined);
+    };
+  }, [frozen, onStatus]);
   useEffect(() => {
     clearNotice();
   }, [view, clearNotice]);
@@ -63,16 +77,25 @@ function Shell({
     },
   };
   const tool = <SupplierTool keys={keys} />;
+  // The demo keeps sign by hand with its attacks. A live account has no such page.
+  const inSlot = attackSlot !== null && backend.mode === "demo";
+  const liveTool = inSlot || backend.readOnly ? undefined : tool;
 
   return (
     <>
-      {attackSlot && backend.mode === "demo"
-        ? createPortal(<AttackCard keys={keys} />, attackSlot)
+      {attackSlot && inSlot
+        ? createPortal(
+            <>
+              <AttackCard keys={keys} />
+              {tool}
+            </>,
+            attackSlot,
+          )
         : null}
       <Page
         title={VIEW_LABELS[view]}
         hidden={hidden}
-        status={<AccountStatus />}
+        status={view === "overview" ? <AccountStatus /> : null}
         action={
           <>
             <span ref={setBarSlot} className="bar-slot" />
@@ -92,7 +115,11 @@ function Shell({
           owned ? (
             <Overview
               onViewAll={() => {
+                onBillsTab("all");
                 onSelect("bills");
+              }}
+              onFund={() => {
+                onSelect("settings");
               }}
             />
           ) : (
@@ -102,12 +129,11 @@ function Shell({
         {view === "suppliers" ? <Suppliers barSlot={barSlot} /> : null}
         {view === "bills" ? (
           owned ? (
-            <Bills tool={backend.readOnly ? undefined : tool} />
+            <Bills tab={billsTab} onTab={onBillsTab} tool={liveTool} />
           ) : (
-            tool
+            liveTool
           )
         ) : null}
-        {view === "activity" ? <Activity /> : null}
         {view === "settings" ? <Settings /> : null}
       </Page>
     </>

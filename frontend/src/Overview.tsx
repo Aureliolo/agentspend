@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FeedList } from "./Activity";
+import { BillsTable } from "./Bills";
 import {
   formatAda,
   formatAmount,
@@ -36,7 +36,13 @@ export function FreezeButton() {
   );
 }
 
-export function Overview({ onViewAll }: { onViewAll: () => void }) {
+export function Overview({
+  onViewAll,
+  onFund,
+}: {
+  onViewAll: () => void;
+  onFund: () => void;
+}) {
   const { state, ref, loadFailed, forget, backend, payments, attempts } =
     useSession();
   const demo = backend.mode === "demo";
@@ -58,9 +64,8 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
     );
 
   const { periodCap: cap } = state;
-  const waiting = buildFeed(payments, attempts).filter(
-    (i) => billStatus(i) === "cosign",
-  ).length;
+  const feed = buildFeed(payments, attempts);
+  const waiting = feed.filter((i) => billStatus(i) === "cosign").length;
   // A snapshot is fixed at build time, so its period may be over by the time it is read.
   const periodOver = readOnly && cap.periodEnd <= now;
   const spent = periodOver ? 0n : cap.spentThisPeriod;
@@ -78,7 +83,14 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
       </p>
       <div className="tiles">
         <section className="tile" aria-label="Balance">
-          <h2>Balance</h2>
+          <div className="tile-head">
+            <h2>Balance</h2>
+            {readOnly ? null : (
+              <button type="button" className="btn" onClick={onFund}>
+                Add funds
+              </button>
+            )}
+          </div>
           {state.balance.length === 0 ? (
             <p className="muted">Empty</p>
           ) : (
@@ -129,17 +141,17 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
             )}
           </p>
         </section>
-        <section className="tile" aria-label="Waiting for your approval">
-          <h2>Waiting for your approval</h2>
+        <section className="tile" aria-label="Over co-sign threshold">
+          <h2>Over co-sign threshold</h2>
           <p className="stat">{waiting}</p>
           <p className="muted">
             {waiting === 0
-              ? "Nothing needs your co-signature."
-              : "Bills above a supplier's co-sign limit."}
+              ? "No bill is above a co-sign limit."
+              : "Bills above a supplier's co-sign limit. The owner co-signs them from their wallet."}
           </p>
         </section>
       </div>
-      <div className="split">
+      <div className="split even">
         <Card
           title="Recent activity"
           className="fill"
@@ -149,7 +161,11 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
             </button>
           }
         >
-          <FeedList limit={5} />
+          {feed.length === 0 ? (
+            <p className="muted">Nothing yet.</p>
+          ) : (
+            <BillsTable rows={feed.slice(0, 5)} compact />
+          )}
         </Card>
         <Card title="Spend by supplier this period" className="fill">
           {state.suppliers.length === 0 ? (
@@ -157,17 +173,11 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
           ) : (
             <table className="grid-table">
               <caption className="sr-only">
-                Spend and caps per supplier this period
+                Spend per supplier this period
               </caption>
               <thead>
                 <tr>
                   <th scope="col">Supplier</th>
-                  <th scope="col" className="num">
-                    Per invoice
-                  </th>
-                  <th scope="col" className="num">
-                    Co-sign above
-                  </th>
                   <th scope="col">This period</th>
                 </tr>
               </thead>
@@ -182,12 +192,6 @@ export function Overview({ onViewAll }: { onViewAll: () => void }) {
                   return (
                     <tr key={t.supplier}>
                       <td>{supplierLabel(state.suppliers, t.supplier)}</td>
-                      <td className="num">
-                        {formatAmount(unit, t.maxPerInvoice)}
-                      </td>
-                      <td className="num">
-                        {formatAmount(unit, t.cosignAbove)}
-                      </td>
                       <td>
                         <span className="muted">
                           {formatAmount(unit, used)} of{" "}

@@ -8,6 +8,9 @@ export type FeedItem =
 /** The status a bill shows: a refusal for the co-sign rule alone is a wait, not a failure. */
 export type BillStatus = "paid" | "cosign" | "refused";
 
+/** The tabs of the bills register: every bill, or one status. */
+export type BillTab = "all" | BillStatus;
+
 export function billStatus(item: FeedItem): BillStatus {
   if (item.kind === "paid") return "paid";
   const { reasons } = item.attempt;

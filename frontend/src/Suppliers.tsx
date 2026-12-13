@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   readRows,
@@ -22,7 +22,7 @@ import { Card } from "./ui";
 function SupplierTable({
   onOpen,
 }: {
-  onOpen?: ((supplier: string) => void) | undefined;
+  onOpen?: ((supplier: string, opener: HTMLElement) => void) | undefined;
 }) {
   const { state, backend } = useSession();
   const [now] = useState(Date.now);
@@ -67,8 +67,8 @@ function SupplierTable({
                       <button
                         type="button"
                         className="link"
-                        onClick={() => {
-                          onOpen(t.supplier);
+                        onClick={(e) => {
+                          onOpen(t.supplier, e.currentTarget);
                         }}
                       >
                         {supplierLabel(state.suppliers, t.supplier)}
@@ -126,8 +126,11 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
   const [errors, setErrors] = useState<RowErrors>({});
   const [error, setError] = useState<string>();
   const adding = at === saved.length;
+  const dialog = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement>(null);
 
-  const open = (n: number, row: SupplierRow) => {
+  const open = (n: number, row: SupplierRow, from: HTMLElement) => {
+    opener.current = from;
     clearNotice();
     setAt(n);
     setDraft(row);
@@ -136,7 +139,23 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
   };
   const close = () => {
     setAt(undefined);
+    opener.current?.focus();
   };
+  // The drawer is an aside, so focus moves in when it opens and Escape closes it.
+  useEffect(() => {
+    if (at === undefined) return undefined;
+    dialog.current?.querySelector<HTMLElement>("input, select")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setAt(undefined);
+        opener.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [at]);
 
   const save = () => {
     if (at === undefined) return;
@@ -145,7 +164,12 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
     const { errors: found, terms } = readRows(next);
     setErrors(found[at] ?? {});
     if (terms === undefined) {
-      setError(rowProblems(found)[0]);
+      const mine = Object.values(found[at] ?? {})[0];
+      setError(
+        mine
+          ? `${draft.name.trim() || "This supplier"}: ${mine}`
+          : rowProblems(found)[0],
+      );
       return;
     }
     setError(undefined);
@@ -174,8 +198,8 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
               className="btn primary"
               disabled={busy || !canSign}
               title={signHint}
-              onClick={() => {
-                open(saved.length, blankRow());
+              onClick={(e) => {
+                open(saved.length, blankRow(), e.currentTarget);
               }}
             >
               Add supplier
@@ -184,15 +208,36 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
           )
         : null}
       <SupplierTable
-        onOpen={(key) => {
+        onOpen={(key, from) => {
           const n = saved.findIndex((r) => r.supplier === key);
           const row = saved[n];
-          if (row) open(n, row);
+          if (row) open(n, row, from);
         }}
       />
       {at !== undefined ? (
-        <aside className="drawer" aria-label={title}>
-          <h2>{title}</h2>
+        <div className="drawer" role="dialog" aria-label={title} ref={dialog}>
+          <header className="drawer-head">
+            <h2>{title}</h2>
+            <button
+              type="button"
+              className="btn quiet close"
+              aria-label="Close"
+              onClick={close}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M3 3l10 10M13 3 3 13" />
+              </svg>
+            </button>
+          </header>
           <div className="drawer-body">
             <p className="muted">
               Only invoices signed by this key can be paid, in its own currency
@@ -210,17 +255,6 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
                 }}
               />
             </div>
-            {original ? (
-              <button
-                type="button"
-                className="btn danger-outline"
-                onClick={() => {
-                  setDraft({ ...draft, max: "0", cosign: "0", period: "0" });
-                }}
-              >
-                Set limits to zero
-              </button>
-            ) : null}
             {error ? (
               <p role="alert" className="error">
                 {error}
@@ -228,6 +262,21 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
             ) : null}
           </div>
           <div className="drawer-foot">
+            {original ? (
+              <button
+                type="button"
+                className="link danger"
+                onClick={() => {
+                  setDraft({ ...draft, max: "0", cosign: "0", period: "0" });
+                }}
+              >
+                Set limits to zero
+              </button>
+            ) : null}
+            <span className="bar-gap" />
+            <button className="btn" type="button" onClick={close}>
+              Cancel
+            </button>
             <button
               className="btn primary"
               type="button"
@@ -237,11 +286,8 @@ function SuppliersForm({ barSlot }: { barSlot: HTMLElement | null }) {
             >
               Save
             </button>
-            <button className="btn" type="button" onClick={close}>
-              Cancel
-            </button>
           </div>
-        </aside>
+        </div>
       ) : null}
     </div>
   );

@@ -137,6 +137,16 @@ export function supplierLabel(
   return name !== undefined && name !== "" ? name : shortHex(key, 6);
 }
 
+/** A bill's supplier by name, or "Unknown supplier" for a key the account does not approve. */
+export function billSupplier(
+  suppliers: SupplierTerms[] | undefined,
+  key: string,
+): string {
+  return suppliers?.some((s) => s.supplier === key)
+    ? supplierLabel(suppliers, key)
+    : "Unknown supplier";
+}
+
 /** What a supplier has spent in the open period, zero once the period it was counted in has ended. */
 export function spentInPeriod(
   t: SupplierTerms,

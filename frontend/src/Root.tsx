@@ -11,8 +11,8 @@ import {
 } from "./Frame";
 import { TryIt } from "./TryIt";
 import { useTheme } from "./theme";
-import { ValidatorCheck } from "./ValidatorCheck";
 import type { Backend } from "./lib/backend";
+import type { BillTab } from "./lib/feed";
 import {
   createSnapshotBackend,
   fetchSnapshot,
@@ -68,15 +68,22 @@ export function Root({
   keyed: boolean;
   snapshotUrl: string;
   attemptsUrl?: string | undefined;
-  initial?: View;
+  /** The old Agent activity page is gone, and its entry opens the refused bills. */
+  initial?: View | "activity";
 }) {
   const [first, setFirst] = useState<Backend>();
   const [other, setOther] = useState<Backend>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   // Keys put the dashboard first, so only the demo opens on the story.
   const [view, setView] = useState<View>(
-    initial ?? (keyed ? "overview" : "demo"),
+    initial === "activity"
+      ? "bills"
+      : (initial ?? (keyed ? "overview" : "demo")),
   );
+  const [billsTab, setBillsTab] = useState<BillTab>(
+    initial === "activity" ? "refused" : "all",
+  );
+  const [frozen, setFrozen] = useState<boolean>();
   const [owned, setOwned] = useState(true);
   const [account, setAccount] = useState<View>("overview");
   const [mounted, setMounted] = useState(false);
@@ -137,6 +144,7 @@ export function Root({
       mode={modeOf(backend)}
       theme={theme}
       toggleTheme={toggleTheme}
+      frozen={frozen}
       onSwitch={
         backend?.readOnly
           ? () => {
@@ -160,9 +168,6 @@ export function Root({
               slotRef={setSlot}
             />
           </Page>
-          <Page title={VIEW_LABELS.validators} hidden={shown !== "validators"}>
-            <ValidatorCheck />
-          </Page>
         </>
       )}
       {mounted && backend ? (
@@ -175,6 +180,9 @@ export function Root({
             onSelect={setView}
             theme={theme}
             onOwned={setOwned}
+            onStatus={setFrozen}
+            billsTab={billsTab}
+            onBillsTab={setBillsTab}
             attackSlot={slot}
           />
         </Suspense>

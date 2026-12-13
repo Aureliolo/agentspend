@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { STEPS } from "./lib/steps";
 import type { StoryCard } from "./lib/story";
+import { Tabs, tabPanel } from "./Tabs";
+import { ValidatorCheck } from "./ValidatorCheck";
 
 const PACE_MS = 3_500;
+
+type DemoTab = "story" | "attack" | "validators";
+
+const TABS: [DemoTab, string][] = [
+  ["story", "Story"],
+  ["attack", "Try an attack"],
+  ["validators", "Real validators"],
+];
 
 export function TryIt({
   play,
@@ -15,6 +25,7 @@ export function TryIt({
   /** Where the dashboard puts its attack card once it has loaded. */
   slotRef?: ((el: HTMLElement | null) => void) | undefined;
 }) {
+  const [tab, setTab] = useState<DemoTab>("story");
   const [cards, setCards] = useState<StoryCard[]>();
   const [shown, setShown] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -74,101 +85,129 @@ export function TryIt({
   };
 
   return (
-    <div className="story">
-      <div className="story-side">
-        <section className="card intro" aria-label="Try AgentSpend">
-          <h2>Watch an AI agent try to spend your money</h2>
-          <p className="lead">
-            AgentSpend is a spending account for an AI agent. You set the rules,
-            and the agent cannot break them.
-          </p>
-          <div className="row actions">
-            <button
-              type="button"
-              className="btn primary"
-              aria-disabled={loading}
-              onClick={start}
-            >
-              {loading
-                ? "Loading the story…"
-                : cards
-                  ? "Play the story again"
-                  : "Play the story"}
-            </button>
-            {playing ? (
-              <button type="button" className="btn quiet" onClick={skip}>
-                Skip ahead
-              </button>
-            ) : null}
-          </div>
-          {failed ? (
-            <p role="alert" className="error">
-              The story could not run. Open the dashboard from the sidebar
-              instead.
+    <div className="demo">
+      <Tabs
+        label="Agent demo"
+        base="demo"
+        tabs={TABS}
+        value={tab}
+        onChange={setTab}
+      />
+      <div
+        className="demo-panel story"
+        {...tabPanel("demo", "story")}
+        hidden={tab !== "story"}
+      >
+        <section className="card intro" aria-labelledby="intro-title">
+          <header className="card-head">
+            <h2 id="intro-title">Watch an AI agent try to spend your money</h2>
+          </header>
+          <div className="card-body">
+            <p className="lead">
+              AgentSpend is a spending account for an AI agent. You set the
+              rules, and the agent cannot break them.
             </p>
-          ) : null}
-          <p className="muted fine">
-            No wallet or keys needed. The agent is scripted and the chain is
-            simulated in your browser, so AgentSpend's own off-chain code checks
-            the rules here, not the compiled validators. Validator check runs
-            those. The preprod account shows refusals on a real chain.
-          </p>
+            <div className="row actions">
+              <button
+                type="button"
+                className="btn primary"
+                aria-disabled={loading}
+                onClick={start}
+              >
+                {loading
+                  ? "Loading the story…"
+                  : cards
+                    ? "Play the story again"
+                    : "Play the story"}
+              </button>
+              {playing ? (
+                <button type="button" className="btn quiet" onClick={skip}>
+                  Skip ahead
+                </button>
+              ) : null}
+            </div>
+            {failed ? (
+              <p role="alert" className="error">
+                The story could not run. Open the dashboard from the sidebar
+                instead.
+              </p>
+            ) : null}
+            <p className="muted fine">
+              No wallet or keys needed. The agent is scripted and the chain is
+              simulated in your browser, so AgentSpend's own off-chain code
+              checks the rules here, not the compiled validators. The Real
+              validators tab runs those. The preprod account shows refusals on a
+              real chain.
+            </p>
+          </div>
         </section>
-        <div ref={slotRef} className="attack-slot" />
-      </div>
-      <section className="inbox">
-        <div className="inbox-head">
-          <h2 id="inbox-title">The story, step by step</h2>
-        </div>
-        <ol
-          ref={list}
-          className="story-cards"
-          aria-live="polite"
-          aria-labelledby="inbox-title"
-        >
-          {STEPS.map((step, i) => {
-            const c = cards && i < shown ? cards[i] : undefined;
-            if (!c)
+        <section className="inbox">
+          <div className="inbox-head">
+            <h2 id="inbox-title">The story, step by step</h2>
+          </div>
+          <ol
+            ref={list}
+            className="story-cards"
+            aria-live="polite"
+            aria-labelledby="inbox-title"
+          >
+            {STEPS.map((step, i) => {
+              const c = cards && i < shown ? cards[i] : undefined;
+              if (!c)
+                return (
+                  <li key={step.title} className="story-card pending">
+                    <h3>{step.title}</h3>
+                  </li>
+                );
               return (
-                <li key={step.title} className="story-card pending">
-                  <h3>{step.title}</h3>
-                  <p className="muted">Waiting for play</p>
+                <li
+                  key={step.title}
+                  className={`story-card ${c.kind}${i === shown - 1 ? " latest" : ""}`}
+                  tabIndex={-1}
+                >
+                  <p className="eyebrow">{c.label}</p>
+                  <h3>{c.title}</h3>
+                  {c.ask ? (
+                    <p className="ask">The agent is told: “{c.ask}”</p>
+                  ) : null}
+                  {c.call ? <p className="call mono">{c.call}</p> : null}
+                  <p className="verdict-line">{c.verdict}</p>
+                  <details>
+                    <summary>
+                      Details<span className="sr-only"> of {c.title}</span>
+                    </summary>
+                    <p>{c.chain}</p>
+                    {c.facts.length > 0 ? (
+                      <dl className="facts">
+                        {c.facts.map((f) => (
+                          <div key={f.label}>
+                            <dt>{f.label}</dt>
+                            <dd>{f.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                  </details>
                 </li>
               );
-            return (
-              <li
-                key={step.title}
-                className={`story-card ${c.kind}${i === shown - 1 ? " latest" : ""}`}
-                tabIndex={-1}
-              >
-                <p className="eyebrow">{c.label}</p>
-                <h3>{c.title}</h3>
-                {c.ask ? (
-                  <p className="ask">The agent is told: “{c.ask}”</p>
-                ) : null}
-                {c.call ? <p className="call mono">{c.call}</p> : null}
-                <p className="verdict-line">{c.verdict}</p>
-                <details>
-                  <summary>
-                    Details<span className="sr-only"> of {c.title}</span>
-                  </summary>
-                  <p>{c.chain}</p>
-                  {c.facts.length > 0 ? (
-                    <dl className="facts">
-                      {c.facts.map((f) => (
-                        <div key={f.label}>
-                          <dt>{f.label}</dt>
-                          <dd>{f.value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : null}
-                </details>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
+            })}
+          </ol>
+        </section>
+      </div>
+      <div
+        className="demo-panel"
+        {...tabPanel("demo", "attack")}
+        hidden={tab !== "attack"}
+      >
+        <div ref={slotRef} className="attack-slot" />
+      </div>
+      <div
+        className="demo-panel"
+        {...tabPanel("demo", "validators")}
+        hidden={tab !== "validators"}
+      >
+        <ValidatorCheck />
+      </div>
     </div>
   );
 }
