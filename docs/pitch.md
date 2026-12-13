@@ -77,10 +77,10 @@ Sources: [Bill.com](https://www.bill.com/pricing), [Tipalti](https://tipalti.com
 
 # How big is it, and what could kill it
 - Ceiling: 675,542 US firms have 20 or more staff (Census, 2022). Assumed: the 6% of finance teams in five countries whose AP is run fully by AI agents (Tipalti, 2026) holds in the US. That gives about 40,500 firms, or $24M a year at $49 a month each, only if every one of them paid its suppliers on Cardano
-- Reachable today: firms whose suppliers already take ADA. Invoices in any Cardano token, a stablecoin included, pass the validator's tests but none has been paid on preprod. Nobody has measured how many such firms there are. Until the pilot counts them, treat the reachable market as unknown and small
-- Demand so far: no business has been asked yet. Before the pilot, we look for five firms whose suppliers take ADA
-- Main assumption: suppliers will sign invoices with their own key. The pilot tests it with 5 businesses. If at least 3 of them get half their Cardano-paid suppliers signing within 3 months, it holds. If not, we stop
-Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables/2022/us_state_naics_detailedsizes_2022.txt) and [Tipalti Global Finance Outlook 2026](https://tipalti.com/blog/global-finance-outlook-index-2026/). Assumed: the 3 months
+- Reachable today: firms whose suppliers already take ADA. Invoices in any Cardano token, a stablecoin included, pass the validator's tests but none has been paid on preprod. Nobody has measured how many such firms there are. Treat the reachable market as unknown and small
+- Demand so far: no business has been asked yet
+- Main assumption: suppliers will sign invoices with their own key. Nobody has tested it yet
+Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables/2022/us_state_naics_detailedsizes_2022.txt) and [Tipalti Global Finance Outlook 2026](https://tipalti.com/blog/global-finance-outlook-index-2026/).
 
 ---
 
@@ -100,10 +100,8 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 
 ---
 
-# Ask and roadmap
-- Ask: the hackathon page offers USD 5,000 from the Cardano Foundation to one team, chosen by Always True, to deliver on mainnet. Always True also supports promising teams. We ask to be that team and would spend the USD 5,000 on a scoped review of invoice_mandate's 477 lines (about $4,300, 16 hours at EUR 250), the deployment (about 87.6 ADA locked for good per account) and pilot hosting
-- Pilot balances stay at most 1,000 ADA (assumed) per business until two audits are done: ours of invoice_mandate, about $25,000, and ContractsLibrary's own. We found no grant round for ours yet
-- How we reach businesses: agent builders get the contract, SDK and MCP server free and bring their clients. First candidates are Cardano agent builders and ContractsLibrary users
-- Milestones: the review's fixes, the pilot with real suppliers' keys and the hosted portal, a stablecoin invoice paid on preprod, the full audit once funded, then 23 paying accounts
+# Thank you
+- AgentSpend: an AI agent that can pay only invoices your suppliers signed
+- Proven: live on Cardano preprod, seven attacks refused on the ledger, and 77 Aiken, 140 off-chain, 78 agent and 173 dashboard tests
 Team: AgentSpend Labs is Aurelio Amoroso, working solo
 [github.com/Aureliolo/agentspend](https://github.com/Aureliolo/agentspend) and the hosted demo, [aureliolo.github.io/agentspend](https://aureliolo.github.io/agentspend/)
