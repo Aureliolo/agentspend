@@ -61,6 +61,7 @@ The payment tool, which the model cannot change, refused 05 and 08 before sendin
 - On 12 Dec 2026 the account held 147.07311 ADA: 2.07311 left from opening it, plus 200 funded, minus 55 paid
 - Three payments: [10 ADA](https://preprod.cardanoscan.io/transaction/c4fcd2e38ef1d6f4c3785ef69e23f66693165c5d39733cb39dd2a5935f9f3f49), [40 ADA, co-signed by the owner](https://preprod.cardanoscan.io/transaction/4dece4171bd836d8dc8cef9e9f4073c880d6f9df316ff88106f113adb3dafcce) and [5 ADA](https://preprod.cardanoscan.io/transaction/681f433267902f401bbb52bc034a4053e295d72d61ba600eb5fda7e84fb319dd)
 - Check it with no keys: `just -f off-chain/Justfile state agentspend-live`
+![The dashboard's read-only preprod view: the refused attacks](pitch/live-refusals.png)
 
 ---
 
@@ -86,7 +87,6 @@ Sources: [Census SUSB 2022](https://www2.census.gov/programs-surveys/susb/tables
 # Try it, and what is tested
 - No keys needed: the [hosted demo](https://aureliolo.github.io/agentspend/) or `just frontend`. The off-chain rules refuse a replayed invoice there, and the Real validators tab of the Agent demo runs the compiled scripts
 - 77 Aiken, 140 off-chain, 78 agent and 168 dashboard tests, plus 10 browser smoke tests and 3 devnet scripts. The devnet end-to-end test runs only in CI on Linux
-![Bills in the read-only preprod view, with the refused attacks](pitch/live-refusals.png)
 
 ---
 # Known limits
